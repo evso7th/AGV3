@@ -1,47 +1,34 @@
-
 {
   "placeholderImages": [
     {
-      "id": "pwa-screenshot-wide",
-      "description": "Desktop PWA Screenshot",
-      "imageUrl": "/assets/icons/screenshot-desktop.png",
-      "imageHint": "music dashboard"
+      "id": "cover-ambient",
+      "description": "Ambient Flow Cover",
+      "imageUrl": "https://picsum.photos/seed/123/600/600",
+      "imageHint": "ambient nebula"
     },
     {
-      "id": "pwa-screenshot-mobile",
-      "description": "Mobile PWA Screenshot",
-      "imageUrl": "/assets/icons/screenshot-mobile.png",
-      "imageHint": "music app"
+      "id": "cover-blues",
+      "description": "Blues Session Cover",
+      "imageUrl": "https://picsum.photos/seed/456/600/600",
+      "imageHint": "blues guitar"
     },
     {
-      "id": "cover-default",
-      "description": "Default AuraGroove Cover",
-      "imageUrl": "/assets/cover.jpg",
-      "imageHint": "album cover"
+      "id": "cover-trance",
+      "description": "Trance Energy Cover",
+      "imageUrl": "https://picsum.photos/seed/789/600/600",
+      "imageHint": "electronic pulse"
     },
     {
-      "id": "cover-reggae-2",
-      "description": "Reggae Spirit Cover 2",
-      "imageUrl": "/assets/images/cover_reggae_2.png",
-      "imageHint": "reggae art"
+      "id": "cover-reggae",
+      "description": "Reggae Spirit Cover",
+      "imageUrl": "https://picsum.photos/seed/101/600/600",
+      "imageHint": "reggae roots"
     },
     {
-      "id": "cover-reggae-1",
-      "description": "Reggae Spirit Cover 1",
-      "imageUrl": "/assets/images/cover_reggae.png",
-      "imageHint": "roots art"
-    },
-    {
-      "id": "cover-cyber-blues",
-      "description": "Cyber Blues Core",
-      "imageUrl": "/assets/images/cyber_blues.png",
-      "imageHint": "cyber blues"
-    },
-    {
-      "id": "cover-dark-trance",
-      "description": "Dark Trance Industry",
-      "imageUrl": "/assets/images/dark_trance.png",
-      "imageHint": "foundry art"
+      "id": "cover-foundry",
+      "description": "Industrial Foundry Cover",
+      "imageUrl": "https://picsum.photos/seed/202/600/600",
+      "imageHint": "industrial texture"
     }
   ]
 }
