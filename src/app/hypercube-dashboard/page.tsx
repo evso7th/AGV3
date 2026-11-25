@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.1.0 — "Parser Resilience Patch".
- * #ЗАЧЕМ: Чиним импорт JSON. Улучшена поддержка MIDI-JSON и нормализация временных сметок.
+ * @fileOverview DNA Auditor V7.1.1 — "Component Restoration".
+ * #ЗАЧЕМ: Исправление ReferenceError: MultiSelector is not defined.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -282,6 +282,49 @@ const DISPLAY_NAMES: Record<string, string> = {
 
 const CHART_COLORS = ['#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE'];
 
+// ───── HELPER COMPONENTS ─────
+
+function MultiSelector<T extends string>({ 
+  options, 
+  values, 
+  onValuesChange, 
+  placeholder,
+  className 
+}: { 
+  options: T[], 
+  values: T[], 
+  onValuesChange: (vals: T[]) => void, 
+  placeholder: string,
+  className?: string
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className={cn("h-8 text-xs bg-background justify-between font-normal", className)}>
+          <span className="truncate pr-4">
+            {values.length > 0 ? values.join(", ") : placeholder}
+          </span>
+          <LayoutGrid className="ml-2 h-3 w-3 opacity-50 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[200px] p-0" align="start">
+        <ScrollArea className="h-48 p-2">
+          {options.map(opt => (
+            <div key={opt} className="flex items-center space-x-3 p-2 hover:bg-muted rounded-sm cursor-pointer group" 
+                 onClick={() => {
+                   const next = values.includes(opt) ? values.filter(v => v !== opt) : [...values, opt];
+                   onValuesChange(next);
+                 }}>
+              <Checkbox checked={values.includes(opt)} onCheckedChange={() => {}} />
+              <Label className="text-[11px] font-bold uppercase cursor-pointer flex-grow leading-none">{opt}</Label>
+            </div>
+          ))}
+        </ScrollArea>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 // ───── ROOT AUDITOR CONTENT ─────
 
 function AuditorContent() {
@@ -412,9 +455,6 @@ function AuditorContent() {
     }).sort((a, b) => b.count - a.count);
   }, [globalAxioms]);
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №7100. Рефакторинг парсера JSON для поддержки Tone.js MIDI и Heritage форматов.
-   */
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -429,12 +469,10 @@ function AuditorContent() {
         const json = JSON.parse(event.target?.result as string);
         let flattened: any[] = [];
 
-        /** Помощник обработки одного объекта аксиомы */
         const processAxiom = (ax: any, idx: number, compId: string) => {
             const role = (ax.role || 'melody').toLowerCase();
             const phrase = repairLegacyPhrase(ax.phrase || []);
             
-            // Расчет длительности в тактах
             let maxTick = 0;
             for(let i=0; i<phrase.length; i+=4) {
                 const end = (phrase[i] || 0) + (phrase[i+1] || 0);
@@ -469,7 +507,6 @@ function AuditorContent() {
             };
         };
 
-        // 1. Формат Tone.js MIDI JSON
         if (json.header && json.tracks && Array.isArray(json.tracks)) {
             const targetId = json.header.name || cleanFileName;
             const bpm = Math.round(json.header.tempos?.[0]?.bpm || 120);
@@ -479,8 +516,6 @@ function AuditorContent() {
                 
                 const phrase: number[] = [];
                 track.notes.forEach((note: any) => {
-                    // Конвертация секунд в тики 12/8 (1 четверть = 3 тика)
-                    // note.time * (bpm/60) дает время в долях (beats)
                     const beat = note.time * (bpm / 60);
                     const durBeat = note.duration * (bpm / 60);
                     const tick = Math.round(beat * 3);
@@ -491,7 +526,6 @@ function AuditorContent() {
                     phrase.push(tick, duration, degIdx, TECHNIQUE_KEYS.indexOf('pick'));
                 });
 
-                // Эвристика определения роли
                 const name = (track.name || "").toLowerCase();
                 let role = 'melody';
                 if (name.includes('bass')) role = 'bass';
@@ -503,11 +537,9 @@ function AuditorContent() {
                 }, tIdx, targetId));
             });
         } 
-        // 2. Плоский массив HeritageAxiom
         else if (Array.isArray(json)) {
             json.forEach((ax, idx) => flattened.push(processAxiom(ax, idx, ax.compositionId || cleanFileName)));
         } 
-        // 3. Объект { "Track_Name": [axioms] }
         else {
             Object.entries(json).forEach(([compId, licks]: [string, any]) => {
                 if (Array.isArray(licks)) {
@@ -518,8 +550,6 @@ function AuditorContent() {
             });
         }
 
-        // --- НОРМАЛИЗАЦИЯ СМЕЩЕНИЙ (Anti-Gap) ---
-        // Если все аксиомы трека начинаются не с 0 тика, сдвигаем их
         const compGroups = new Map<string, any[]>();
         flattened.forEach(ax => {
             if (!compGroups.has(ax.compositionId)) compGroups.set(ax.compositionId, []);
@@ -663,6 +693,30 @@ function AuditorContent() {
     const a = document.createElement('a'); a.href = url; a.download = `${compId.replace(/\s+/g, '_')}-axiom.json`;
     document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
     toast({ title: "DNA Exported" });
+  };
+
+  const handlePlayAxiom = async (axiom: any) => {
+    if (playingAxiomId === axiom.id) { stopAllSounds(); setPlayingAxiomId(null); return; }
+    if (!isInitialized) await initialize();
+    stopAllSounds();
+    const phrase = decompressCompactPhrase(axiom.phrase);
+    if (phrase.length === 0) return;
+    const minTick = Math.min(...phrase.map(n => n.t));
+    const channelType = 'melody'; 
+    const events: FractalEvent[] = phrase.map((n: any) => ({ 
+        type: channelType, 
+        note: 60 + (DEGREE_TO_SEMITONE[n.deg] || 0), 
+        time: (n.t - minTick) / 3, 
+        duration: n.d / 3, 
+        weight: 0.8, 
+        technique: n.tech as any, 
+        dynamics: 'p', 
+        phrasing: 'legato'
+    }));
+    playRawEvents(events, { melody: 'synth' }, axiom.nativeBpm || 72);
+    setPlayingAxiomId(axiom.id);
+    const maxDuration = Math.max(...events.map(e => e.time + e.duration));
+    setTimeout(() => { setPlayingAxiomId(prev => prev === axiom.id ? null : prev); }, (maxDuration + 1) * 1000);
   };
 
   const handleToggleIgnore = async (axiom: any) => {
@@ -947,7 +1001,7 @@ function AuditorContent() {
                         <ResponsiveContainer width="100%" height="100%">
                             <RadarChart cx="50%" cy="50%" outerRadius="80%" data={radarData}>
                                 <PolarGrid stroke="hsl(var(--muted-foreground))" opacity={0.3} />
-                                <PolarAngleAxis dataKey="subject" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10, fontWeight: 900 }} />
+                                <PolarAngleAxis dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10, fontWeight: 900 }} />
                                 <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
                                 {radarData.map(dyn => (dyn.count > 0 && (<Radar key={dyn.id} name={dyn.label} dataKey="vector.t" stroke={dyn.color} fill={dyn.color} fillOpacity={0.15} strokeWidth={2} />)))}
                                 <RechartsTooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px", fontSize: "10px" }} />
