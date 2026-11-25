@@ -1,9 +1,8 @@
 'use client';
-'use client';
 
 /**
- * @fileOverview DNA Auditor V7.0.3 — "Accessibility Polish".
- * #ЗАЧЕМ: Устранение ворнингов "Missing Description" через sr-only описания.
+ * @fileOverview DNA Auditor V7.1.0 — "Parser Resilience Patch".
+ * #ЗАЧЕМ: Чиним импорт JSON. Улучшена поддержка MIDI-JSON и нормализация временных сметок.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -138,7 +137,7 @@ const ROOT_MASTER_KEY = "96dmhwmnfgn";
 const STORAGE_ACCESS_KEY = "AG_ROOT_ACCESS_V6.9.1";
 
 const AVAILABLE_GENRES: Genre[] = [
-  'ambient', 'blues', 'psybient', 'progressive', 'rock', 'house', 'rnb', 'ballad', 'reggae', 'celtic'
+  'ambient', 'blues', 'psybient', 'progressive', 'rock', 'house', 'rnb', 'ballad', 'reggae', 'celtic', 'foundry'
 ];
 
 const AVAILABLE_MOODS: Mood[] = [
@@ -247,29 +246,30 @@ const DISPLAY_NAMES: Record<string, string> = {
     'theremin': 'Vocal Theremin',
     'mellotron': 'Majestic Strings',
     'mellotron_flute_intimate': 'Intimate Flute',
-    'piano': 'Acoustic Piano',
-    'guitarChords': 'Acoustic Chords',
+    'piano': 'Rhodes EPiano',
+    'violin': 'Solo Violin',
+    'flute': 'Silver Flute',
     'bass_jazz_warm': 'Warm Jazz Bass',
-    'bass_jazz_fretless': 'Fretless Jaco',
-    'bass_blues': 'Blues Bass',
-    'bass_ambient': 'Ambient Sub',
-    'bass_ambient_dark': 'Abyssal Bass',
-    'bass_trance_acid': 'Acid Bass',
-    'bass_reggae': 'Reggae Bass',
-    'bass_dub': 'Dub Bass',
-    'bass_house': 'House Bass',
-    'bass_808': '808 Sub Bass',
-    'bass_deep_house': 'Deep House Bass',
-    'bass_rock_pick': 'Rock Picked Bass',
-    'bass_slap': 'Slap Funk Bass',
-    'bass_cs80': 'CS80 Hybrid Bass',
-    'none': 'No Override',
     'psybient': 'Psy-Ambient',
-    'dynamic_lead': '⚡ SHINE ON / MUFF LEAD',
-    'dynamic_hybrid_1': '⚡ BLACK / CS80 / TELE',
-    'dynamic_hybrid_2': '⚡ TELE / CS80 / SHINE',
-    'dynamic_black_shine': '⚡ BLACK / CS80 / SHINE',
-    'dynamic_piano_dual': '⚡ RHODES / PIANO',
+    'cyber_blues': 'CYBER BLUES',
+    'guitarChords': 'Telecaster Chords',
+    'yamahaChords': 'Yamaha Acoustic Chords',
+    'dyn_tele_dark': '⚡ Tele → Dark Tele',
+    'dyn_black_tele_dark': '⚡ Black → Tele → Dark',
+    'dyn_tele_cs80_black': '⚡ Tele → CS80 → Black',
+    'dyn_black_cs80_tele': '⚡ Black → CS80 → Tele',
+    'dyn_tele_cs80_shine': '⚡ Tele → CS80 → Shine',
+    'dyn_tele_cs80_muff': '⚡ Tele → CS80 → Muff',
+    'dyn_black_cs80_shine': '⚡ Black → CS80 → Shine',
+    'dyn_black_cs80_muff': '⚡ Black → CS80 → Muff',
+    'dyn_shine_muff': '⚡ Shine ↔ Muff (Dist)',
+    'dyn_bass_warm_blues': '⚡ Warm Jazz → Blues',
+    'dyn_bass_warm_blues_slap': '⚡ Warm → Blues → Slap',
+    'dyn_bass_fretless_jazz': '⚡ Fretless → Jazz',
+    'dyn_bass_fretless_jazz_slap': '⚡ Fretless → Jazz → Slap',
+    'dyn_bass_ambient_cs80': '⚡ Ambient → CS80 Sub',
+    'dyn_rhodes_piano': '⚡ Rhodes → Piano',
+    'dyn_pianorhodes': '⚡ Piano → Rhodes',
     'dyn_bass_jazz_standard': '⚡ Jazz: Warm → Fretless',
     'dyn_bass_blues_power': '⚡ Blues: Warm → Blues → Slap',
     'dyn_bass_sub_morph': '⚡ Electro: Ambient → 808',
@@ -281,49 +281,6 @@ const DISPLAY_NAMES: Record<string, string> = {
 };
 
 const CHART_COLORS = ['#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE'];
-
-// ───── HELPER UI ─────
-
-function MultiSelector<T extends string>({ 
-  options, 
-  values, 
-  onValuesChange, 
-  placeholder,
-  className 
-}: { 
-  options: T[], 
-  values: T[], 
-  onValuesChange: (vals: T[]) => void, 
-  placeholder: string,
-  className?: string
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn("h-8 text-xs bg-background justify-between font-normal", className)}>
-          <span className="truncate pr-4">
-            {values.length > 0 ? values.join(", ") : placeholder}
-          </span>
-          <LayoutGrid className="ml-2 h-3 w-3 opacity-50 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[200px] p-0" align="start">
-        <ScrollArea className="h-48 p-2">
-          {options.map(opt => (
-            <div key={opt} className="flex items-center space-x-3 p-2 hover:bg-muted rounded-sm cursor-pointer group" 
-                 onClick={() => {
-                   const next = values.includes(opt) ? values.filter(v => v !== opt) : [...values, opt];
-                   onValuesChange(next);
-                 }}>
-              <Checkbox checked={values.includes(opt)} onCheckedChange={() => {}} />
-              <Label className="text-[11px] font-bold uppercase cursor-pointer flex-grow leading-none">{opt}</Label>
-            </div>
-          ))}
-        </ScrollArea>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 // ───── ROOT AUDITOR CONTENT ─────
 
@@ -455,71 +412,153 @@ function AuditorContent() {
     }).sort((a, b) => b.count - a.count);
   }, [globalAxioms]);
 
+  /**
+   * #ЗАЧЕМ: ПЛАН №7100. Рефакторинг парсера JSON для поддержки Tone.js MIDI и Heritage форматов.
+   */
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    setStagedAxioms([]);
+    setSelectedIds(new Set());
     const cleanFileName = file.name.replace(/\.[^/.]+$/, "").replace(/-axiom.*$/, "").trim();
+
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
         let flattened: any[] = [];
+
+        /** Помощник обработки одного объекта аксиомы */
         const processAxiom = (ax: any, idx: number, compId: string) => {
-            const phrase = ax.phrase || [];
-            const repaired = repairLegacyPhrase(phrase);
+            const role = (ax.role || 'melody').toLowerCase();
+            const phrase = repairLegacyPhrase(ax.phrase || []);
+            
+            // Расчет длительности в тактах
             let maxTick = 0;
-            for(let i=0; i<repaired.length; i+=4) {
-                const end = (repaired[i] || 0) + (repaired[i+1] || 0);
+            for(let i=0; i<phrase.length; i+=4) {
+                const end = (phrase[i] || 0) + (phrase[i+1] || 0);
                 if(end > maxTick) maxTick = end;
             }
             const calculatedBars = Math.max(1, Math.ceil(maxTick / TICKS_PER_BAR));
-            const calculatedNoteCount = Math.floor(repaired.length / 4);
+            const calculatedNoteCount = Math.floor(phrase.length / 4);
+
+            const moods = Array.isArray(ax.mood) ? ax.mood : (ax.mood ? [ax.mood] : []);
+            const defaultMood = moods.length > 0 ? moods[0] : 'melancholic';
+
             return {
                 ...ax, 
-                phrase: repaired, 
-                role: ax.role || 'melody', 
-                id: `${compId}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
+                phrase, 
+                role: role, 
+                id: `${compId}_${role}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
                 compositionId: compId, 
-                genre: Array.isArray(ax.genre) ? ax.genre : [ax.genre || 'blues'],
-                mood: Array.isArray(ax.mood) ? ax.mood : [ax.mood || 'melancholic'],
-                vector: ax.vector || { t: 0.5, b: 0.5, e: 0.5, h: 0.5 },
+                genre: Array.isArray(ax.genre) ? ax.genre : (ax.genre ? [ax.genre] : []),
+                mood: moods, 
+                commonMood: Array.isArray(ax.commonMood) ? ax.commonMood : (ax.commonMood ? [ax.commonMood] : [MOOD_TO_COMMON[defaultMood as Mood] || 'neutral']),
+                vector: ax.vector || { t: 0.5, b: 0.5, e: 0.5, h: 0.5 }, 
+                tags: ax.tags || [], 
+                narrative: ax.narrative || "Heritage component.",
+                nativeBpm: ax.nativeBpm || ax.bpm || null, 
+                nativeKey: ax.nativeKey || ax.key || 'C', 
+                timeSignature: ax.timeSignature || ax.ts || '4/4',
+                barOffset: ax.barOffset ?? 0, 
+                bars: ax.bars || calculatedBars, 
                 noteCount: ax.noteCount || calculatedNoteCount,
-                bars: ax.bars || calculatedBars,
+                ignored: ax.ignored ?? false,
                 preferredInstrument: ax.preferredInstrument || null
             };
         };
 
-        if (Array.isArray(json)) {
-            json.forEach((ax, idx) => flattened.push(processAxiom(ax, idx, cleanFileName)));
-        } else {
-            Object.entries(json).forEach(([trackName, licks]) => {
-                if (Array.isArray(licks)) licks.forEach((lick, idx) => flattened.push(processAxiom(lick, idx, trackName)));
+        // 1. Формат Tone.js MIDI JSON
+        if (json.header && json.tracks && Array.isArray(json.tracks)) {
+            const targetId = json.header.name || cleanFileName;
+            const bpm = Math.round(json.header.tempos?.[0]?.bpm || 120);
+            
+            json.tracks.forEach((track: any, tIdx: number) => {
+                if (!track.notes || track.notes.length === 0) return;
+                
+                const phrase: number[] = [];
+                track.notes.forEach((note: any) => {
+                    // Конвертация секунд в тики 12/8 (1 четверть = 3 тика)
+                    // note.time * (bpm/60) дает время в долях (beats)
+                    const beat = note.time * (bpm / 60);
+                    const durBeat = note.duration * (bpm / 60);
+                    const tick = Math.round(beat * 3);
+                    const duration = Math.max(1, Math.round(durBeat * 3));
+                    
+                    const semitone = note.midi % 12;
+                    const degIdx = DEGREE_KEYS.indexOf(SEMITONE_TO_DEGREE[semitone] || 'R');
+                    phrase.push(tick, duration, degIdx, TECHNIQUE_KEYS.indexOf('pick'));
+                });
+
+                // Эвристика определения роли
+                const name = (track.name || "").toLowerCase();
+                let role = 'melody';
+                if (name.includes('bass')) role = 'bass';
+                else if (name.includes('drum') || tIdx === 9) role = 'drums';
+                else if (name.includes('piano') || phrase.length > 100) role = 'accomp';
+
+                flattened.push(processAxiom({ 
+                    phrase, role, nativeBpm: bpm, narrative: `Imported from MIDI: ${track.name || 'Unnamed'}` 
+                }, tIdx, targetId));
+            });
+        } 
+        // 2. Плоский массив HeritageAxiom
+        else if (Array.isArray(json)) {
+            json.forEach((ax, idx) => flattened.push(processAxiom(ax, idx, ax.compositionId || cleanFileName)));
+        } 
+        // 3. Объект { "Track_Name": [axioms] }
+        else {
+            Object.entries(json).forEach(([compId, licks]: [string, any]) => {
+                if (Array.isArray(licks)) {
+                    licks.forEach((l, i) => flattened.push(processAxiom(l, i, compId)));
+                } else if (licks && licks.phrase) {
+                    flattened.push(processAxiom(licks, 0, compId));
+                }
             });
         }
+
+        // --- НОРМАЛИЗАЦИЯ СМЕЩЕНИЙ (Anti-Gap) ---
+        // Если все аксиомы трека начинаются не с 0 тика, сдвигаем их
+        const compGroups = new Map<string, any[]>();
+        flattened.forEach(ax => {
+            if (!compGroups.has(ax.compositionId)) compGroups.set(ax.compositionId, []);
+            compGroups.get(ax.compositionId)!.push(ax);
+        });
+
+        compGroups.forEach((licks) => {
+            let minT = Infinity;
+            licks.forEach(l => {
+                for (let i = 0; i < l.phrase.length; i += 4) {
+                    if (l.phrase[i] < minT) minT = l.phrase[i];
+                }
+            });
+
+            if (minT !== Infinity && minT > 0) {
+                const barShift = Math.floor(minT / TICKS_PER_BAR);
+                licks.forEach(l => {
+                    for (let i = 0; i < l.phrase.length; i += 4) l.phrase[i] -= minT;
+                    l.barOffset = Math.max(0, (l.barOffset || 0) - barShift);
+                });
+            }
+        });
+
+        if (flattened.length === 0) {
+            toast({ variant: "destructive", title: "Empty Payload", description: "No valid music data detected." });
+            return;
+        }
+
         setStagedAxioms(flattened);
         setSelectedIds(new Set(flattened.map(a => a.id)));
         setCurrentFileName(file.name);
-      } catch (err) { toast({ variant: "destructive", title: "Parse Error" }); }
+        toast({ title: "DNA Buffer Loaded", description: `Detected ${flattened.length} components.` });
+
+      } catch (err) {
+        console.error("[DNA Parser] Critical error:", err);
+        toast({ variant: "destructive", title: "Parse Failed", description: "JSON format is not recognized as AuraGroove DNA." });
+      }
     };
     reader.readAsText(file);
-  };
-
-  const handlePlayAxiom = async (axiom: any) => {
-    if (playingAxiomId === axiom.id) { stopAllSounds(); setPlayingAxiomId(null); return; }
-    if (!isInitialized) await initialize();
-    stopAllSounds();
-    const phrase = decompressCompactPhrase(axiom.phrase);
-    if (phrase.length === 0) return;
-    const minTick = Math.min(...phrase.map(n => n.t));
-    const events: FractalEvent[] = phrase.map(n => ({
-        type: axiom.role === 'bass' ? 'bass' : 'melody',
-        note: (axiom.role === 'bass' ? 31 : 60) + (DEGREE_TO_SEMITONE[n.deg] || 0),
-        time: (n.t - minTick) * TICK_TO_BEAT,
-        duration: n.d * TICK_TO_BEAT,
-        weight: 0.8, technique: n.tech as any, dynamics: 'p', phrasing: 'legato'
-    }));
-    playRawEvents(events, {}, axiom.nativeBpm || 72);
-    setPlayingAxiomId(axiom.id);
   };
 
   const handleUpdateTrackMetadata = async (oldId: string, newId: string, newG: Genre[], newM: Mood[], newBpm: number, newKey: string, newScale: string, newTs: string, licks: any[]) => {
@@ -645,7 +684,7 @@ function AuditorContent() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto w-full space-y-8 flex-grow flex flex-col">
+    <div className="max-w-6xl mx-auto w-full flex-grow flex flex-col">
       <header className="flex items-center justify-between shrink-0">
         <div className="space-y-1">
           <div className="flex items-center gap-3">
@@ -654,7 +693,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.0.2</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.1.0</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={handlePushRootToCloud} disabled={isProcessing} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Push Manifests</Button>
@@ -663,14 +702,14 @@ function AuditorContent() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-8">
           <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Cloud DNA Pool</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isDbLoading ? '---' : globalStats.total}</div></CardContent></Card>
           <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Masterpieces</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isMpiecesLoading ? '---' : globalMasterpieces?.length || 0}</div></CardContent></Card>
           <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Total Hits (Today)</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isTelLoading ? '---' : (telemetryData?.[0]?.total_hits || 0)}</div></CardContent></Card>
           <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">System Health</CardTitle></CardHeader><CardContent><div className="flex items-center gap-2 text-[10px] font-black uppercase text-green-500">Nominal <Activity className="h-3 w-3" /></div></CardContent></Card>
       </div>
 
-      <Tabs defaultValue="explore" className="flex-grow flex flex-col space-y-6">
+      <Tabs defaultValue="explore" className="flex-grow flex flex-col space-y-6 mt-6">
         <TabsList className="grid grid-cols-6 h-12 bg-muted/30 p-1 border border-border/50 shrink-0">
           <TabsTrigger value="explore" className="text-xs font-bold uppercase tracking-wider">Explore DNA</TabsTrigger>
           <TabsTrigger value="pulse" className="text-xs font-bold uppercase tracking-wider text-green-500"><Zap className="h-3.5 w-3.5 mr-1.5" /> System Pulse</TabsTrigger>
@@ -1015,7 +1054,7 @@ function AuditorContent() {
                               <tr><th className="p-4 w-12 text-center"><Checkbox checked={selectedIds.size === stagedAxioms.length} onCheckedChange={c => { if(c) setSelectedIds(new Set(stagedAxioms.map(a => a.id))); else setSelectedIds(new Set()); }} /></th><th className="p-4">Source</th><th className="p-4">Role</th><th className="p-4">Struct</th><th className="p-4 text-right w-24">Preview</th></tr>
                           </thead>
                           <tbody className="divide-y divide-border/10">
-                              {stagedAxioms.map(ax => (
+                              {getSortedLicks(stagedAxioms).map(ax => (
                                   <tr key={ax.id} className="hover:bg-primary/5 transition-colors group">
                                       <td className="p-4 text-center"><Checkbox checked={selectedIds.has(ax.id)} onCheckedChange={() => { const n = new Set(selectedIds); n.has(ax.id) ? n.delete(ax.id) : n.add(ax.id); setSelectedIds(n); }} /></td>
                                       <td className="p-4 font-bold text-primary text-[11px] uppercase tracking-tight">{ax.compositionId}</td>
