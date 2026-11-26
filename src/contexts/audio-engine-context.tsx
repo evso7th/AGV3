@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V88.3 — "Bass Purity & Sidechain Refinement".
- * #ЗАЧЕМ: Смягчение даккинга баса для восстановления его слышимости в миксе.
+ * @fileOverview Audio Engine Context V88.4 — "Imperial Stability Protocol".
+ * #ЗАЧЕМ: Реализация ПЛАНА №3305. Интеграция Master Limiter, Sub-cut и авто-бриджа.
  */
 'use client';
 
@@ -273,6 +273,10 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       }
   }, []);
 
+  /**
+   * #ЗАЧЕМ: Протокол автозапуска Media Bridge (V88.4).
+   * #ЧТО: Автоматический старт BroadcastEngine при Play для поддержки Media Session API.
+   */
   const handleTogglePlay = useCallback(async (playing: boolean) => {
       const context = audioContextRef.current; if (!context || !workerRef.current) return;
       
@@ -287,6 +291,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               masterGainNodeRef.current.gain.setTargetAtTime(calibrationGainsRef.current.master, context.currentTime, 0.05); 
           }
           
+          // --- AUTO-START MEDIA BRIDGE (iOS STABILITY) ---
           if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) {
               triggerStreamPulse();
               speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05); 
@@ -367,7 +372,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         masterGainNodeRef.current.gain.linearRampToValueAtTime(0.0001, barStartTime + (2 * barDuration));
     }
 
-    // #ЗАЧЕМ: Смягчение даккинга баса. Было 0.6 (подавление на 40%), стало 0.7 (подавление на 30%).
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
         const bassGain = gainNodesRef.current.bass.gain;
@@ -472,11 +476,16 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         analyserNodeRef.current = context.createAnalyser(); 
         analyserNodeRef.current.fftSize = 512;
 
+        // --- SUB-CUT FILTER (HARDWARE PROTECTION) ---
         const masterHPF = context.createBiquadFilter();
-        masterHPF.type = 'highpass'; masterHPF.frequency.value = 35; masterHPF.Q.value = 0.707;
+        masterHPF.type = 'highpass'; 
+        masterHPF.frequency.value = 35; 
+        masterHPF.Q.value = 0.707;
+        
         samplersMasterGainRef.current.connect(masterGainNodeRef.current); 
         masterGainNodeRef.current.connect(masterHPF);
 
+        // --- BRICKWALL LIMITER (CRUNCH ELIMINATION) ---
         const masterLimiter = context.createDynamicsCompressor();
         masterLimiter.threshold.value = -6;
         masterLimiter.knee.value = 0;
