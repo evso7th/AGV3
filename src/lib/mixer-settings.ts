@@ -1,13 +1,14 @@
 /**
- * @fileOverview Единый пульт управления громкостью AuraGroove (V5.6).
- * #ЗАЧЕМ: Усиление баса для обеспечения плотности микса.
+ * @fileOverview Единый пульт управления громкостью AuraGroove (V5.7).
+ * #ЗАЧЕМ: Централизованный контроль трех уровней усиления: Hardware, Role и Genre.
  */
 
 import type { Genre, SoundMix } from '@/types/music';
 
 export const MIXER_SETTINGS = {
   /**
-   * 1. Уровень калибровки "железа" (Preamp).
+   * 1. Уровень калибровки "железа" (Hardware Preamp).
+   * Выравнивает разные источники звука до их попадания в микс.
    */
   samplerDefaults: {
     master: 0.85,
@@ -21,22 +22,24 @@ export const MIXER_SETTINGS = {
   },
 
   /**
-   * 2. Баланс ролей (Per-Voice Multiplier).
-   * #ЗАЧЕМ: Бас поднят до 1.6 для гарантированной слышимости в любых условиях.
+   * 2. Баланс ролей (Role Weight).
+   * Определяет "вес" инструмента в пространстве.
+   * Бас усилен до 1.60 для фундаментальности.
    */
   roleBalance: {
-    bass: 1.60,        // Усилено с 1.10 (было 0.75)
+    bass: 1.60,
     melody: 1.45,
     accompaniment: 1.45,
-    drums: 0.65,       
+    drums: 0.85,       
     sparkles: 0.80,
-    sfx: 0.40,
+    sfx: 0.45,
     harmony: 0.60,
-    pianoAccompaniment: 0.50,
+    pianoAccompaniment: 0.55,
   } as Record<string, number>,
 
   /**
-   * 3. Жанровый баланс.
+   * 3. Жанровые профили (Genre Default Mix).
+   * Начальные позиции фейдеров для пользователя.
    */
   genreBalance: {
     default: {
@@ -50,60 +53,60 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.5,
     },
     foundry: {
-      bass: 0.6, 
+      bass: 0.65, 
       melody: 0.5,
       accompaniment: 0.5,
-      drums: 0.5,
+      drums: 0.6,
       sparkles: 0.5,
       sfx: 0.5,
       harmony: 0.5,
       pianoAccompaniment: 0.3,
     },
     ambient: {
-      bass: 0.5,
+      bass: 0.45,
       melody: 0.5,
       accompaniment: 0.5,
-      drums: 0.5,
-      sparkles: 0.5,
+      drums: 0.4,
+      sparkles: 0.6,
       sfx: 0.5,
       harmony: 0.5,
       pianoAccompaniment: 0.5,
     },
     blues: {
-      bass: 0.55,
-      melody: 0.5,
+      bass: 0.6,
+      melody: 0.55,
       accompaniment: 0.5,
       drums: 0.5,
-      sparkles: 0.5,
-      sfx: 0.5,
+      sparkles: 0.4,
+      sfx: 0.4,
       harmony: 0.5,
       pianoAccompaniment: 0.5,
     },
     cyber_blues: {
-      bass: 0.6,
-      melody: 0.5,
+      bass: 0.7,
+      melody: 0.6,
       accompaniment: 0.5,
-      drums: 0.5,
+      drums: 0.6,
       sparkles: 0.5,
       sfx: 0.5,
       harmony: 0.5,
       pianoAccompaniment: 0.5,
     },
     reggae: {
-      bass: 0.65, 
+      bass: 0.75, 
       melody: 0.5,
       accompaniment: 0.5,
-      drums: 0.5,
-      sparkles: 0.5,
-      sfx: 0.5,
+      drums: 0.6,
+      sparkles: 0.4,
+      sfx: 0.6,
       harmony: 0.5,
       pianoAccompaniment: 0.5,
     },
     psybient: {
-      bass: 0.55,
+      bass: 0.6,
       melody: 0.5,
       accompaniment: 0.5,
-      drums: 0.5,
+      drums: 0.55,
       sparkles: 0.5,
       sfx: 0.5,
       harmony: 0.5,

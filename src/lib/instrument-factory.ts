@@ -1,6 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V19.3 — "Bass Power Restoration".
- * #ЗАЧЕМ: Гарантированная слышимость баса и исправление маппинга осцилляторов.
+ * @fileOverview Центральная фабрика инструментов V19.4 — "Gain Staging Integration".
+ * #ЗАЧЕМ: Реализация ПЛАНА №3306. Применение весов ролей из MIXER_SETTINGS.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -291,7 +291,7 @@ const createIndependentVoice = (
   const humanizeCents = preset.humanize?.pitchCents || 0;
   const randomDetune = (rand() * 2 - 1) * humanizeCents;
   
-  // #ЗАЧЕМ: Усиление пика баса до 1.15 для гарантированной слышимости.
+  // Базовый уровень голоса
   let peak = velocity * (isEcho ? 0.65 : (type === 'bass' ? 1.15 : 0.82));
 
   const voiceGain = ctx.createGain();
@@ -312,6 +312,7 @@ const createIndependentVoice = (
   const expirationTime = releaseStart + releaseTau * 5 + 0.03;
 
   const balanceKey = (ENABLE_ROLE_BALANCE ? (normalizeRole(role) ?? type) : type);
+  // #ЗАЧЕМ: ПЛАН №3306. Вес роли из единого конфига.
   const roleMult = (MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0;
   const level = clamp(peak * roleMult, 0, 1.5);
 
@@ -341,7 +342,6 @@ const createIndependentVoice = (
     oscs.push(osc);
     primarySource = osc;
   } else {
-    // #ЗАЧЕМ: Универсальное чтение osc/oscs для баса.
     const rawOscs = preset.oscs || preset.osc || [{ type: 'sine', gain: 0.5 }];
     const oscDefs = Array.isArray(rawOscs) ? rawOscs : [rawOscs];
     
