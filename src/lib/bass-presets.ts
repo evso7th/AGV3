@@ -27,51 +27,50 @@ export const BASS_PRESETS: Record<string, BassPreset> = {
     bass_jazz_warm: {
         type: 'bass' as const,
         name: 'Jazz Upright',
-        volume: 0.75, // Усилено
+        volume: 0.85,
         osc: [ 
-            { type: 'sine' as const, octave: 0, detune: 0, gain: 0.8 }, 
-            { type: 'sine' as const, octave: 1, detune: 0, gain: 0.1 } 
+            { type: 'sine' as const, octave: 0, detune: 0, gain: 0.85 }, 
+            { type: 'sine' as const, octave: 1, detune: 0, gain: 0.15 } 
         ],
-        sub: { on: true, type: 'sine' as const, octave: -1, gain: 0.6 },
+        sub: { on: true, type: 'sine' as const, octave: -1, gain: 0.7 },
         adsr: { a: 0.03, d: 0.5, s: 0.6, r: 0.4 },
         filter: { type: 'lowpass' as const, cutoff: 450, q: 0.5, keyTrack: 0.1 },
-        comp: { threshold: -22, ratio: 2, attack: 0.01, release: 0.2, makeup: 2 },
-        eq: { lowShelf: { freq: 80, gain: 2 }, mid: { freq: 800, q: 1.2, gain: -4 }, highShelf: { freq: 2500, gain: -8 } },
+        comp: { threshold: -22, ratio: 2, attack: 0.01, release: 0.2, makeup: 3 },
+        eq: { lowShelf: { freq: 80, gain: 3 }, mid: { freq: 800, q: 1.2, gain: -4 }, highShelf: { freq: 2500, gain: -8 } },
         stringNoise: { on: true, type: 'finger' as const, amount: 0.05 },
         reverbMix: 0.05
     },
     bass_ambient: {
         type: 'bass' as const,
         name: 'Ambient Sub',
-        volume: 0.72, // Усилено
-        osc: [ { type: 'sine' as const, octave: 0, detune: 0, gain: 0.7 }, { type: 'sine' as const, octave: -1, detune: 0, gain: 0.8 } ],
+        volume: 0.82,
+        osc: [ { type: 'sine' as const, octave: 0, detune: 0, gain: 0.75 }, { type: 'sine' as const, octave: -1, detune: 0, gain: 0.9 } ],
         adsr: { a: 0.3, d: 0.8, s: 0.85, r: 1.5 },
         filter: { type: 'lowpass' as const, cutoff: 350, q: 0.5, keyTrack: 0.1 },
-        comp: { threshold: -20, ratio: 2, attack: 0.02, release: 0.3, makeup: 2 },
-        eq: { lowShelf: { freq: 60, gain: 3 }, mid: { freq: 400, q: 0.8, gain: -5 }, highShelf: { freq: 1500, gain: -10 } },
+        comp: { threshold: -20, ratio: 2, attack: 0.02, release: 0.3, makeup: 3 },
+        eq: { lowShelf: { freq: 60, gain: 4 }, mid: { freq: 400, q: 0.8, gain: -5 }, highShelf: { freq: 1500, gain: -10 } },
         reverbMix: 0.2
     },
     bass_blues: {
         type: 'bass' as const,
         name: 'Blues Bass',
-        volume: 0.78, // Усилено
-        osc: [ { type: 'sine' as const, octave: 0, detune: 0, gain: 0.7 }, { type: 'triangle' as const, octave: 0, detune: 3, gain: 0.3 } ],
+        volume: 0.88,
+        osc: [ { type: 'sine' as const, octave: 0, detune: 0, gain: 0.8 }, { type: 'triangle' as const, octave: 0, detune: 3, gain: 0.4 } ],
+        sub: { on: true, type: 'sine' as const, octave: -1, gain: 0.5 },
         adsr: { a: 0.012, d: 0.35, s: 0.65, r: 0.3 },
         filter: { type: 'lowpass' as const, cutoff: 900, q: 0.6, keyTrack: 0.2 },
-        drive: { on: true, type: 'tube' as const, amount: 0.15, tone: 2000 },
-        comp: { threshold: -15, ratio: 3, attack: 0.008, release: 0.12, makeup: 3 },
-        eq: { lowShelf: { freq: 90, gain: 2 }, mid: { freq: 600, q: 1.0, gain: 0 }, highShelf: { freq: 2800, gain: -6 } },
+        drive: { on: true, type: 'tube' as const, amount: 0.2, tone: 2000 },
+        comp: { threshold: -15, ratio: 3, attack: 0.008, release: 0.12, makeup: 4 },
+        eq: { lowShelf: { freq: 90, gain: 3 }, mid: { freq: 600, q: 1.0, gain: 0 }, highShelf: { freq: 2800, gain: -6 } },
         reverbMix: 0.08
     },
     bass_808: {
         type: 'bass' as const,
         name: '808 Sub',
-        volume: 0.82, // Усилено
-        osc: [ { type: 'sine' as const, octave: 0, detune: 0, gain: 1.0 }, { type: 'sine' as const, octave: -1, detune: 0, gain: 0.7 } ],
+        volume: 0.92,
+        osc: [ { type: 'sine' as const, octave: 0, detune: 0, gain: 1.0 }, { type: 'sine' as const, octave: -1, detune: 0, gain: 0.8 } ],
         adsr: { a: 0.001, d: 0.4, s: 0.2, r: 0.5 },
         filter: { type: 'lowpass' as const, cutoff: 400, q: 0.4 },
         reverbMix: 0.05
     }
 };
-
-// ... Rest of the file remained same

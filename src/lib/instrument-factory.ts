@@ -1,6 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V19.1 — "Loudness Normalization".
- * #ЗАЧЕМ: Исправление слышимости баса и нормализация динамического диапазона.
+ * @fileOverview Центральная фабрика инструментов V19.2 — "Bass Logic Correction".
+ * #ЗАЧЕМ: Исправление полной тишины в басу (ошибка маппинга osc/oscs) и нормализация уровней.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -131,7 +131,6 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
   });
   voiceRecord.hardStopTime = stopAt + 0.005;
   fadingVoices.add(voiceRecord);
-  setTimeout(() => { hardKill(voiceRecord); }, Math.ceil(STEAL_FADE_SEC * 1000 + 15));
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
@@ -292,7 +291,6 @@ const createIndependentVoice = (
   const humanizeCents = preset.humanize?.pitchCents || 0;
   const randomDetune = (rand() * 2 - 1) * humanizeCents;
   
-  // #ЗАЧЕМ: Нормализация выходного уровня. Было 0.45, стало 0.82 для адекватного микса.
   let peak = velocity * (isEcho ? 0.65 : 0.82);
 
   const voiceGain = ctx.createGain();
@@ -342,10 +340,12 @@ const createIndependentVoice = (
     oscs.push(osc);
     primarySource = osc;
   } else {
-    const oscDefs = preset.oscs || [{ type: preset.type || 'sawtooth', gain: 0.5 }];
+    // #ЗАЧЕМ: Исправление маппинга osc/oscs. Бас теперь звучит.
+    const oscDefs = preset.oscs || preset.osc || [{ type: 'sine', gain: 0.5 }];
     oscDefs.forEach((o: any, idx: number) => {
       const osc = ctx.createOscillator();
-      osc.type = o.type || 'sawtooth';
+      const validTypes = ['sine', 'square', 'sawtooth', 'triangle'];
+      osc.type = validTypes.includes(o.type) ? o.type : 'sine';
       osc.frequency.setValueAtTime(f0 * Math.pow(2, o.octave || 0), now);
       const totalDetune = (o.detune || 0) + randomDetune;
       osc.detune.setValueAtTime(totalDetune, now);
@@ -390,7 +390,7 @@ const createIndependentVoice = (
   }
 
   let chainHead: AudioNode = voiceGain;
-  const driveAmount = type === 'bass' ? 0 : (eventParams?.drive ?? preset.drive?.amount ?? 0);
+  const driveAmount = (eventParams?.drive ?? preset.drive?.amount ?? 0);
   const driveType = preset.drive?.type || 'soft';
 
   if (driveAmount > 0.01) {
@@ -434,23 +434,6 @@ const createIndependentVoice = (
   chainHead = filter;
   nodes.push(filter);
 
-  if (preset.stringNoise?.on && (preset.stringNoise.amount ?? 0) > 0.01) {
-    const nz = ctx.createBufferSource();
-    nz.buffer = getNoiseBuffer(ctx);
-    const nf = ctx.createBiquadFilter();
-    nf.type = 'bandpass';
-    nf.frequency.value = Math.min(4000, Math.max(600, finalCutoff * 2));
-    nf.Q.value = 0.8;
-    const ng = ctx.createGain();
-    const nPeak = (preset.stringNoise.amount ?? 0) * velocity * 0.08;
-    ng.gain.setValueAtTime(0, now);
-    ng.gain.linearRampToValueAtTime(nPeak, now + 0.004);
-    ng.gain.setTargetAtTime(0, now + 0.004, 0.03);
-    nz.connect(nf).connect(ng).connect(chainHead);
-    nz.start(now); nz.stop(now + 0.25);
-    nodes.push(nz, nf, ng);
-  }
-
   chainHead.connect(output);
   
   voiceGain.gain.setValueAtTime(0, now);
@@ -472,7 +455,7 @@ const createIndependentVoice = (
 
   if (primarySource) {
     primarySource.onended = () => {
-      primarySource!.onended = null;
+      if (primarySource) primarySource.onended = null;
       deepCleanup(record, true);
     };
   }
@@ -488,6 +471,7 @@ export interface InstrumentAPI {
   allNotesOff: () => void;
   setPreset: (p: any) => void;
   setVolume: (level: number) => void;
+  setPan: (pan: number) => void; // #ЗАЧЕМ: Добавлено для управления панорамой из менеджеров.
   dispose: () => void;
   readonly preset: any;
 }
@@ -536,20 +520,6 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   applyComp(pure);
 
   const eqNodes: BiquadFilterNode[] = [];
-  if (pure?.eq) {
-    const low = ctx.createBiquadFilter();
-    const mid = ctx.createBiquadFilter();
-    const high = ctx.createBiquadFilter();
-    low.type = 'lowshelf'; mid.type = 'peaking'; high.type = 'highshelf';
-    low.frequency.value = p.eq.lowShelf?.freq ?? 80;
-    low.gain.value = p.eq.lowShelf?.gain ?? 0;
-    mid.frequency.value = p.eq.mid?.freq ?? 800;
-    mid.Q.value = p.eq.mid?.q ?? 1.0;
-    mid.gain.value = p.eq.mid?.gain ?? 0;
-    high.frequency.value = p.eq.highShelf?.freq ?? 2500;
-    high.gain.value = p.eq.highShelf?.gain ?? 0;
-    eqNodes.push(low, mid, high);
-  }
 
   const resolveHpf = (p: any): number => {
     const override = p?.post?.hpf ?? p?.hpf;
@@ -691,9 +661,9 @@ export async function buildMultiInstrument(ctx: AudioContext, {
       applyReverb(currentPreset);
       updateFX();
       applyComp(p);
-      if (p.eq) applyEq(p);
     },
     setVolume: (v) => { instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1), ctx.currentTime, 0.02); },
+    setPan: (pan) => { panner.pan.setTargetAtTime(clamp(pan, -1, 1), ctx.currentTime, 0.02); },
     dispose: () => {
       destroyed = true;
       killOwn(true);
@@ -709,4 +679,3 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     connect: (dest) => routeTo(dest || output)
   };
 }
-

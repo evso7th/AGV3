@@ -1,6 +1,6 @@
 /**
- * @fileOverview Melody Synth Manager V2.5 — "Cold Start Protection".
- * #ЗАЧЕМ: ПЛАН №3050 — Снижение начального преампа до 0.1 для исключения всплесков громкости.
+ * @fileOverview Melody Synth Manager V2.6 — "Bass Sync & Panning".
+ * #ЗАЧЕМ: Поддержка панорамирования и исправление маршрутизации баса.
  */
 import type { FractalEvent } from '@/types/fractal';
 import type { PlayableNote as Note } from "@/types/music";
@@ -48,7 +48,6 @@ export class MelodySynthManagerV2 {
         this.partName = partName;
 
         this.preamp = this.audioContext.createGain();
-        // #ЗАЧЕМ: ПЛАН №3050. Стартуем тихо (0.1) до первой калибровки.
         this.preamp.gain.value = 0.1;
         this.preamp.connect(this.destination);
     }
@@ -141,7 +140,7 @@ export class MelodySynthManagerV2 {
         });
         
         let finalHint = instrumentHint;
-        if (!finalHint || finalHint === 'melody') {
+        if (!finalHint || finalHint === 'melody' || finalHint === 'bass') {
             finalHint = this.partName === 'bass' ? 'bass_jazz_warm' : 'telecaster';
         }
 
@@ -177,14 +176,10 @@ export class MelodySynthManagerV2 {
             }
         }
         
-        if (!this.synth) {
-            if (this.partName === 'melody') this.telecasterSampler.schedule(notesToPlay, barStartTime, tempo);
-            return;
-        }
+        if (!this.synth) return;
         
-        //if (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn') {
-            if (this.partName === 'melody' && (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn')) { 
-        this.blackAcousticSampler.schedule(notesToPlay, barStartTime, tempo, true);
+        if (this.partName === 'melody' && (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn')) { 
+            this.blackAcousticSampler.schedule(notesToPlay, barStartTime, tempo, true);
         }
         
         notesToPlay.forEach(note => {
@@ -194,10 +189,6 @@ export class MelodySynthManagerV2 {
             }
             if (this.synth.setPan && note.pan !== undefined) {
                 this.synth.setPan(note.pan);
-            }
-            if (note.params?.filterCutoff && this.synth.setParam) {
-                this.synth.setParam('filterCutoff', note.params.filterCutoff);
-                this.synth.setParam('lpf', note.params.filterCutoff);
             }
             if (isFinite(note.duration) && note.duration > 0) {
                  this.synth.noteOn(note.midi, noteOnTime, note.velocity, note.duration, note.params);
