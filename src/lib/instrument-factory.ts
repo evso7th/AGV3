@@ -1,6 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V19.2 — "Bass Logic Correction".
- * #ЗАЧЕМ: Исправление полной тишины в басу (ошибка маппинга osc/oscs) и нормализация уровней.
+ * @fileOverview Центральная фабрика инструментов V19.3 — "Bass Power Restoration".
+ * #ЗАЧЕМ: Гарантированная слышимость баса и исправление маппинга осцилляторов.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -291,7 +291,8 @@ const createIndependentVoice = (
   const humanizeCents = preset.humanize?.pitchCents || 0;
   const randomDetune = (rand() * 2 - 1) * humanizeCents;
   
-  let peak = velocity * (isEcho ? 0.65 : 0.82);
+  // #ЗАЧЕМ: Усиление пика баса до 1.15 для гарантированной слышимости.
+  let peak = velocity * (isEcho ? 0.65 : (type === 'bass' ? 1.15 : 0.82));
 
   const voiceGain = ctx.createGain();
   const nodes: AudioNode[] = [voiceGain];
@@ -340,8 +341,10 @@ const createIndependentVoice = (
     oscs.push(osc);
     primarySource = osc;
   } else {
-    // #ЗАЧЕМ: Исправление маппинга osc/oscs. Бас теперь звучит.
-    const oscDefs = preset.oscs || preset.osc || [{ type: 'sine', gain: 0.5 }];
+    // #ЗАЧЕМ: Универсальное чтение osc/oscs для баса.
+    const rawOscs = preset.oscs || preset.osc || [{ type: 'sine', gain: 0.5 }];
+    const oscDefs = Array.isArray(rawOscs) ? rawOscs : [rawOscs];
+    
     oscDefs.forEach((o: any, idx: number) => {
       const osc = ctx.createOscillator();
       const validTypes = ['sine', 'square', 'sawtooth', 'triangle'];
@@ -471,7 +474,7 @@ export interface InstrumentAPI {
   allNotesOff: () => void;
   setPreset: (p: any) => void;
   setVolume: (level: number) => void;
-  setPan: (pan: number) => void; // #ЗАЧЕМ: Добавлено для управления панорамой из менеджеров.
+  setPan: (pan: number) => void; 
   dispose: () => void;
   readonly preset: any;
 }

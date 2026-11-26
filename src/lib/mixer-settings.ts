@@ -22,13 +22,13 @@ export const MIXER_SETTINGS = {
 
   /**
    * 2. Баланс ролей (Per-Voice Multiplier).
-   * #ЗАЧЕМ: Бас поднят до 1.1 для гарантированной слышимости.
+   * #ЗАЧЕМ: Бас поднят до 1.6 для гарантированной слышимости в любых условиях.
    */
   roleBalance: {
-    bass: 1.10,        // Усилено с 0.75
+    bass: 1.60,        // Усилено с 1.10 (было 0.75)
     melody: 1.45,
     accompaniment: 1.45,
-    drums: 0.65,       // Усилено с 0.50
+    drums: 0.65,       
     sparkles: 0.80,
     sfx: 0.40,
     harmony: 0.60,
@@ -50,7 +50,7 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.5,
     },
     foundry: {
-      bass: 0.6, // Чуть больше баса для Foundry
+      bass: 0.6, 
       melody: 0.5,
       accompaniment: 0.5,
       drums: 0.5,
@@ -90,7 +90,7 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.5,
     },
     reggae: {
-      bass: 0.65, // Регги требует доминирующего баса
+      bass: 0.65, 
       melody: 0.5,
       accompaniment: 0.5,
       drums: 0.5,

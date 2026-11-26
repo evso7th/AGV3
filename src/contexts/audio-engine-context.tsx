@@ -1,5 +1,5 @@
 /**
- * @fileOverview Audio Engine Context V88.2 — "Bass Purity & Sidechain Refinement".
+ * @fileOverview Audio Engine Context V88.3 — "Bass Purity & Sidechain Refinement".
  * #ЗАЧЕМ: Смягчение даккинга баса для восстановления его слышимости в миксе.
  */
 'use client';
@@ -367,15 +367,15 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         masterGainNodeRef.current.gain.linearRampToValueAtTime(0.0001, barStartTime + (2 * barDuration));
     }
 
-    // #ЗАЧЕМ: Смягчение даккинга баса. Было 0.2 (глушило в ноль), стало 0.6 (деликатное сжатие).
+    // #ЗАЧЕМ: Смягчение даккинга баса. Было 0.6 (подавление на 40%), стало 0.7 (подавление на 30%).
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
         const bassGain = gainNodesRef.current.bass.gain;
         const baseVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5); 
         bassGain.cancelScheduledValues(hitTime);
         bassGain.setValueAtTime(baseVol, hitTime);
-        bassGain.setTargetAtTime(baseVol * 0.6, hitTime, 0.015); // Смягчение атаки даккинга
-        bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); // Ускорение возврата
+        bassGain.setTargetAtTime(baseVol * 0.7, hitTime, 0.015); 
+        bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
     };
 
     for (const event of events) {
