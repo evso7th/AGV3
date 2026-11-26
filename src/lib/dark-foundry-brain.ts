@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V8.5 — "The Mincer Protocol".
- * #ЗАЧЕМ: ПЛАН №3090. Гарантия плотности (одна нота на 2-3 такта — недопустимо).
+ * @fileOverview Dark Foundry Brain V8.6 — "Industrial Atmosphere".
+ * #ЗАЧЕМ: ПЛАН №3095. Восстановление слоя Sparkles и усиление индустриальных SFX.
  */
 
 import type {
@@ -71,6 +71,7 @@ export class DarkFoundryBrain {
     private sessionAxiomHistory: string[] = [];
     
     private lastTextureTime = -999;
+    private lastSparkleTime = -999; // #ЗАЧЕМ: Таймер для спарклов
 
     private readonly MELODY_CEILING = 71;
     private readonly GOLDEN_TICKS = [0, 3, 6, 9];
@@ -273,7 +274,6 @@ export class DarkFoundryBrain {
                 melodyEvents = this.renderHeritageMelody(epoch, resChord, tension, mosaicBar);
             }
             
-            // #ЗАЧЕМ: ПЛАН №3090. Если мелодия слишком редкая или отсутствует - включаем "Мясорубку".
             if (melodyEvents.length <= 1) {
                 melodyEvents.push(...this.renderMincerArp(epoch, resChord, tension));
             }
@@ -300,6 +300,7 @@ export class DarkFoundryBrain {
             events.push(...this.renderIndustrialPowerPad(epoch, resChord, tension)); 
         }
 
+        // #ЗАЧЕМ: ПЛАН №3095. Восстановление и адаптация атмосферных событий.
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
         return {
@@ -307,7 +308,7 @@ export class DarkFoundryBrain {
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Total Power' },
-            narrative: `Foundry V8.5 | Mincer Protocol ACTIVE | Industrial Power`
+            narrative: `Foundry V8.6 | Industrial Atmosphere: ACTIVE`
         };
     }
 
@@ -356,7 +357,6 @@ export class DarkFoundryBrain {
         const root = chord.rootNote + 12 + this.microTransposition;
         const scale = [0, 3, 7, 10, 12, 15]; // Industrial minor
         
-        // 16-тые доли (0, 0.75, 1.5, 2.25...)
         for (let t = 0; t < 12; t += 0.75) {
             if (this.rng.next() < (0.6 + tension * 0.4)) {
                 const deg = scale[this.rng.nextInt(scale.length)];
@@ -447,6 +447,8 @@ export class DarkFoundryBrain {
         const events: FractalEvent[] = [];
         const barDuration = (60 / 82) * 4;
         const currentTime = epoch * barDuration; 
+
+        // SFX Logic (Industrial glitches)
         if (currentTime - this.lastTextureTime >= 4) { 
             if (this.rng.chance(70)) { 
                 this.lastTextureTime = currentTime;
@@ -456,6 +458,20 @@ export class DarkFoundryBrain {
                 });
             }
         }
+
+        // Sparkle Logic (Metallic shards)
+        // #ЗАЧЕМ: Восстановление Sparkles для Foundry (ПЛАН №3095).
+        if (currentTime - this.lastSparkleTime >= 10) {
+            if (this.rng.chance(25)) {
+                this.lastSparkleTime = currentTime;
+                events.push({
+                    type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
+                    duration: 3.0, weight: 0.65, technique: 'hit', dynamics: 'p', phrasing: 'legato',
+                    params: { category: 'ORGANIC', genre: 'foundry' }
+                });
+            }
+        }
+
         return events;
     }
 
