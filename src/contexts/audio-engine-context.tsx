@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V88.1 — "Polyphony Sync Fix".
- * #ЗАЧЕМ: Реализация ПЛАНА №3505. Восстановление связи между UI и движком для лимита голосов.
+ * @fileOverview Audio Engine Context V88.2 — "Bass Purity & Sidechain Refinement".
+ * #ЗАЧЕМ: Смягчение даккинга баса для восстановления его слышимости в миксе.
  */
 'use client';
 
@@ -106,10 +106,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const [tension, setTension] = useState(0.5);
 
   const [voiceLimit, setVoiceLimitState] = useState<number>(128);
-
   const voiceLimitRef = useRef(voiceLimit);
   
-  // #ЗАЧЕМ: ПЛАН №3505. Загрузка лимита голосов из памяти при старте.
   useEffect(() => {
     if (typeof window !== 'undefined') {
         const saved = localStorage.getItem('AuraGroove_VoiceLimit');
@@ -369,14 +367,15 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         masterGainNodeRef.current.gain.linearRampToValueAtTime(0.0001, barStartTime + (2 * barDuration));
     }
 
+    // #ЗАЧЕМ: Смягчение даккинга баса. Было 0.2 (глушило в ноль), стало 0.6 (деликатное сжатие).
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
         const bassGain = gainNodesRef.current.bass.gain;
         const baseVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5); 
         bassGain.cancelScheduledValues(hitTime);
         bassGain.setValueAtTime(baseVol, hitTime);
-        bassGain.setTargetAtTime(baseVol * 0.2, hitTime, 0.015); 
-        bassGain.setTargetAtTime(baseVol, hitTime + 0.1, 0.04);
+        bassGain.setTargetAtTime(baseVol * 0.6, hitTime, 0.015); // Смягчение атаки даккинга
+        bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); // Ускорение возврата
     };
 
     for (const event of events) {

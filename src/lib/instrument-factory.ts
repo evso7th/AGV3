@@ -1,12 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V19.0 — "Ultimate Integrity & Event-Driven Cleanup".
- * #ЗАЧЕМ: Полное устранение утечек памяти Web Audio API, GC-спайков V8 и микрофризов.
- * 
- * КЛЮЧЕВЫЕ УДОСКОНАЛЕНИЯ:
- * 1. Event-Driven Auto-Cleanup: Нативная привязка к событиям `onended` вместо поллинга `setInterval`.
- * 2. Guaranteed LFO Unlink: Обязательное разорвание связей `AudioNode -> AudioParam` (LFO/Vibrato) перед GC.
- * 3. Anti-Click Voice Stealing: 5-миллисекундный фейд спада при вытеснении голосов, устраняющий щелчки по DC.
- * 4. Priority Allocation: Музыкальный баланс вытеснения нот (бас и лиды сохраняются, пэды и арпеджио уступают).
+ * @fileOverview Центральная фабрика инструментов V19.1 — "Loudness Normalization".
+ * #ЗАЧЕМ: Исправление слышимости баса и нормализация динамического диапазона.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -59,7 +53,7 @@ export let globalActiveVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 128;
 const fadingVoices = new Set<VoiceRecord>();
 
-const STEAL_FADE_SEC = 0.005; // 5ms anti-click fade
+const STEAL_FADE_SEC = 0.005; 
 
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
@@ -79,23 +73,13 @@ const ROLE_ALIASES: Record<string, string> = {
 };
 const normalizeRole = (r?: string | null) => (r ? (ROLE_ALIASES[r] ?? r) : null);
 
-/**
- * #ЗАЧЕМ: Тотальная очистка голоса и LFO Unlink.
- * Разрывает не только выходы, но и ВХОДЫ к параметрам AudioParam.
- */
 export const hardKill = (v: VoiceRecord | any) => {
   if (!v) return;
-  
-  // 1. Разрываем AudioParam связи (LFO, Vibrato, Cutoff mod)
   if (v.paramLinks) {
     v.paramLinks.forEach((link: ParamLink) => {
-      try { 
-        link.src.disconnect(link.param); 
-      } catch (e) {}
+      try { link.src.disconnect(link.param); } catch (e) {}
     });
   }
-
-  // 2. Остановка и расцепление всех графовых узлов
   if (v.nodes) {
     v.nodes.forEach((n: AudioNode) => {
       try {
@@ -107,15 +91,9 @@ export const hardKill = (v: VoiceRecord | any) => {
       } catch (e) {}
     });
   }
-  
-  v.nodes = null; 
-  v.paramLinks = null; 
-  v.voiceState = null; 
-  v.instrumentId = null;
+  v.nodes = null; v.paramLinks = null; v.voiceState = null; v.instrumentId = null;
   v.disposed = true;
-
-  fadingVoices.delete(v); 
-  globalActiveVoices.delete(v);
+  fadingVoices.delete(v); globalActiveVoices.delete(v);
 };
 
 export const setGlobalVoiceLimit = (limit: number) => {
@@ -130,32 +108,19 @@ export const globalAllNotesOff = () => {
 export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) => {
   if (!voiceRecord || voiceRecord.disposed) return;
   voiceRecord.disposed = true;
-  
-  // Освобождаем активную квоту незамедлительно
   globalActiveVoices.delete(voiceRecord);
-  
   const gain: GainNode | null = voiceRecord.voiceState?.node ?? null;
   const ctx: AudioContext | null = voiceRecord.ctx ?? null;
-  
-  if (immediate || !gain || !ctx) { 
-    hardKill(voiceRecord); 
-    return; 
-  }
-  
+  if (immediate || !gain || !ctx) { hardKill(voiceRecord); return; }
   const t = ctx.currentTime;
   const stopAt = t + STEAL_FADE_SEC;
-  
   try {
     const g = gain.gain;
     const cur = g.value;
     g.cancelScheduledValues(t);
     g.setValueAtTime(cur, t);
     g.linearRampToValueAtTime(0.0001, stopAt);
-  } catch (e) { 
-    hardKill(voiceRecord); 
-    return; 
-  }
-  
+  } catch (e) { hardKill(voiceRecord); return; }
   voiceRecord.nodes?.forEach((n: AudioNode) => {
     try {
       if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
@@ -164,27 +129,15 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
       }
     } catch (e) {}
   });
-  
   voiceRecord.hardStopTime = stopAt + 0.005;
   fadingVoices.add(voiceRecord);
-
-  // Автоматический таймер окончательной подчистки после anti-click фейда
-  setTimeout(() => {
-    hardKill(voiceRecord);
-  }, Math.ceil(STEAL_FADE_SEC * 1000 + 15));
+  setTimeout(() => { hardKill(voiceRecord); }, Math.ceil(STEAL_FADE_SEC * 1000 + 15));
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  // 1. Очистка затухающих (stolen) голосов
-  for (const v of fadingVoices) {
-    if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
-  }
-  
-  // 2. Очистка завершившихся нот
+  for (const v of fadingVoices) if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
   for (const voice of globalActiveVoices) {
-    if (voice.expirationTime < audioCtxTime || voice.disposed) {
-      deepCleanup(voice, true);
-    }
+    if (voice.expirationTime < audioCtxTime || voice.disposed) deepCleanup(voice, true);
   }
 };
 
@@ -192,20 +145,17 @@ export const enforceVoiceLimit = () => {
   if (globalActiveVoices.size <= globalVoiceLimit) return;
   const toKillCount = globalActiveVoices.size - globalVoiceLimit;
   const allVoices = Array.from(globalActiveVoices).filter(v => !v.disposed);
-  
   allVoices.sort((a, b) => {
     const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
     const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
     if (prioA !== prioB) return prioA - prioB;
     return (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0);
   });
-  
   const targets = allVoices.slice(0, toKillCount);
   targets.forEach(v => deepCleanup(v));
 };
 
 // ───── DSP HELPERS ─────
-
 const midiToHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
@@ -329,7 +279,6 @@ const createIndependentVoice = (
   role: string | null = null,
   extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
-  // 1. РЕАКТИВНЫЙ КОНТРОЛЬ ПОЛИФОНИИ
   enforceVoiceLimit();
 
   const f0 = midiToHz(midi);
@@ -338,13 +287,13 @@ const createIndependentVoice = (
   const rand = extras?.rand ?? Math.random; 
 
   const isEcho = eventParams?.isEcho === true;
-  const isDub = eventParams?.isDub === true;
   const isPhaseLocked = (type === 'bass' && preset.phaseLock !== false);
   
   const humanizeCents = preset.humanize?.pitchCents || 0;
   const randomDetune = (rand() * 2 - 1) * humanizeCents;
   
-  let peak = velocity * (isEcho ? 0.65 : 0.45);
+  // #ЗАЧЕМ: Нормализация выходного уровня. Было 0.45, стало 0.82 для адекватного микса.
+  let peak = velocity * (isEcho ? 0.65 : 0.82);
 
   const voiceGain = ctx.createGain();
   const nodes: AudioNode[] = [voiceGain];
@@ -358,7 +307,7 @@ const createIndependentVoice = (
   const noteOffTime = now + Math.max(dur, attackTime + MIN_EVENT);
   const releaseStart = Math.max(noteOffTime, now + attackTime + MIN_EVENT);
 
-  const capTable = globalVoiceLimit <= 60 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
+  const capTable = globalActiveVoices.size > globalVoiceLimit * 0.5 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
   const releaseTime = ENABLE_RELEASE_CAP ? Math.min(adsr.r, capTable[type] ?? 2.0) : adsr.r;
   const releaseTau = Math.max(releaseTime / 3, 0.02);
   const expirationTime = releaseStart + releaseTau * 5 + 0.03;
@@ -393,7 +342,6 @@ const createIndependentVoice = (
     oscs.push(osc);
     primarySource = osc;
   } else {
-    // Synth или Bass (мульти-осциллятор)
     const oscDefs = preset.oscs || [{ type: preset.type || 'sawtooth', gain: 0.5 }];
     oscDefs.forEach((o: any, idx: number) => {
       const osc = ctx.createOscillator();
@@ -429,7 +377,6 @@ const createIndependentVoice = (
     }
   }
 
-  // VIBRATO CONNECTION (с обязательной регистрацией paramLinks)
   if (extras?.vibBus && preset.vibrato) {
     const vg = ctx.createGain();
     vg.gain.setValueAtTime(0, now);
@@ -461,8 +408,8 @@ const createIndependentVoice = (
   filter.Q.value = resolveQ(preset);
   const NYQUIST_SAFE = Math.min(16000, ctx.sampleRate * 0.45);
   let finalCutoff = baseCutoff;
-  const isBass = type === 'bass';
-  if (isBass) {
+  const isBassVoice = type === 'bass';
+  if (isBassVoice) {
     const kt = preset.filter?.keyTrack;
     if (kt) finalCutoff *= Math.pow(2, (midi - 36) * kt / 12);
   } else {
@@ -471,14 +418,13 @@ const createIndependentVoice = (
   }
   finalCutoff = clamp(finalCutoff, 60, NYQUIST_SAFE);
 
-  if (isBass) {
+  if (isBassVoice) {
     filter.frequency.setValueAtTime(finalCutoff, now);
     filter.frequency.setTargetAtTime(finalCutoff * 0.6, now + 0.3, 1.2);
   } else {
     filter.frequency.value = finalCutoff;
   }
 
-  // FILTER LFO CONNECTION (с гарантированным Unlink)
   if (extras?.lfoBus) {
     extras.lfoBus.connect(filter.frequency);
     paramLinks.push({ src: extras.lfoBus, param: filter.frequency });
@@ -505,7 +451,6 @@ const createIndependentVoice = (
     nodes.push(nz, nf, ng);
   }
 
-  if (sharedDelayNode && (preset.delay?.mix > 0.01 || isDub)) chainHead.connect(sharedDelayNode);
   chainHead.connect(output);
   
   voiceGain.gain.setValueAtTime(0, now);
@@ -525,8 +470,6 @@ const createIndependentVoice = (
     ctx
   };
 
-  // EVENT-DRIVEN AUTO-CLEANUP:
-  // Подключаем событие `onended` к первичному осциллятору, чтобы чистка срабатывала без setInterval!
   if (primarySource) {
     primarySource.onended = () => {
       primarySource!.onended = null;
@@ -549,7 +492,7 @@ export interface InstrumentAPI {
   readonly preset: any;
 }
 
-const HPF_BY_TYPE: Record<string, number> = { bass: 42, guitar: 80, organ: 60, synth: 120 };
+const HPF_BY_TYPE: Record<string, number> = { bass: 35, guitar: 80, organ: 60, synth: 120 };
 
 export async function buildMultiInstrument(ctx: AudioContext, {
   type = 'synth',
@@ -607,13 +550,6 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     high.gain.value = p.eq.highShelf?.gain ?? 0;
     eqNodes.push(low, mid, high);
   }
-
-  const applyEq = (p: any) => {
-    if (!pure?.eq || eqNodes.length < 3) return;
-    eqNodes[0].gain.setTargetAtTime(p?.eq?.lowShelf?.gain ?? 0, ctx.currentTime, 0.03);
-    eqNodes[1].gain.setTargetAtTime(p?.eq?.mid?.gain ?? 0, ctx.currentTime, 0.03);
-    eqNodes[2].gain.setTargetAtTime(p?.eq?.highShelf?.gain ?? 0, ctx.currentTime, 0.03);
-  };
 
   const resolveHpf = (p: any): number => {
     const override = p?.post?.hpf ?? p?.hpf;
@@ -755,7 +691,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
       applyReverb(currentPreset);
       updateFX();
       applyComp(p);
-      applyEq(p);
+      if (p.eq) applyEq(p);
     },
     setVolume: (v) => { instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1), ctx.currentTime, 0.02); },
     dispose: () => {
@@ -763,7 +699,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
       killOwn(true);
       [vibLfo, lfoOsc].forEach(osc => { try { osc?.stop(); } catch(e) {} });
       [instrumentGain, hpf, mudCut, panner, sharedDelay, feedback, delayMix,
-       comp, makeup, convolver, reverbWet, ...eqNodes, vibBus, lfoBus, vibLfo, lfoOsc].forEach(n => n?.disconnect());
+       comp, makeup, convolver, reverbWet, ...eqNodes, vibBus, lfoBus].forEach(n => n?.disconnect());
       currentOut = null as any;
     },
     disconnect: () => { 
@@ -773,3 +709,4 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     connect: (dest) => routeTo(dest || output)
   };
 }
+
