@@ -3,21 +3,12 @@ import { GUITAR_PATTERNS } from './assets/guitar-patterns';
 import { BLUES_GUITAR_VOICINGS } from './assets/guitar-voicings';
 import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
+import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Black Acoustic V5.9.1 — "Pitch Humanisation".
- * #ЗАЧЕМ: Реализация ПЛАНА №3500. Внедрение микро-джиттера высоты тона (±2.5 цента).
+ * @fileOverview Сэмплер Black Acoustic V6.0 — "Memory Optimized".
+ * #ЗАЧЕМ: Реализация Этапа 1 оптимизации. Использование общих DSP кривых.
  */
-
-function makeAcousticWarmthCurve() {
-    const n = 44100;
-    const curve = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-        const x = (i / (n - 1)) * 2 - 1;
-        curve[i] = Math.tanh(x * 1.1) / Math.tanh(1.1);
-    }
-    return curve;
-}
 
 type VelocityLayer = 'p' | 'mf' | 'f';
 
@@ -107,7 +98,8 @@ export class BlackGuitarSampler {
         this.bodyFilter.gain.value = 1.0; 
 
         this.saturation = this.audioContext.createWaveShaper();
-        this.saturation.curve = makeAcousticWarmthCurve();
+        // #ЗАЧЕМ: Использование синглтона кривых для экономии RAM.
+        this.saturation.curve = getSharedCurve('acoustic-warmth', () => createWarmthCurve(1.1));
 
         this.toneFilter = this.audioContext.createBiquadFilter();
         this.toneFilter.type = 'lowpass';
@@ -252,8 +244,6 @@ export class BlackGuitarSampler {
         const gainNode = this.audioContext.createGain();
         source.connect(gainNode).connect(this.preamp);
         
-        // #ЗАЧЕМ: PITCH HUMANIZE. 
-        // Микро-детюн (±2.5 цента) для каждой ноты сэмплера.
         const jitterCents = (Math.random() * 2 - 1) * 2.5;
         const pitchRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
         

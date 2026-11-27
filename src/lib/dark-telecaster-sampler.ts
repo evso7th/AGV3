@@ -3,9 +3,11 @@ import { BLUES_GUITAR_VOICINGS } from './assets/guitar-voicings';
 import { GUITAR_PATTERNS } from './assets/guitar-patterns';
 import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
+import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Dark Telecaster V5.6 — "The 150Hz Barrier".
+ * @fileOverview Сэмплер Dark Telecaster V5.7 — "Memory Optimized".
+ * #ЗАЧЕМ: Реализация Этапа 1 оптимизации. Использование общих DSP кривых.
  */
 
 const TELECASTER_SAMPLES: Record<string, string> = {
@@ -38,18 +40,6 @@ const TELECASTER_SAMPLES: Record<string, string> = {
     'e2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E2.ogg',
 };
 
-function makeOverdriveCurve(amount: number) {
-  const k = amount * 10;
-  const n_samples = 44100;
-  const curve = new Float32Array(n_samples);
-  const deg = Math.PI / 180;
-  for (let i = 0; i < n_samples; ++i ) {
-    const x = i * 2 / n_samples - 1;
-    curve[i] = (3 + k) * x * 20 * deg / (Math.PI + k * Math.abs(x));
-  }
-  return curve;
-}
-
 type SamplerInstrument = {
     buffers: Map<number, AudioBuffer>;
 };
@@ -62,7 +52,7 @@ export class DarkTelecasterSampler {
     private isLoading = false;
 
     private preamp: GainNode;
-    private hpf: BiquadFilterNode; // #ЗАЧЕМ: Пункт 5. Барьер 150 Гц.
+    private hpf: BiquadFilterNode; 
     private overdrive: WaveShaperNode;
     private toneFilter: BiquadFilterNode;
     private delay: DelayNode;
@@ -83,7 +73,8 @@ export class DarkTelecasterSampler {
         this.hpf.frequency.value = 150;
 
         this.overdrive = this.audioContext.createWaveShaper();
-        this.overdrive.curve = makeOverdriveCurve(0.42);
+        // #ЗАЧЕМ: Использование синглтона кривых.
+        this.overdrive.curve = getSharedCurve('overdrive-042', () => createOverdriveCurve(0.42));
         this.overdrive.oversample = '4x';
 
         this.toneFilter = this.audioContext.createBiquadFilter();
@@ -230,7 +221,7 @@ export class DarkTelecasterSampler {
                 source.disconnect();
                 gainNode.disconnect(); 
             } catch(e) {}
-            source.onended = null; // FIX: Nullify
+            source.onended = null; 
         };
     }
 
@@ -247,10 +238,8 @@ export class DarkTelecasterSampler {
         const noteMatch = key.toLowerCase().match(/([a-g][b#]?)(\d)/);
         if (!noteMatch) return null;
         let [, name, octaveStr] = noteMatch;
-        const octave = parseInt(octaveStr, 10) + 1;
-        const noteMap: Record<string, number> = {
-            'c': 0, 'c#': 1, 'db': 1, 'd': 2, 'd#': 3, 'eb': 3, 'e': 4, 'f': 5, 'f#': 6, 'gb': 6, 'g': 7, 'g#': 8, 'ab': 8, 'a': 9, 'a#': 10, 'bb': 10, 'b': 11
-        };
+        const octave = parseInt(octaveStr) + 1;
+        const noteMap: Record<string, number> = { 'c': 0, 'c#': 1, 'db': 1, 'd': 2, 'd#': 3, 'eb': 3, 'e': 4, 'f': 5, 'f#': 6, 'gb': 6, 'g': 7, 'g#': 8, 'ab': 8, 'a': 9, 'a#': 10, 'bb': 10, 'b': 11 };
         return 12 * octave + noteMap[name];
     }
 

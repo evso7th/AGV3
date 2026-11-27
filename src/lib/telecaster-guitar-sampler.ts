@@ -3,21 +3,12 @@ import { GUITAR_PATTERNS } from './assets/guitar-patterns';
 import { BLUES_GUITAR_VOICINGS } from './assets/guitar-voicings';
 import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
+import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V5.6.1 — "Pitch Humanisation".
- * #ЗАЧЕМ: Реализация ПЛАНА №3500. Внедрение микро-джиттера высоты тона (±2.5 цента).
+ * @fileOverview Сэмплер Telecaster V5.7 — "Memory Optimized".
+ * #ЗАЧЕМ: Реализация Этапа 1 оптимизации. Использование общих DSP кривых.
  */
-
-function makeWarmthCurve() {
-    const n = 44100;
-    const curve = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-        const x = (i / (n - 1)) * 2 - 1;
-        curve[i] = Math.tanh(x * 1.2) / Math.tanh(1.2);
-    }
-    return curve;
-}
 
 const TELECASTER_SAMPLES: Record<string, string> = {
     'c6': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C6.ogg',
@@ -77,7 +68,8 @@ export class TelecasterGuitarSampler {
         this.hpf.frequency.value = 150;
 
         this.saturation = this.audioContext.createWaveShaper();
-        this.saturation.curve = makeWarmthCurve();
+        // #ЗАЧЕМ: Использование синглтона кривых.
+        this.saturation.curve = getSharedCurve('tele-warmth', () => createWarmthCurve(1.2));
         this.saturation.oversample = '4x';
 
         this.toneFilter = this.audioContext.createBiquadFilter();
@@ -189,11 +181,10 @@ export class TelecasterGuitarSampler {
         const gainNode = this.audioContext.createGain();
         source.connect(gainNode).connect(this.preamp);
         
-        // #ЗАЧЕМ: PITCH HUMANIZE.
         const jitterCents = (Math.random() * 2 - 1) * 2.5;
         const playbackRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
         
-        source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
+        source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
 
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
