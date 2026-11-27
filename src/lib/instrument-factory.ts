@@ -1,6 +1,7 @@
 /**
- * @fileOverview Центральная фабрика инструментов V19.5 — "Acoustic Integrity".
- * #ЗАЧЕМ: Реализация ПЛАНА №3503 (Часть 3). Улучшение гитарных тембров.
+ * @fileOverview Центральная фабрика инструментов V19.6 — "Cabinet Emulation".
+ * #ЗАЧЕМ: Реализация ПЛАНА №3503 (Часть 3 и 4). Улучшение гитарных тембров.
+ * #ЧТО: Внедрена атака медиатора (12мс), затухание гармоник и эмуляция кабинета (2.8кГц).
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -554,6 +555,9 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   hpf.type = 'highpass';
   const mudCut = ctx.createBiquadFilter();
   
+  // #ЗАЧЕМ: ПЛАН №3503 (Часть 4). Эмуляция кабинета для электрогитар.
+  const cabFilter = ctx.createBiquadFilter();
+
   const pure = (BASS_PURITY_CHAIN && type === 'bass') ? currentPreset : null;
 
   const comp = pure?.comp ? ctx.createDynamicsCompressor() : null;
@@ -585,6 +589,18 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     mudCut.Q.setTargetAtTime(acoustic ? 2.0 : 1.0, now, 0.03);
     mudCut.gain.setTargetAtTime(acoustic ? -6.0 : (type === 'bass' ? 0 : -3.5), now, 0.03);
     hpf.frequency.setTargetAtTime(resolveHpf(p), now, 0.03);
+
+    // #ЗАЧЕМ: ПЛАН №3503. Эмуляция гитарного кабинета.
+    // Электрогитары получают "рык" на 2.8кГц (+4дБ), остальные — нейтральны.
+    const isElectricGuitar = type === 'guitar' && (p.drive?.amount > 0 || p.drive?.type);
+    if (isElectricGuitar) {
+        cabFilter.type = 'peaking';
+        cabFilter.frequency.setTargetAtTime(2800, now, 0.03);
+        cabFilter.Q.setTargetAtTime(1.2, now, 0.03);
+        cabFilter.gain.setTargetAtTime(4.0, now, 0.03);
+    } else {
+        cabFilter.gain.setTargetAtTime(0, now, 0.03);
+    }
   };
   applyTone(currentPreset);
 
@@ -657,7 +673,11 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   if (makeup) { head.connect(makeup); head = makeup; }
   head.connect(hpf);
   hpf.connect(mudCut);
-  let tail: AudioNode = mudCut;
+  
+  // #ЗАЧЕМ: ПЛАН №3503. Сигнальная цепь кабинета.
+  mudCut.connect(cabFilter);
+  let tail: AudioNode = cabFilter;
+  
   eqNodes.forEach(n => { tail.connect(n); tail = n; });
   tail.connect(panner);
   panner.connect(currentOut);
@@ -718,12 +738,12 @@ export async function buildMultiInstrument(ctx: AudioContext, {
       destroyed = true;
       killOwn(true);
       [vibLfo, lfoOsc].forEach(osc => { try { osc?.stop(); } catch(e) {} });
-      [instrumentGain, hpf, mudCut, panner, sharedDelay, feedback, delayMix,
+      [instrumentGain, hpf, mudCut, cabFilter, panner, sharedDelay, feedback, delayMix,
        comp, makeup, convolver, reverbWet, ...eqNodes, vibBus, lfoBus].forEach(n => n?.disconnect());
       currentOut = null as any;
     },
     disconnect: () => { 
-      [instrumentGain, hpf, mudCut, panner, sharedDelay, feedback, delayMix,
+      [instrumentGain, hpf, mudCut, cabFilter, panner, sharedDelay, feedback, delayMix,
        comp, makeup, convolver, reverbWet, ...eqNodes, vibBus, lfoBus].forEach(n => n?.disconnect()); 
     },
     connect: (dest) => routeTo(dest || output)

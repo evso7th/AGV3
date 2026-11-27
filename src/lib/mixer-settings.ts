@@ -27,7 +27,7 @@ export const MIXER_SETTINGS = {
    * Бас усилен до 1.60 для фундаментальности.
    */
   roleBalance: {
-    bass: 1.60,
+    bass: 0.60,
     melody: 1.45,
     accompaniment: 1.45,
     drums: 0.85,       
