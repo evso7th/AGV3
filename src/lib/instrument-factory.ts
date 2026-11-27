@@ -1,6 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V19.4 — "Gain Staging Integration".
- * #ЗАЧЕМ: Реализация ПЛАНА №3306. Применение весов ролей из MIXER_SETTINGS.
+ * @fileOverview Центральная фабрика инструментов V19.5 — "Acoustic Integrity".
+ * #ЗАЧЕМ: Реализация ПЛАНА №3503 (Часть 3). Улучшение гитарных тембров.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -129,7 +129,7 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
       }
     } catch (e) {}
   });
-  voiceRecord.hardStopTime = stopAt + 0.005;
+  voiceRecord.hardStopTime = stopAt + 0.02;
   fadingVoices.add(voiceRecord);
 };
 
@@ -243,6 +243,31 @@ const getReverbIR = (ctx: AudioContext): AudioBuffer => {
   irCache.set(ctx, buf); return buf;
 };
 
+const transientCache = new WeakMap<AudioContext, Map<string, AudioBuffer>>();
+
+const buildProceduralTransient = (ctx: AudioContext, name: string, variant: number): AudioBuffer => {
+  const spec = name === 'key_click'
+    ? { dur: 0.006, decay: 0.0012, ping: 4200, pingMix: 0.45 }
+    : { dur: 0.012, decay: 0.0025, ping: 3200, pingMix: 0.30 };   // pick_strike, 12 мс на 3.2 кГц (ПЛАН №3503)
+  const rand = mulberry32(hash32(TEXTURE_SEED, variant, name.length));
+  const len = Math.max(8, Math.floor(ctx.sampleRate * spec.dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / ctx.sampleRate, env = Math.exp(-t / spec.decay);
+    d[i] = ((rand() * 2 - 1) * (1 - spec.pingMix) + Math.sin(2 * Math.PI * spec.ping * t) * spec.pingMix) * env * 0.8;
+  }
+  return buf;
+};
+
+const getTransient = (ctx: AudioContext, name: string, variant: number): AudioBuffer => {
+  let m = transientCache.get(ctx); if (!m) { m = new Map(); transientCache.set(ctx, m); }
+  const key = `${name}:${variant}`;
+  let b = m.get(key);
+  if (!b) { b = buildProceduralTransient(ctx, name, variant); m.set(key, b); }
+  return b;
+};
+
 const BASS_PURITY_CHAIN = true;
 const SUB_MIN_HZ = 35;
 
@@ -291,7 +316,6 @@ const createIndependentVoice = (
   const humanizeCents = preset.humanize?.pitchCents || 0;
   const randomDetune = (rand() * 2 - 1) * humanizeCents;
   
-  // Базовый уровень голоса
   let peak = velocity * (isEcho ? 0.65 : (type === 'bass' ? 1.15 : 0.82));
 
   const voiceGain = ctx.createGain();
@@ -312,7 +336,6 @@ const createIndependentVoice = (
   const expirationTime = releaseStart + releaseTau * 5 + 0.03;
 
   const balanceKey = (ENABLE_ROLE_BALANCE ? (normalizeRole(role) ?? type) : type);
-  // #ЗАЧЕМ: ПЛАН №3306. Вес роли из единого конфига.
   const roleMult = (MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0;
   const level = clamp(peak * roleMult, 0, 1.5);
 
@@ -382,8 +405,12 @@ const createIndependentVoice = (
 
   if (extras?.vibBus && preset.vibrato) {
     const vg = ctx.createGain();
+    // #ЗАЧЕМ: ПЛАН №3503. Лимит глубины и задержка для гитары.
+    const vDepth = type === 'guitar' ? clamp(preset.vibrato.depthCents ?? 0, 0, 6) : (preset.vibrato.depthCents ?? 0);
+    const vDelay = type === 'guitar' ? Math.max(preset.vibrato.delay ?? 0.3, 0.5) : (preset.vibrato.delay ?? 0.3);
+    
     vg.gain.setValueAtTime(0, now);
-    vg.gain.linearRampToValueAtTime(preset.vibrato.depthCents ?? 0, now + (preset.vibrato.delay ?? 0.3));
+    vg.gain.linearRampToValueAtTime(vDepth, now + vDelay);
     extras.vibBus.connect(vg);
     oscs.forEach(o => {
       vg.connect(o.detune);
@@ -424,6 +451,10 @@ const createIndependentVoice = (
   if (isBassVoice) {
     filter.frequency.setValueAtTime(finalCutoff, now);
     filter.frequency.setTargetAtTime(finalCutoff * 0.6, now + 0.3, 1.2);
+  } else if (type === 'guitar') {
+    // #ЗАЧЕМ: ПЛАН №3503. Pluck Harmonic Decay.
+    filter.frequency.setValueAtTime(finalCutoff, now);
+    filter.frequency.setTargetAtTime(finalCutoff * 0.45, now + 0.01, 0.5); 
   } else {
     filter.frequency.value = finalCutoff;
   }
@@ -436,6 +467,22 @@ const createIndependentVoice = (
   chainHead.connect(filter);
   chainHead = filter;
   nodes.push(filter);
+
+  // ───── TRANSIENT INJECTION (PLAN №3503) ─────
+  const trAmount = preset.attackTransient ?? 0;
+  const overQuota = globalActiveVoices.size > 0.8 * globalVoiceLimit;
+  if (trAmount > 0.01 && !overQuota) {
+      const name = type === 'organ' ? 'key_click' : 'pick_strike';
+      const variant = Math.floor(rand() * 3);
+      const ts = ctx.createBufferSource();
+      ts.buffer = getTransient(ctx, name, variant);
+      ts.playbackRate.value = 0.97 + rand() * 0.06;
+      const tg = ctx.createGain();
+      tg.gain.value = trAmount * (0.4 + 0.6 * velocity);
+      ts.connect(tg).connect(output);
+      ts.start(now);
+      nodes.push(ts, tg);
+  }
 
   chainHead.connect(output);
   
