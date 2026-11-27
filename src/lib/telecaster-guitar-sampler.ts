@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V5.7 — "Memory Optimized".
- * #ЗАЧЕМ: Реализация Этапа 1 оптимизации. Использование общих DSP кривых.
+ * @fileOverview Сэмплер Telecaster V5.8 — "Variable Fix".
+ * #ЗАЧЕМ: Исправление опечатки pitchRate -> playbackRate.
  */
 
 const TELECASTER_SAMPLES: Record<string, string> = {
@@ -40,7 +40,9 @@ const TELECASTER_SAMPLES: Record<string, string> = {
     'e2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E2.ogg',
 };
 
-type SamplerInstrument = { buffers: Map<number, AudioBuffer>; };
+type SamplerInstrument = {
+    buffers: Map<number, AudioBuffer>;
+};
 
 export class TelecasterGuitarSampler {
     private audioContext: AudioContext;
@@ -68,7 +70,7 @@ export class TelecasterGuitarSampler {
         this.hpf.frequency.value = 150;
 
         this.saturation = this.audioContext.createWaveShaper();
-        // #ЗАЧЕМ: Использование синглтона кривых.
+        // Используем общий синглтон кривых
         this.saturation.curve = getSharedCurve('tele-warmth', () => createWarmthCurve(1.2));
         this.saturation.oversample = '4x';
 
@@ -184,7 +186,7 @@ export class TelecasterGuitarSampler {
         const jitterCents = (Math.random() * 2 - 1) * 2.5;
         const playbackRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
         
-        source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
+        source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
 
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
@@ -212,11 +214,11 @@ export class TelecasterGuitarSampler {
     }
 
     private findBestSample(instrument: SamplerInstrument, targetMidi: number): { buffer: AudioBuffer | null, midi: number } {
-        const availableMidiNotes = Array.from(instrument.buffers.keys());
-        if (availableMidiNotes.length === 0) return { buffer: null, midi: targetMidi };
-        const closestMidi = availableMidiNotes.reduce((prev, curr) => 
+        const availableMidis = Array.from(instrument.buffers.keys());
+        if (availableMidis.length === 0) return { buffer: null, midi: targetMidi };
+        const closestMidi = availableMidis.reduce((prev, curr) => 
             Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev
-        , availableMidiNotes[0]);
+        , availableMidis[0]);
         return { buffer: instrument.buffers.get(closestMidi) ?? null, midi: closestMidi };
     }
     
