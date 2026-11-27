@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Dark Telecaster V5.7 — "Memory Optimized".
- * #ЗАЧЕМ: Реализация Этапа 1 оптимизации. Использование общих DSP кривых.
+ * @fileOverview Сэмплер Dark Telecaster V5.8 — "Voice Quota & Stop Integrity".
+ * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 
 const TELECASTER_SAMPLES: Record<string, string> = {
@@ -73,7 +73,6 @@ export class DarkTelecasterSampler {
         this.hpf.frequency.value = 150;
 
         this.overdrive = this.audioContext.createWaveShaper();
-        // #ЗАЧЕМ: Использование синглтона кривых.
         this.overdrive.curve = getSharedCurve('overdrive-042', () => createOverdriveCurve(0.42));
         this.overdrive.oversample = '4x';
 
@@ -102,6 +101,18 @@ export class DarkTelecasterSampler {
         this.delay.connect(this.delayMix);
         this.delayMix.connect(this.outputTrim);
         this.outputTrim.connect(this.destination);
+    }
+
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { 
+                oldest.stop(); 
+            } catch (e) {
+                this.activeSources.delete(oldest);
+            }
+        }
     }
 
     public setOutputTrim(db: number) {
@@ -182,7 +193,7 @@ export class DarkTelecasterSampler {
                         const { buffer, midi: sampleMidi } = this.findBestSample(instrument, midiNote);
                         if (buffer) {
                              const playTime = barStartTime + noteTimeInBar + ((patternData.rollDuration / ticksPerBeat) * beatDuration * (voicing.length - 1 - stringIndex));
-                             this.playSample(buffer, sampleMidi, midiNote, playTime, note.velocity || 0.7);
+                             this.playSample(buffer, sampleMidi, midiNote, playTime, note.velocity || 0.7, note.duration || 1.0);
                         }
                     }
                 }
@@ -192,12 +203,14 @@ export class DarkTelecasterSampler {
 
     private playSingleNote(instrument: SamplerInstrument, note: Note, startTime: number) {
         const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi);
-        if (!buffer) return;
-        this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), note.velocity || 0.7);
+        if (buffer) {
+            this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), note.velocity || 0.7, note.duration || 1.0);
+        }
     }
     
-    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number) {
+    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
+        this.enforceSamplerQuota();
 
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
@@ -209,19 +222,21 @@ export class DarkTelecasterSampler {
 
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
-        gainNode.gain.setTargetAtTime(0, startTime + 6.0, 0.6);
+        
+        const stopTime = startTime + duration + 2.0;
+        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
 
         source.start(startTime);
+        source.stop(stopTime);
 
         this.activeSources.add(source);
         source.onended = () => {
             this.activeSources.delete(source);
+            source.onended = null;
             try { 
-                source.stop();
                 source.disconnect();
                 gainNode.disconnect(); 
             } catch(e) {}
-            source.onended = null; 
         };
     }
 
@@ -244,7 +259,13 @@ export class DarkTelecasterSampler {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { try { source.stop(0); } catch(e) {} });
+        this.activeSources.forEach(source => { 
+            try { 
+                source.onended = null;
+                source.stop(); 
+                source.disconnect(); 
+            } catch(e) {} 
+        });
         this.activeSources.clear();
     }
 

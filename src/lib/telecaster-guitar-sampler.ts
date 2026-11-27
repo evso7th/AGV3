@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V5.8 — "Variable Fix".
- * #ЗАЧЕМ: Исправление опечатки pitchRate -> playbackRate.
+ * @fileOverview Сэмплер Telecaster V5.9 — "Voice Quota & Stop Integrity".
+ * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 
 const TELECASTER_SAMPLES: Record<string, string> = {
@@ -70,7 +70,6 @@ export class TelecasterGuitarSampler {
         this.hpf.frequency.value = 150;
 
         this.saturation = this.audioContext.createWaveShaper();
-        // Используем общий синглтон кривых
         this.saturation.curve = getSharedCurve('tele-warmth', () => createWarmthCurve(1.2));
         this.saturation.oversample = '4x';
 
@@ -87,6 +86,18 @@ export class TelecasterGuitarSampler {
         this.saturation.connect(this.toneFilter);
         this.toneFilter.connect(this.outputTrim);
         this.outputTrim.connect(this.destination);
+    }
+
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { 
+                oldest.stop(); 
+            } catch (e) {
+                this.activeSources.delete(oldest);
+            }
+        }
     }
 
     public setOutputTrim(db: number) {
@@ -160,7 +171,7 @@ export class TelecasterGuitarSampler {
                         const { buffer, midi: sampleMidi } = this.findBestSample(instrument, midiNote);
                         if (buffer) {
                              const playTime = barStartTime + noteTimeInBar + ((patternData.rollDuration / ticksPerBeat) * beatDuration * (voicing.length - 1 - stringIndex));
-                             this.playSample(buffer, sampleMidi, midiNote, playTime, note.velocity || 0.7);
+                             this.playSample(buffer, sampleMidi, midiNote, playTime, note.velocity || 0.7, note.duration || 1.0, false);
                         }
                     }
                 }
@@ -171,12 +182,13 @@ export class TelecasterGuitarSampler {
     private playSingleNote(instrument: SamplerInstrument, note: Note, startTime: number, isTransientMode: boolean = false) {
         const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi);
         if (buffer) {
-            this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), note.velocity || 0.7, isTransientMode);
+            this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), note.velocity || 0.7, note.duration || 1.0, isTransientMode);
         }
     }
     
-    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, isTransientMode: boolean = false) {
+    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
+        this.enforceSamplerQuota();
 
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
@@ -191,25 +203,25 @@ export class TelecasterGuitarSampler {
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
         
+        const stopTime = isTransientMode ? startTime + 0.05 : startTime + duration + 2.0;
+
         if (isTransientMode) {
             gainNode.gain.setTargetAtTime(0.0001, startTime + 0.022, 0.005);
-            source.start(startTime);
-            source.stop(startTime + 0.05);
         } else {
-            gainNode.gain.setTargetAtTime(0, startTime + 6.0, 0.6);
-            source.start(startTime);
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
         }
         
+        source.start(startTime);
+        source.stop(stopTime);
+
         this.activeSources.add(source);
-        
         source.onended = () => {
             this.activeSources.delete(source);
+            source.onended = null;
             try { 
-                source.stop();
                 source.disconnect();
                 gainNode.disconnect(); 
             } catch(e){}
-            source.onended = null; 
         };
     }
 
@@ -232,7 +244,13 @@ export class TelecasterGuitarSampler {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { try { source.stop(); source.disconnect(); } catch(e) {} });
+        this.activeSources.forEach(source => { 
+            try { 
+                source.onended = null;
+                source.stop(); 
+                source.disconnect(); 
+            } catch(e) {} 
+        });
         this.activeSources.clear();
     }
 

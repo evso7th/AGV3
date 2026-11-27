@@ -2,7 +2,8 @@ import type { FractalEvent, Mood, Genre } from '@/types/fractal';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Менеджер SFX V15.3 — "The 150Hz Barrier".
+ * @fileOverview Менеджер SFX V15.4 — "Voice Quota & Stop Integrity".
+ * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 
 export class SfxSynthManager {
@@ -12,7 +13,7 @@ export class SfxSynthManager {
     private buffers: Map<string, AudioBuffer[]> = new Map();
     private activeSources: Set<AudioBufferSourceNode> = new Set();
     private preamp: GainNode;
-    private hpf: BiquadFilterNode; // #ЗАЧЕМ: Пункт 5. Барьер 150 Гц.
+    private hpf: BiquadFilterNode;
 
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
@@ -25,6 +26,14 @@ export class SfxSynthManager {
 
         this.preamp.connect(this.hpf);
         this.hpf.connect(destination);
+    }
+
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+        }
     }
 
     public async init(limitPerCategory: number = -1): Promise<void> {
@@ -71,6 +80,7 @@ export class SfxSynthManager {
         const samplePool = this.buffers.get(category);
         if (!samplePool || samplePool.length === 0) return;
 
+        this.enforceSamplerQuota();
         const buffer = samplePool[Math.floor(Math.random() * samplePool.length)];
         const source = this.context.createBufferSource();
         source.buffer = buffer;
@@ -80,14 +90,19 @@ export class SfxSynthManager {
         source.connect(manualGain).connect(this.preamp);
         
         const now = Math.max(time, this.context.currentTime);
+        const stopTime = now + 10.0; // Safe limit for manual trigger
+
         source.start(now);
+        source.stop(stopTime);
+
         this.activeSources.add(source);
         source.onended = () => { 
             this.activeSources.delete(source); 
-            try { source.stop(); } catch(e) {}
-            try { manualGain.disconnect(); } catch(e) {}
-            try { source.disconnect(); } catch(e) {} 
-            source.onended = null; // FIX: Nullify
+            source.onended = null;
+            try { 
+                source.disconnect();
+                manualGain.disconnect(); 
+            } catch(e) {} 
         };
     }
 
@@ -112,20 +127,25 @@ export class SfxSynthManager {
     
     private playSample(pool: AudioBuffer[], time: number) {
         if (pool.length === 0) return;
+        this.enforceSamplerQuota();
+
         const buffer = pool[Math.floor(Math.random() * pool.length)];
         const source = this.context.createBufferSource();
         source.buffer = buffer;
         source.connect(this.preamp);
         
         const startTime = Math.max(time, this.context.currentTime);
+        const stopTime = startTime + 10.0; // Safe limit for auto trigger
+
         if (isFinite(startTime)) {
             source.start(startTime);
+            source.stop(stopTime);
+
             this.activeSources.add(source);
             source.onended = () => { 
                 this.activeSources.delete(source); 
-                try { source.stop(); } catch(e) {}
+                source.onended = null;
                 try { source.disconnect(); } catch(e) {} 
-                source.onended = null; // FIX: Nullify
             };
         }
     }
@@ -167,6 +187,7 @@ export class SfxSynthManager {
     public allNotesOff() {
        this.activeSources.forEach(source => { 
            try { 
+               source.onended = null;
                source.stop(); 
                source.disconnect();
            } catch(e) {} 

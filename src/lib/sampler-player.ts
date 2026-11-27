@@ -7,7 +7,8 @@ type SamplerInstrument = {
 };
 
 /**
- * #ЗАЧЕМ: Универсальный сэмплер V4.5 — "The 150Hz Barrier".
+ * #ЗАЧЕМ: Универсальный сэмплер V4.6 — "Voice Quota & Stop Integrity".
+ * #ЧТО: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 export class SamplerPlayer {
     private audioContext: AudioContext;
@@ -16,7 +17,7 @@ export class SamplerPlayer {
     public isInitialized = false;
     private isLoading = false;
     private preamp: GainNode; 
-    private hpf: BiquadFilterNode; // #ЗАЧЕМ: Пункт 5. Барьер 150 Гц.
+    private hpf: BiquadFilterNode; 
     private activeSources: Set<AudioBufferSourceNode> = new Set();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
@@ -36,6 +37,14 @@ export class SamplerPlayer {
         this.outputNode.connect(destination);
     }
     
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+        }
+    }
+
     public setPreampGain(gain: number) {
         if (isFinite(gain)) {
             this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
@@ -108,8 +117,10 @@ export class SamplerPlayer {
 
             const startTime = time + note.time;
             const velocity = note.velocity ?? 0.7;
+            const duration = note.duration || 1.0;
 
             if (!isFinite(velocity) || !isFinite(startTime)) return;
+            this.enforceSamplerQuota();
 
             const source = this.audioContext.createBufferSource();
             source.buffer = buffer;
@@ -123,16 +134,21 @@ export class SamplerPlayer {
 
             gainNode.gain.setValueAtTime(0, startTime);
             gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
-            gainNode.gain.setTargetAtTime(0, startTime + 10.0, 0.8);
+            
+            const stopTime = startTime + duration + 2.0;
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
             
             source.start(startTime);
-            this.activeSources.add(source);
+            source.stop(stopTime);
 
+            this.activeSources.add(source);
             source.onended = () => {
                 this.activeSources.delete(source);
-                try { gainNode.disconnect(); } catch(e) {}
-                try { source.disconnect(); } catch(e) {}
-                source.onended = null; // Break closure
+                source.onended = null;
+                try { 
+                    source.disconnect();
+                    gainNode.disconnect(); 
+                } catch(e) {}
             };
         });
     }
@@ -157,8 +173,11 @@ export class SamplerPlayer {
 
     public stopAll() {
         this.activeSources.forEach(source => {
-            try { source.stop(0); } catch(e) {}
-            try { source.disconnect(); } catch(e) {}
+            try { 
+                source.onended = null;
+                source.stop(); 
+                source.disconnect(); 
+            } catch(e) {}
         });
         this.activeSources.clear();
     }

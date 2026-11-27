@@ -3,7 +3,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Сэмплер Yamaha CS-80 V4.9 — "The 150Hz Barrier".
+ * @fileOverview Сэмплер Yamaha CS-80 V5.0 — "Voice Quota & Stop Integrity".
+ * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -27,7 +28,7 @@ export class CS80GuitarSampler {
     public isInitialized = false;
     private isLoading = false;
     private preamp: GainNode;
-    private hpf: BiquadFilterNode; // #ЗАЧЕМ: Пункт 5. Барьер 150 Гц.
+    private hpf: BiquadFilterNode;
     private outputTrim: GainNode;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
 
@@ -47,6 +48,14 @@ export class CS80GuitarSampler {
         this.preamp.connect(this.hpf);
         this.hpf.connect(this.outputTrim);
         this.outputTrim.connect(this.destination);
+    }
+
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+        }
     }
 
     public setOutputTrim(db: number) {
@@ -104,7 +113,7 @@ export class CS80GuitarSampler {
             }
 
             const buffer = isLong ? layer.long : layer.norm;
-            this.playSample(buffer, note.midi, note.midi, time + note.time, note.velocity || 0.7, tempo);
+            this.playSample(buffer, note.midi, note.midi, time + note.time, note.velocity || 0.7, note.duration || 1.0, tempo);
         });
     }
 
@@ -119,11 +128,12 @@ export class CS80GuitarSampler {
         if (!layer) return;
 
         const buffer = isLong ? layer.long : layer.norm;
-        this.playSample(buffer, closestMidi, targetMidi, time + note.time, note.velocity || 0.7, tempo);
+        this.playSample(buffer, closestMidi, targetMidi, time + note.time, note.velocity || 0.7, note.duration || 1.0, tempo);
     }
 
-    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, tempo: number = 72) {
+    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, tempo: number = 72) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
+        this.enforceSamplerQuota();
 
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
@@ -138,23 +148,31 @@ export class CS80GuitarSampler {
 
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.01);
-        gainNode.gain.setTargetAtTime(0, startTime + 3.0, 0.4);
+        
+        const stopTime = startTime + duration + 2.0;
+        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
 
         source.start(startTime);
-        this.activeSources.add(source);
+        source.stop(stopTime);
 
+        this.activeSources.add(source);
         source.onended = () => {
             this.activeSources.delete(source);
-            try { source.stop(); } catch(e) {}
-            try { source.disconnect(); } catch(e) {}
-            try { gainNode.disconnect(); } catch(e) {}
-            source.onended = null; // Break closure
+            source.onended = null;
+            try { 
+                source.disconnect();
+                gainNode.disconnect(); 
+            } catch(e) {}
         };
     }
 
     public stopAll() {
         this.activeSources.forEach(source => {
-            try { source.stop(0); } catch(e) {}
+            try { 
+                source.onended = null;
+                source.stop(); 
+                source.disconnect();
+            } catch(e) {}
         });
         this.activeSources.clear();
     }

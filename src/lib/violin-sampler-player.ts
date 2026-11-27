@@ -1,17 +1,13 @@
 import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
-type VelocitySample = {
-    velocity: number;
-    file: string;
-};
-
 type SamplerInstrument = {
     buffers: Map<number, { velocity: number; buffer: AudioBuffer }[]>;
 };
 
 /**
- * #ЗАЧЕМ: Сэмплер скрипки V4.7 — "The 150Hz Barrier".
+ * #ЗАЧЕМ: Сэмплер скрипки V4.8 — "Voice Quota & Stop Integrity".
+ * #ЧТО: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 export class ViolinSamplerPlayer {
     private audioContext: AudioContext;
@@ -19,7 +15,7 @@ export class ViolinSamplerPlayer {
     private instruments = new Map<string, SamplerInstrument>();
     public isInitialized = false;
     private preamp: GainNode;
-    private hpf: BiquadFilterNode; // #ЗАЧЕМ: Пункт 5. Барьер 150 Гц.
+    private hpf: BiquadFilterNode;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
@@ -37,6 +33,14 @@ export class ViolinSamplerPlayer {
         this.outputNode.connect(destination);
     }
     
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+        }
+    }
+
     public setPreampGain(gain: number) {
         if (isFinite(gain)) {
             this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
@@ -90,8 +94,10 @@ export class ViolinSamplerPlayer {
 
             const startTime = time + note.time;
             const velocity = note.velocity ?? 0.7;
+            const duration = note.duration || 1.0;
 
             if (!isFinite(startTime) || !isFinite(velocity) || !isFinite(note.midi) || !isFinite(sampleMidi)) return;
+            this.enforceSamplerQuota();
 
             const source = this.audioContext.createBufferSource();
             source.buffer = buffer;
@@ -108,25 +114,23 @@ export class ViolinSamplerPlayer {
 
             source.playbackRate.value = playbackRate;
 
-            source.start(startTime);
+            const CAP = 5.0;
+            const stopTime = startTime + Math.min(duration, CAP) + 1.0;
+            
+            gainNode.gain.setTargetAtTime(0.0001, startTime + Math.min(duration, CAP), 0.5);
 
-            const CAP = 5.0, FADE = 0.6;
-            if (buffer.duration > CAP) {
-                const realCap = CAP / playbackRate;
-                const fadeStart = Math.max(startTime + 0.01, startTime + realCap - FADE);
-                gainNode.gain.setValueAtTime(Math.max(velocity, 0.0001), fadeStart);
-                gainNode.gain.exponentialRampToValueAtTime(0.0001, startTime + realCap);
-                source.stop(startTime + realCap + 0.05);
-            }
+            source.start(startTime);
+            source.stop(stopTime);
 
             this.activeSources.add(source);
 
             source.onended = () => { 
                 this.activeSources.delete(source);
-                try { source.stop(); } catch(e) {}
-                try { source.disconnect(); } catch(e) {}
-                try { gainNode.disconnect(); } catch(e){} 
-                source.onended = null; // FIX: Nullify
+                source.onended = null;
+                try { 
+                    source.disconnect();
+                    gainNode.disconnect(); 
+                } catch(e){} 
             };
         });
     }
@@ -154,8 +158,11 @@ export class ViolinSamplerPlayer {
 
     public stopAll() {
         this.activeSources.forEach(source => {
-            try { source.stop(0); } catch(e) {}
-            try { source.disconnect(); } catch(e) {}
+            try { 
+                source.onended = null;
+                source.stop(); 
+                source.disconnect();
+            } catch(e) {}
         });
         this.activeSources.clear();
     }

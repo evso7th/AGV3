@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Black Acoustic V6.0 — "Memory Optimized".
- * #ЗАЧЕМ: Реализация Этапа 1 оптимизации. Использование общих DSP кривых.
+ * @fileOverview Сэмплер Black Acoustic V6.1 — "Voice Quota & Stop Integrity".
+ * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 
 type VelocityLayer = 'p' | 'mf' | 'f';
@@ -98,7 +98,6 @@ export class BlackGuitarSampler {
         this.bodyFilter.gain.value = 1.0; 
 
         this.saturation = this.audioContext.createWaveShaper();
-        // #ЗАЧЕМ: Использование синглтона кривых для экономии RAM.
         this.saturation.curve = getSharedCurve('acoustic-warmth', () => createWarmthCurve(1.1));
 
         this.toneFilter = this.audioContext.createBiquadFilter();
@@ -115,6 +114,18 @@ export class BlackGuitarSampler {
         this.saturation.connect(this.toneFilter);
         this.toneFilter.connect(this.outputTrim);
         this.outputTrim.connect(this.destination);
+    }
+
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { 
+                oldest.stop(); 
+            } catch (e) {
+                this.activeSources.delete(oldest);
+            }
+        }
     }
 
     public setOutputTrim(db: number) {
@@ -210,7 +221,7 @@ export class BlackGuitarSampler {
         const velocity = note.velocity || 0.7;
         const mood = note.params?.mood;
         const { buffer, sampleMidi, name } = this.findBestDynamicSample(note.midi, velocity, mood);
-        if (buffer) this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), velocity, name, mood, isTransientMode);
+        if (buffer) this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), velocity, note.duration || 1.0, isTransientMode);
     }
 
     private findBestDynamicSample(targetMidi: number, velocity: number, mood?: string): { buffer: AudioBuffer | null, sampleMidi: number, name: string } {
@@ -237,8 +248,10 @@ export class BlackGuitarSampler {
         return { buffer: namedBuf.buffer, sampleMidi: closestMidi, name: namedBuf.name };
     }
     
-    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, name: string, mood?: string, isTransientMode: boolean = false) {
+    private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
         if (!isFinite(startTime)) return;
+        this.enforceSamplerQuota();
+
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const gainNode = this.audioContext.createGain();
@@ -249,31 +262,38 @@ export class BlackGuitarSampler {
         
         source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
         gainNode.gain.setValueAtTime(0, startTime);
-        
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
         
+        const stopTime = isTransientMode ? startTime + 0.05 : startTime + duration + 2.0;
+
         if (isTransientMode) {
             gainNode.gain.setTargetAtTime(0.0001, startTime + 0.020, 0.005);
-            source.start(startTime);
-            source.stop(startTime + 0.05);
         } else {
-            gainNode.gain.setTargetAtTime(0, startTime + 6.0, 0.8);
-            source.start(startTime);
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
         }
+        
+        source.start(startTime);
+        source.stop(stopTime);
+
         this.activeSources.add(source);
         source.onended = () => { 
             this.activeSources.delete(source); 
+            source.onended = null;
             try { 
-                source.stop();
                 source.disconnect();
                 gainNode.disconnect(); 
             } catch(e) {} 
-            source.onended = null; 
         };
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { try { source.stop(); source.disconnect(); } catch(e) {} });
+        this.activeSources.forEach(source => { 
+            try { 
+                source.onended = null;
+                source.stop(); 
+                source.disconnect(); 
+            } catch(e) {} 
+        });
         this.activeSources.clear();
     }
 

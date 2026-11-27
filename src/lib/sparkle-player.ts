@@ -2,13 +2,14 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Плеер текстур V15.3 — "The 150Hz Barrier".
+ * @fileOverview Плеер текстур V15.4 — "Voice Quota & Stop Integrity".
+ * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
  */
 
 export class SparklePlayer {
     private audioContext: AudioContext;
     private gainNode: GainNode;
-    private hpf: BiquadFilterNode; // #ЗАЧЕМ: Пункт 5. Барьер 150 Гц.
+    private hpf: BiquadFilterNode;
     private preamp: GainNode;
     private melodicBuffers: AudioBuffer[] = [];
     private organicBuffers: AudioBuffer[] = [];
@@ -30,6 +31,14 @@ export class SparklePlayer {
         this.preamp.connect(this.hpf);
         this.hpf.connect(this.gainNode);
         this.gainNode.connect(destination);
+    }
+
+    private enforceSamplerQuota(maxAllowed = 24) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+        }
     }
 
     async init(limitPerCategory: number = -1) {
@@ -91,22 +100,33 @@ export class SparklePlayer {
         }
 
         if (samplePool.length === 0) return;
+        this.enforceSamplerQuota();
         
         const buffer = samplePool[Math.floor(Math.random() * samplePool.length)];
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
-        source.connect(this.preamp);
+        const voiceGain = this.audioContext.createGain();
+        source.connect(voiceGain).connect(this.preamp);
         
         const now = Math.max(time, this.audioContext.currentTime);
+        const duration = 4.0;
+        const stopTime = now + duration + 2.0;
+
+        voiceGain.gain.setValueAtTime(0, now);
+        voiceGain.gain.linearRampToValueAtTime(1.0, now + 0.05);
+        voiceGain.gain.setTargetAtTime(0.0001, now + duration, 0.5);
+
         source.start(now);
+        source.stop(stopTime);
+
         this.activeSources.add(source);
         source.onended = () => {
             this.activeSources.delete(source);
+            source.onended = null;
             try { 
-                source.stop(); 
                 source.disconnect();
+                voiceGain.disconnect();
             } catch(e) {}
-            source.onended = null; // FIX: Break closure
         };
     }
     
@@ -119,6 +139,7 @@ export class SparklePlayer {
     public stopAll() {
         this.activeSources.forEach(source => { 
             try { 
+                source.onended = null;
                 source.stop(); 
                 source.disconnect();
             } catch(e) {} 
