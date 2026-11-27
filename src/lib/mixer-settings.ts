@@ -12,7 +12,7 @@ export const MIXER_SETTINGS = {
    */
   samplerDefaults: {
     master: 0.85,
-    acoustic: 0.15,
+    acoustic: 0.25,
     electric: 0.15,
     piano: 0.45,
     orchestral: 0.5,
@@ -28,7 +28,7 @@ export const MIXER_SETTINGS = {
    */
   roleBalance: {
     bass: 0.60,
-    melody: 1.45,
+    melody: 1.75,
     accompaniment: 1.25,
     drums: 1.50,       
     sparkles: 0.60,

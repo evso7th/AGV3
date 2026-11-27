@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V88.5 — "Pre-Mix Staging Edition".
- * #ЗАЧЕМ: Реализация ПЛАНА №3306. Удаление локальных балансов и переход на централизованный микс.
+ * @fileOverview Audio Engine Context V89.0 — "Background Resiliency Edition".
+ * #ЗАЧЕМ: Реализация фонового воспроизведения и адаптивного планирования.
  */
 'use client';
 
@@ -21,6 +21,7 @@ import { CS80GuitarSampler } from '@/lib/cs80-guitar-sampler';
 import { GUITAR_LOUDNESS_TRIM_DB } from '@/lib/guitar-loudness';
 import { loadDnaCache, saveDnaCache } from '@/lib/dna-cache';
 import { BroadcastEngine } from '@/lib/broadcast-engine';
+import { backgroundMediaService } from '@/lib/background-media-service';
 import { buildMultiInstrument, type InstrumentAPI, setGlobalVoiceLimit, globalAllNotesOff, collectExpiredVoices } from '@/lib/instrument-factory';
 import type { FractalEvent } from '@/types/fractal';
 import { collection, getDocs, query } from 'firebase/firestore';
@@ -147,7 +148,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
-  const wakeLockRef = useRef<any>(null); 
   
   const drumMachineRef = useRef<DrumMachine | null>(null);
   const foundryDrumMachineRef = useRef<DrumMachine | null>(null); 
@@ -191,21 +191,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   useEffect(() => {
       calibrationGainsRef.current = calibrationGains;
   }, [calibrationGains]);
-
-  const requestWakeLock = useCallback(async () => {
-    if (typeof window === 'undefined' || !('wakeLock' in navigator)) return;
-    try {
-        wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
-    } catch (err: any) {}
-  }, []);
-
-  const releaseWakeLock = useCallback(() => {
-    if (wakeLockRef.current) {
-        wakeLockRef.current.release().then(() => {
-            wakeLockRef.current = null;
-        });
-    }
-  }, []);
 
   const stopAllSounds = useCallback(() => {
     globalAllNotesOff();
@@ -279,7 +264,10 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           if (context.state === 'suspended') await context.resume(); 
           setIsPlayingState(true); 
           isPlayingRef.current = true;
-          await requestWakeLock();
+          
+          // #ЗАЧЕМ: Активация фонового сервиса.
+          await backgroundMediaService.enableSilentPlayback();
+          await backgroundMediaService.requestWakeLock();
           
           if (masterGainNodeRef.current) {
               masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime);
@@ -291,9 +279,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05); 
               broadcastEngineRef.current.start();
               setIsBroadcastActive(true);
-          } else if (broadcastEngineRef.current?.isActive()) {
-              triggerStreamPulse();
-              broadcastEngineRef.current.poke();
           }
 
           stopAllSounds(); 
@@ -302,7 +287,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       } else { 
           setIsPlayingState(false); 
           isPlayingRef.current = false;
-          releaseWakeLock(); 
+          
+          // #ЗАЧЕМ: Остановка фонового сервиса.
+          backgroundMediaService.disable();
+          backgroundMediaService.releaseWakeLock();
+
           if (masterGainNodeRef.current) {
               masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime);
               masterGainNodeRef.current.gain.setTargetAtTime(0.0, context.currentTime, 0.01); 
@@ -315,10 +304,22 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               speakerGainNodeRef.current?.gain.setTargetAtTime(1.0, context.currentTime, 0.05);
               setIsBroadcastActive(false);
           }
-
-          if (context.state === 'running') await context.suspend();
       }
-  }, [stopAllSounds, triggerStreamPulse, requestWakeLock, releaseWakeLock]);
+  }, [stopAllSounds, triggerStreamPulse]);
+
+  // #ЗАЧЕМ: Слушатели для внешнего управления (экран блокировки).
+  useEffect(() => {
+    const onRemotePlay = () => handleTogglePlay(true);
+    const onRemotePause = () => handleTogglePlay(false);
+
+    window.addEventListener('AG_REMOTE_PLAY', onRemotePlay);
+    window.addEventListener('AG_REMOTE_PAUSE', onRemotePause);
+    
+    return () => {
+        window.removeEventListener('AG_REMOTE_PLAY', onRemotePlay);
+        window.removeEventListener('AG_REMOTE_PAUSE', onRemotePause);
+    };
+  }, [handleTogglePlay]);
 
   const setCalibrationGain = useCallback((key: string, val: number) => {
       setCalibrationGains(prev => {
@@ -339,7 +340,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     const now = audioContextRef.current?.currentTime || 0;
     const gainNode = gainNodesRef.current[part];
     if (gainNode && audioContextRef.current) {
-        // #ЗАЧЕМ: Применение Role Weight из MIXER_SETTINGS.
         const roleMult = (MIXER_SETTINGS.roleBalance as any)[part] ?? 1.0;
         gainNode.gain.cancelScheduledValues(now);
         gainNode.gain.setTargetAtTime(volume * roleMult, now, 0.015);
@@ -448,17 +448,27 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     return false;
   }, [applyAxiomsToEngine]);
 
-  const getEffectivePreset = useCallback((name: string) => {
-    return (V1_TO_V2_PRESET_MAP as any)[name] || name;
-  }, []);
-
   const initialize = useCallback(async () => {
     if (isInitialized || initializationInFlightRef.current) return true;
     initializationInFlightRef.current = true; setIsInitializing(true);
     try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        audioContextRef.current = new AudioCtx({ sampleRate: SR_TARGET });
-        const context = audioContextRef.current!; if (context.state === 'suspended') await context.resume();
+        audioContextRef.current = new AudioCtx({ sampleRate: 44100 });
+        const context = audioContextRef.current!; 
+        
+        if (context.state === 'suspended') await context.resume();
+
+        // 🛡️ СТОРОЖЕВОЙ КОНТРОЛЛЕР ФОНОВОГО СОСТОЯНИЯ:
+        context.onstatechange = () => {
+            console.log(`[AudioEngine] Context state changed to: ${context.state}`);
+            if ((context.state === 'suspended' || (context.state as string) === 'interrupted') && isPlayingRef.current) {
+                console.warn('[AudioEngine] Auto-resuming suspended AudioContext in background...');
+                context.resume().catch((err) => {
+                    console.error('[AudioEngine] Failed to resume AudioContext automatically:', err);
+                });
+            }
+        };
+
         setGlobalVoiceLimit(voiceLimit);
 
         if (garbageCollectorIntervalRef.current) clearInterval(garbageCollectorIntervalRef.current);
@@ -556,14 +566,22 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 setCurrentBar(payload.barCount); setTotalBars(payload.totalBars);
                 if (payload.trackName) setCurrentTrackName(payload.trackName);
                 if (isFinite(payload.tension)) setTension(payload.tension); 
+                
                 let scheduleTime = nextBarTimeRef.current;
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
 
-                const isHighLoad = tempo > 120 || payload.events.length > 25;
-                const lookahead = isHighLoad ? 0.55 : 0.35;
+                // 1. Проверяем, находится ли приложение в фоновом режиме
+                const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                if (payload.barCount === 0 || scheduleTime < now + 0.05) scheduleTime = now + lookahead;
+                // 2. Адаптивный выбор окна планирования (Lookahead)
+                const isHighLoad = tempo > 120 || payload.events.length > 25;
+                const lookahead = isBackground ? 1.80 : (isHighLoad ? 0.55 : 0.35);
+                const minTolerance = isBackground ? 0.25 : 0.05;
+
+                if (payload.barCount === 0 || scheduleTime < now + minTolerance) {
+                    scheduleTime = now + lookahead;
+                }
 
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
                 nextBarTimeRef.current = scheduleTime + payload.barDuration;
@@ -615,7 +633,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           workerRef.current?.postMessage({ command: 'reset' }); 
       },
       setVolume: setVolumeCallback, 
-      setInstrument: async (part: any, name: any) => { if (!isInitialized) return; const p = getEffectivePreset(name); if (part === 'bass' && bassManagerV2Ref.current) await bassManagerV2Ref.current.setInstrument(p || name); else if (part === 'melody' && melodyManagerV2Ref.current) await melodyManagerV2Ref.current.setInstrument(p || name); else if (part === 'accompaniment' && accompanimentManagerV2Ref.current) await accompanimentManagerV2Ref.current.setInstrument(p || name); else if (part === 'harmony' && harmonyManagerRef.current) await harmonyManagerRef.current.setInstrument(p || name); },
+      setInstrument: async (part: any, name: any) => { if (!isInitialized) return; const p = (V1_TO_V2_PRESET_MAP as any)[name] || name; if (part === 'bass' && bassManagerV2Ref.current) await bassManagerV2Ref.current.setInstrument(p || name); else if (part === 'melody' && melodyManagerV2Ref.current) await melodyManagerV2Ref.current.setInstrument(p || name); else if (part === 'accompaniment' && accompanimentManagerV2Ref.current) await accompanimentManagerV2Ref.current.setInstrument(p || name); else if (part === 'harmony' && harmonyManagerRef.current) await harmonyManagerRef.current.setInstrument(p || name); },
       setBassTechnique: () => {}, setTextureSettings: (s: any) => { setVolumeCallback('sparkles', s.sparkles.enabled ? s.sparkles.volume : 0); setVolumeCallback('sfx', s.sfx.enabled ? s.sfx.volume : 0); },
       setEQGain: () => {}, setCalibrationGain, calibrationGains, startMasterFadeOut: () => {}, cancelMasterFadeOut: () => {}, 
       startRecording: (prefix?: string) => { if (!recDestRef.current || isRecording) return; recordedChunksRef.current = []; const mediaRecorder = new MediaRecorder(recDestRef.current.stream); mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunksRef.current.push(e.data); }; mediaRecorder.onstop = () => { const blob = new Blob(recordedChunksRef.current, { type: 'audio/webm' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${prefix ? prefix + '_' : ''}AuraGroove_${new Date().toISOString().split('T')[0]}.webm`; a.click(); }; mediaRecorder.start(); mediaRecorderRef.current = mediaRecorder; setIsRecordingState(true); }, 
@@ -626,11 +644,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   }), [
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, availableCompositions, initialize, voiceLimit, setVoiceLimit, handleTogglePlay, refreshCloudAxioms,
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,
-      stopAllSounds, getEffectivePreset, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
-      dnaSourcePreference, setDnaSourcePreference, requestWakeLock, releaseWakeLock
+      stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
+      dnaSourcePreference, setDnaSourcePreference
   ]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
 };
-
-const SR_TARGET = 44100;
