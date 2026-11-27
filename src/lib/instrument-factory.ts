@@ -647,7 +647,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     } else if (lfoOsc) {
       lfoOsc.type = l.type || 'sine';
       lfoOsc.frequency.setTargetAtTime(l.rate ?? 0.4, ctx.currentTime, 0.05);
-      lfoBus.gain.setTargetAtTime(l.amount, ctx.currentTime, 0.05);
+      lfoBus.setTargetAtTime(l.amount, ctx.currentTime, 0.05);
     }
     return lfoBus;
   };
