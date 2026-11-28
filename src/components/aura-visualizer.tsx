@@ -3,11 +3,12 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { LiquidNebula } from './liquid-nebula';
+import { LavaLamp } from './lava-lamp';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { Genre } from '@/types/music';
 
-type ViewMode = 'nebula' | 'cover';
+type ViewMode = 'nebula' | 'lava' | 'cover';
 
 interface AuraVisualizerProps {
     genre: Genre;
@@ -27,8 +28,8 @@ const COVER_IMAGES = [
 ];
 
 /**
- * @fileOverview Aura Visualizer V20.1 — "Warning Fix".
- * #ЗАЧЕМ: Исправлен ворнинг Tailwind.
+ * @fileOverview Aura Visualizer V21.0 — "Lava Integration".
+ * #ЗАЧЕМ: Добавлен режим Lava Lamp в ротацию фоновых анимаций.
  */
 export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, className }: AuraVisualizerProps) {
     const isMobile = useIsMobile();
@@ -42,7 +43,7 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
     // Initial load
     useEffect(() => {
         const saved = localStorage.getItem('AG_ViewMode') as ViewMode;
-        const initialMode: ViewMode = (['nebula', 'cover'].includes(saved)) ? saved : 'nebula';
+        const initialMode: ViewMode = (['nebula', 'lava', 'cover'].includes(saved)) ? saved : 'nebula';
         setMode(initialMode);
     }, []);
 
@@ -64,9 +65,13 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
     const handleCycleMode = useCallback((e: React.MouseEvent | React.TouchEvent) => {
         e.stopPropagation();
         setMode(prev => {
-            const next: ViewMode = prev === 'nebula' ? 'cover' : 'nebula';
+            let next: ViewMode;
+            if (prev === 'nebula') next = 'lava';
+            else if (prev === 'lava') next = 'cover';
+            else next = 'nebula';
+            
             localStorage.setItem('AG_ViewMode', next);
-            setFeedback(next.toUpperCase());
+            setFeedback(next === 'lava' ? 'LAVA LAMP' : next.toUpperCase());
             return next;
         });
     }, []);
@@ -96,7 +101,16 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
                 />
             )}
 
-            {/* 2. CINEMATIC COVER ROTATION MODE */}
+            {/* 2. LAVA LAMP MODE */}
+            {mode === 'lava' && (
+                <LavaLamp 
+                    genre={genre}
+                    tension={tension}
+                    className="animate-in fade-in duration-1000 opacity-100"
+                />
+            )}
+
+            {/* 3. CINEMATIC COVER ROTATION MODE */}
             {mode === 'cover' && (
                 <div className="absolute inset-0 flex items-center justify-center p-4 animate-in zoom-in-95 duration-700">
                     <div className="relative w-full h-full shadow-[0_0_60px_rgba(0,0,0,0.6)] rounded-3xl overflow-hidden border border-white/10 bg-black/40">
