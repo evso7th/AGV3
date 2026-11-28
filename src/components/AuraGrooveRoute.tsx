@@ -1,6 +1,6 @@
 /**
- * @fileOverview UI AuraGroove V17.4.0 — "Mixer Automation Protocol".
- * #ЗАЧЕМ: Реализация ПЛАНА №4001. Визуализация системных пресетов микшера.
+ * @fileOverview UI AuraGroove V17.4.1 — "Full Screen Visuals".
+ * #ЗАЧЕМ: Исправление ограничения области анимации. Теперь визуализатор занимает весь фон.
  */
 'use client';
 
@@ -446,6 +446,18 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
             {/* Ambient Overlay */}
             {isAmbientMode && (
                 <div className="fixed inset-0 z-[45] backdrop-blur-3xl bg-black/80 animate-in fade-in duration-1000 cursor-default">
+                    {/* Background Animation Container - Full Screen */}
+                    <div className="absolute inset-0 z-0">
+                        <AuraVisualizer 
+                            genre={props.genre}
+                            tension={props.tension} 
+                            isPlaying={true} 
+                            tempo={props.bpm}
+                            size="100%" 
+                            className="opacity-90"
+                        />
+                    </div>
+
                     <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 w-[90vw] max-w-[400px] flex items-center justify-between">
                         <button 
                             onClick={(e) => { e.stopPropagation(); props.handleRegenerate(); showFeedback(t('toast_next_desc')); }}
@@ -474,20 +486,6 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                             <span>INFINITE TAKE</span>
                             <span>ORCHESTRA</span>
                         </button>
-                    </div>
-
-                    <div 
-                        className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 z-0 flex items-center justify-center overflow-visible"
-                        style={{ width: '90vw', height: '90vw', maxWidth: '400px', maxHeight: '400px' }}
-                    >
-                        <AuraVisualizer 
-                            genre={props.genre}
-                            tension={props.tension} 
-                            isPlaying={true} 
-                            tempo={props.bpm}
-                            size="100%" 
-                            className="opacity-90"
-                        />
                     </div>
 
                     {feedbackMessage && (
