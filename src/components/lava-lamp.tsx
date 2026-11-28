@@ -74,7 +74,7 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, []);
 
-  const palette = GENRE_PALETTES[genre] || GENRE_PALETTES.ambient;
+  const palette = useMemo(() => GENRE_PALETTES[genre] || GENRE_PALETTES.ambient, [genre]);
   
   const beatDuration = 60 / (tempo || 75);
   const speedMult = 0.5 + (tension * 1.5);
@@ -90,11 +90,12 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
     '--color-interactive': palette.interactive,
     '--circle-size': '80%',
     '--blending': 'hard-light',
-    '--speed-v': `${(beatDuration * 8) / speedMult}s`,
-    '--speed-c1': `${(beatDuration * 12) / speedMult}s`,
-    '--speed-c2': `${(beatDuration * 16) / speedMult}s`,
-    '--speed-h': `${(beatDuration * 20) / speedMult}s`,
-    '--speed-rot': `${(beatDuration * 24) / speedMult}s`,
+    // #ЗАЧЕМ: ПЛАН №2201. Замедление анимации в 2 раза (множители удвоены) для более вязкого эффекта.
+    '--speed-v': `${(beatDuration * 16) / speedMult}s`,
+    '--speed-c1': `${(beatDuration * 24) / speedMult}s`,
+    '--speed-c2': `${(beatDuration * 32) / speedMult}s`,
+    '--speed-h': `${(beatDuration * 40) / speedMult}s`,
+    '--speed-rot': `${(beatDuration * 48) / speedMult}s`,
   } as React.CSSProperties;
 
   return (
