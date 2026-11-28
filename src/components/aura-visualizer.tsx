@@ -5,7 +5,6 @@ import Image from 'next/image';
 import { LiquidNebula } from './liquid-nebula';
 import { LavaLamp } from './lava-lamp';
 import { cn } from '@/lib/utils';
-import { useIsMobile } from '@/hooks/use-mobile';
 import type { Genre } from '@/types/music';
 
 type ViewMode = 'nebula' | 'lava' | 'cover';
@@ -74,10 +73,11 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
 
     return (
         <div 
-            className={cn("relative cursor-pointer select-none overflow-visible flex items-center justify-center", className)} 
+            className={cn("relative cursor-pointer select-none overflow-hidden flex items-center justify-center", className)} 
             onDoubleClick={handleCycleMode}
             style={{ width: size || '100%', height: size || '100%', background: 'transparent' }}
         >
+            {/* Nebula and Lava Lamp are full-screen */}
             {mode === 'nebula' && (
                 <LiquidNebula 
                     genre={genre} 
@@ -85,7 +85,7 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
                     isPlaying={isPlaying}
                     tempo={tempo}
                     isReference={false} 
-                    className="animate-in fade-in duration-1000 opacity-100"
+                    className="absolute inset-0 animate-in fade-in duration-1000 opacity-100"
                 />
             )}
 
@@ -94,13 +94,14 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
                     genre={genre}
                     tension={tension}
                     tempo={tempo}
-                    className="animate-in fade-in duration-1000 opacity-100"
+                    className="absolute inset-0 animate-in fade-in duration-1000 opacity-100"
                 />
             )}
 
+            {/* Cover mode is a centered square with 20% margins */}
             {mode === 'cover' && (
-                <div className="absolute inset-0 flex items-center justify-center p-4 animate-in zoom-in-95 duration-700">
-                    <div className="relative w-full h-full shadow-[0_0_60px_rgba(0,0,0,0.6)] rounded-3xl overflow-hidden border border-white/10 bg-black/40">
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="relative w-[60%] aspect-square max-w-[60vh] shadow-[0_0_60px_rgba(0,0,0,0.6)] rounded-3xl overflow-hidden border border-white/10 bg-black/40 animate-in zoom-in-95 duration-700">
                         <div 
                             className={cn(
                                 "relative w-full h-full transition-all duration-1000 ease-in-out",

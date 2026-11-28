@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import styles from './lava-lamp.module.css';
 import { cn } from '@/lib/utils';
-import type { Genre, Mood } from '@/types/music';
+import type { Genre } from '@/types/music';
 
 interface LavaLampProps {
   genre: Genre;
@@ -76,10 +76,7 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
 
   const palette = GENRE_PALETTES[genre] || GENRE_PALETTES.ambient;
   
-  // Рассчитываем длительность удара (в секундах)
   const beatDuration = 60 / (tempo || 75);
-  
-  // Множитель скорости от напряжения (Tension)
   const speedMult = 0.5 + (tension * 1.5);
 
   const dynamicStyles = {
@@ -93,7 +90,6 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
     '--color-interactive': palette.interactive,
     '--circle-size': '80%',
     '--blending': 'hard-light',
-    // Синхронизация с тактами (8, 12, 16, 20, 24 удара)
     '--speed-v': `${(beatDuration * 8) / speedMult}s`,
     '--speed-c1': `${(beatDuration * 12) / speedMult}s`,
     '--speed-c2': `${(beatDuration * 16) / speedMult}s`,
