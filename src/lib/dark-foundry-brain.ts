@@ -1,6 +1,8 @@
 /**
- * @fileOverview Dark Foundry Brain V8.6 — "Industrial Atmosphere".
- * #ЗАЧЕМ: ПЛАН №3095. Восстановление слоя Sparkles и усиление индустриальных SFX.
+ * @fileOverview Dark Foundry Brain V9.0 — "Unison Monolith & Atmosphere".
+ * #ЗАЧЕМ: ПЛАН №3100. Реализация синхронной игры баса и аккомпанемента.
+ * #ЧТО: Бас дублирует ритм аккомпанемента. Защита сольных партий от риппла.
+ *       Исправлена ошибка зацикливания 1-го такта.
  */
 
 import type {
@@ -71,7 +73,7 @@ export class DarkFoundryBrain {
     private sessionAxiomHistory: string[] = [];
     
     private lastTextureTime = -999;
-    private lastSparkleTime = -999; // #ЗАЧЕМ: Таймер для спарклов
+    private lastSparkleTime = -999;
 
     private readonly MELODY_CEILING = 71;
     private readonly GOLDEN_TICKS = [0, 3, 6, 9];
@@ -120,6 +122,52 @@ export class DarkFoundryBrain {
         return Math.abs(barsElapsed + startOffset) % totalBars;
     }
 
+    private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
+        let notes = [...phrase];
+        if (this.currentMutationType === 'inversion') notes = invertPhrase(notes);
+        else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
+        else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
+        return notes;
+    }
+
+    private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
+        const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
+        // #ЗАЧЕМ: Защита "воющих" нот.
+        if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
+            return [e];
+        }
+
+        if (e.duration < 3.5) return [e];
+        const rippled: FractalEvent[] = [];
+        const isMinor = chord.chordType === 'minor';
+        const ripplePool = isMinor ? [0, 3, 7, 8, 10] : [0, 4, 7, 9, 11];
+        const numChunks = Math.ceil(e.duration / 1.5);
+        const chunkDur = e.duration / numChunks;
+        const baseOctaveMidi = Math.floor(e.note / 12) * 12;
+        for (let i = 0; i < numChunks; i++) {
+            let note: number;
+            if (i === 0) {
+                note = e.note;
+            } else {
+                const seedOffset = Math.floor(e.time * 12);
+                const idx = calculateMusiNum(seedOffset + i, 13, this.seed, ripplePool.length);
+                note = baseOctaveMidi + ripplePool[idx];
+            }
+            rippled.push({
+                ...e,
+                note: note,
+                time: e.time + (i * chunkDur),
+                duration: chunkDur * 1.15,
+                params: {
+                    ...e.params,
+                    attack: i === 0 ? (e.params?.attack || 0.5) : 0.8,
+                    release: 2.5
+                }
+            });
+        }
+        return rippled;
+    }
+
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
         this.currentTheme = null;
         this.currentBassTheme = null;
@@ -157,64 +205,53 @@ export class DarkFoundryBrain {
                     }
                 }
 
-                if (basePool.length === 0) {
-                    this.soloistBusyUntilBar = epoch + 1;
-                    return undefined;
-                }
-
-                const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
-                const tension = dna.tensionMap?.[epoch] ?? 0.5;
-                const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
-                
-                const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
-                const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                
-                let selected = null;
-                if (freshLicks.length > 0) {
-                    selected = freshLicks[this.rng.nextInt(freshLicks.length)];
-                } else if (sameOffsetPool.length > 0) {
-                    selected = sameOffsetPool[this.rng.nextInt(sameOffsetPool.length)];
-                } else {
-                    const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                    selected = anyFresh.length > 0 ? anyFresh[this.rng.nextInt(anyFresh.length)] : basePool[this.rng.nextInt(basePool.length)];
-                }
-
-                if (selected) {
-                    this.lickHistory.push(selected.id);
-                    if (this.lickHistory.length > 50) this.lickHistory.shift();
-
-                    this.currentTrackName = selected.compositionId;
-                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-                    const cid = normalizeStr(selected.compositionId);
+                if (basePool.length > 0) {
+                    const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
+                    const tension = dna.tensionMap?.[epoch] ?? 0.5;
+                    const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
                     
-                    const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                    if (bass) this.currentBassTheme = { phrase: decompressCompactPhrase(bass.phrase), startBar: epoch, endBar: epoch + (selected.bars || 4), id: bass.id };
+                    const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
+                    const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                    
+                    let selected = null;
+                    if (freshLicks.length > 0) {
+                        selected = freshLicks[this.rng.nextInt(freshLicks.length)];
+                    } else if (sameOffsetPool.length > 0) {
+                        selected = sameOffsetPool[this.rng.nextInt(sameOffsetPool.length)];
+                    } else {
+                        const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                        selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[this.rng.nextInt(basePool.length)];
+                    }
 
-                    this.currentAccompAxioms = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
-                        .map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument }));
+                    if (selected) {
+                        this.lickHistory.push(selected.id);
+                        if (this.lickHistory.length > 50) this.lickHistory.shift();
 
-                    const drums = poolToUse.filter(ax => ax.role.toLowerCase().includes('drum') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                    this.currentDrumAxioms = drums.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
+                        this.currentTrackName = selected.compositionId;
+                        this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                        const cid = normalizeStr(selected.compositionId);
+                        
+                        const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                        if (bass) this.currentBassTheme = { phrase: decompressCompactPhrase(bass.phrase), startBar: epoch, endBar: epoch + (selected.bars || 4), id: bass.id };
 
-                    const baseBars = selected.bars || 4;
-                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                    this.currentTheme = { phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)), startBar: epoch, endBar: epoch + baseBars, id: selected.id };
-                    this.soloistBusyUntilBar = epoch + baseBars;
-                    return selected.nativeBpm || undefined;
+                        this.currentAccompAxioms = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
+                            .map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument }));
+
+                        const drums = poolToUse.filter(ax => ax.role.toLowerCase().includes('drum') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                        this.currentDrumAxioms = drums.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
+
+                        const baseBars = selected.bars || 4;
+                        this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                        this.currentTheme = { phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)), startBar: epoch, endBar: epoch + baseBars, id: selected.id };
+                        this.soloistBusyUntilBar = epoch + baseBars;
+                        return selected.nativeBpm || undefined;
+                    }
                 }
             }
         }
         this.currentTrackName = 'Algorithmic';
-        this.soloistBusyUntilBar = epoch + 1; 
+        this.soloistBusyUntilBar = epoch + 4; // Заслон
         return undefined;
-    }
-
-    private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
-        let notes = [...phrase];
-        if (this.currentMutationType === 'inversion') notes = invertPhrase(notes);
-        else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
-        else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
-        return notes;
     }
 
     public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
@@ -232,13 +269,47 @@ export class DarkFoundryBrain {
 
         const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
         const resChord = { ...currentChord, rootNote: resRoot };
+        
         const events: FractalEvent[] = [];
-
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
-        // 1. NEURO DRUMS (Locked 4/4 Foundation)
+        // 1. First, render Accompaniment
+        let allAccompEvents: FractalEvent[] = [];
+        const usedTargetLayers = new Set<string>();
+        
+        this.currentAccompAxioms.forEach(ax => {
+            const role = ax.role.toLowerCase();
+            let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('harmony') ? 'harmony' : (role.includes('accomp') ? 'accompaniment' : null));
+            if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
+                let renders = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
+                allAccompEvents.push(...renders);
+                usedTargetLayers.add(target);
+            }
+        });
+        
+        if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
+            allAccompEvents.push(...this.renderIndustrialPowerPad(epoch, resChord, tension)); 
+        }
+
+        // 2. Render Bass (UNISON MONOLITH)
+        let bassEvents: FractalEvent[] = [];
+        if (hints.bass) {
+            if (allAccompEvents.length > 0) {
+                bassEvents = this.renderUnisonBass(allAccompEvents);
+            } else {
+                bassEvents = (this.currentBassTheme && epoch < this.currentBassTheme.endBar)
+                    ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar)
+                    : this.renderRollingBass(epoch, resChord, tension);
+            }
+        }
+
+        // Add processed events with ripple protection handled inside rippleLongNote
+        events.push(...allAccompEvents.flatMap(e => this.rippleLongNote(e, resChord)));
+        events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
+
+        // 3. Drums
         if (hints.drums) {
             events.push(...this.renderFoundryDrums(epoch, tension, kit));
             if (this.currentDrumAxioms.length > 0) {
@@ -247,69 +318,58 @@ export class DarkFoundryBrain {
                     const barOffset = localBar * TICKS_PER_BAR;
                     return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
                         .filter(n => n.deg !== 0 && n.deg !== 2) 
-                        .map(n => {
-                            const percIdx = (n.deg % 5) + 1; 
-                            return {
-                                type: `perc-00${percIdx}`, note: 60, time: (n.t - barOffset) * TICK_TO_BEAT,
-                                duration: 0.1, weight: 0.75, technique: 'hit'
-                            };
-                        });
+                        .map(n => ({
+                            type: `perc-00${(n.deg % 5) + 1}`, note: 60, time: (n.t - barOffset) * TICK_TO_BEAT,
+                            duration: 0.1, weight: 0.75, technique: 'hit'
+                        }));
                 });
                 events.push(...axiomEvents as FractalEvent[]);
             }
         }
 
-        // 2. BASS
-        if (hints.bass) {
-            const b = (this.currentBassTheme && epoch < this.currentBassTheme.endBar)
-                ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar)
-                : this.renderRollingBass(epoch, resChord, tension);
-            events.push(...b); 
-        }
-
-        // 3. SYNTHESIS (THE MINCER)
-        let melodyEvents: FractalEvent[] = [];
+        // 4. Melody
         if (hints.melody) {
+            let melodyEvents: FractalEvent[] = [];
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
                 melodyEvents = this.renderHeritageMelody(epoch, resChord, tension, mosaicBar);
             }
-            
             if (melodyEvents.length <= 1) {
                 melodyEvents.push(...this.renderMincerArp(epoch, resChord, tension));
             }
-            events.push(...melodyEvents); 
+            events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord))); 
         }
 
-        const usedTargetLayers = new Set<string>();
-        this.currentAccompAxioms.forEach(ax => {
-            const role = ax.role.toLowerCase();
-            let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('harmony') ? 'harmony' : (role.includes('accomp') ? 'accompaniment' : null));
-            if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
-                let renders = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
-                renders.forEach(n => {
-                    n.note = this.wrapMelody(n.note);
-                    n.weight *= 0.95;
-                    n.duration *= 2.0; 
-                }); 
-                events.push(...renders); 
-                usedTargetLayers.add(target);
-            }
-        });
-        
-        if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-            events.push(...this.renderIndustrialPowerPad(epoch, resChord, tension)); 
-        }
-
-        // #ЗАЧЕМ: ПЛАН №3095. Восстановление и адаптация атмосферных событий.
+        // 5. Atmospheric Events
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
         return {
             events, tension, beautyScore: 0.95,
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
-            activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Total Power' },
-            narrative: `Foundry V8.6 | Industrial Atmosphere: ACTIVE`
+            activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
+            narrative: `Foundry V9.0 | Industrial Unison: ACTIVE`
         };
+    }
+
+    private renderUnisonBass(accompEvents: FractalEvent[]): FractalEvent[] {
+        const bassEvents: FractalEvent[] = [];
+        const seenTicks = new Set<number>();
+        const sorted = [...accompEvents].sort((a, b) => a.time - b.time);
+
+        sorted.forEach(ae => {
+            if (!seenTicks.has(ae.time)) {
+                seenTicks.add(ae.time);
+                bassEvents.push({
+                    ...ae,
+                    type: 'bass',
+                    note: this.constrainBassOctave(ae.note - 12),
+                    weight: Math.min(1.2, ae.weight * 1.15),
+                    technique: 'pulse',
+                    params: { ...ae.params, drive: 0.7 }
+                });
+            }
+        });
+        return bassEvents;
     }
 
     private renderFoundryDrums(epoch: number, tension: number, kit: any): FractalEvent[] {
@@ -336,7 +396,6 @@ export class DarkFoundryBrain {
                 });
             }
         });
-
         return events;
     }
 
@@ -355,21 +414,15 @@ export class DarkFoundryBrain {
     private renderMincerArp(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         const root = chord.rootNote + 12 + this.microTransposition;
-        const scale = [0, 3, 7, 10, 12, 15]; // Industrial minor
-        
+        const scale = [0, 3, 7, 10, 12, 15]; 
         for (let t = 0; t < 12; t += 0.75) {
             if (this.rng.next() < (0.6 + tension * 0.4)) {
                 const deg = scale[this.rng.nextInt(scale.length)];
                 events.push({
-                    type: 'melody', 
-                    note: this.wrapMelody(root + deg),
-                    time: t * TICK_TO_BEAT,
-                    duration: 0.4 * TICK_TO_BEAT,
+                    type: 'melody', note: this.wrapMelody(root + deg),
+                    time: t * TICK_TO_BEAT, duration: 0.4 * TICK_TO_BEAT,
                     weight: this.isGolden(t) ? 1.1 : 0.8,
-                    technique: 'pick',
-                    dynamics: 'f',
-                    phrasing: 'staccato',
-                    params: { attack: 0.005, release: 0.15 }
+                    technique: 'pick', dynamics: 'f', phrasing: 'staccato'
                 });
             }
         }
@@ -380,19 +433,12 @@ export class DarkFoundryBrain {
         const root = chord.rootNote + 12 + this.microTransposition;
         const intervals = [0, 7, 12]; 
         const events: FractalEvent[] = [];
-
         this.GOLDEN_TICKS.forEach(t => {
             intervals.forEach(interval => {
                 events.push({
-                    type: 'accompaniment', 
-                    note: this.constrainAccompanimentOctave(root + interval),
-                    time: t * TICK_TO_BEAT, 
-                    duration: 3.2 * TICK_TO_BEAT, 
-                    weight: 0.7 + (tension * 0.2), 
-                    technique: 'swell', 
-                    dynamics: 'mf', 
-                    phrasing: 'legato',
-                    params: { attack: 0.1, release: 0.5, drive: 0.6 }
+                    type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
+                    time: t * TICK_TO_BEAT, duration: 3.2 * TICK_TO_BEAT, weight: 0.7 + (tension * 0.2), 
+                    technique: 'swell', dynamics: 'mf', phrasing: 'legato', params: { drive: 0.6 }
                 });
             });
         });
@@ -419,16 +465,12 @@ export class DarkFoundryBrain {
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
         const offset = localBar * TICKS_PER_BAR;
         const barNotes = phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR);
-        
         return barNotes.map(n => {
             const isGolden = this.isGolden(n.t - offset);
             return {
                 type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-                time: (n.t - offset) * TICK_TO_BEAT, 
-                duration: (n.d * TICK_TO_BEAT) * (isGolden ? 2.5 : 1.2),
-                weight: isGolden ? 1.2 : 0.9, 
-                technique: 'pick', dynamics: 'f', phrasing: 'legate', 
-                params: { attack: 0.05, release: isGolden ? 1.2 : 0.5 }
+                time: (n.t - offset) * TICK_TO_BEAT, duration: (n.d * TICK_TO_BEAT) * (isGolden ? 2.5 : 1.2),
+                weight: isGolden ? 1.2 : 0.9, technique: 'pick', dynamics: 'f', phrasing: 'legato'
             };
         });
     }
@@ -447,47 +489,28 @@ export class DarkFoundryBrain {
         const events: FractalEvent[] = [];
         const barDuration = (60 / 82) * 4;
         const currentTime = epoch * barDuration; 
-
-        // SFX Logic (Industrial glitches)
         if (currentTime - this.lastTextureTime >= 4) { 
             if (this.rng.chance(70)) { 
                 this.lastTextureTime = currentTime;
                 events.push({
-                    type: 'sfx', note: 60, time: 0, duration: 3.5, weight: 0.85, technique: 'hit', dynamics: 'f', phrasing: 'legato',
+                    type: 'sfx', note: 60, time: 0, duration: 3.5, weight: 0.85, technique: 'hit',
                     params: { mood: this.mood, genre: this.genre, rules: { categories: [{ name: 'dark', weight: 1.0 }] } }
                 });
             }
         }
-
-        // Sparkle Logic (Metallic shards)
-        // #ЗАЧЕМ: Восстановление Sparkles для Foundry (ПЛАН №3095).
         if (currentTime - this.lastSparkleTime >= 10) {
             if (this.rng.chance(25)) {
                 this.lastSparkleTime = currentTime;
                 events.push({
                     type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
-                    duration: 3.0, weight: 0.65, technique: 'hit', dynamics: 'p', phrasing: 'legato',
-                    params: { category: 'ORGANIC', genre: 'foundry' }
+                    duration: 3.0, weight: 0.65, technique: 'hit', params: { category: 'ORGANIC', genre: 'foundry' }
                 });
             }
         }
-
         return events;
     }
 
-    private constrainBassOctave(note: number): number { 
-        let v = note; 
-        if(!isFinite(v)) return 36; 
-        while (v > 47) v -= 12; 
-        while (v < 28) v += 12; 
-        return v; 
-    }
-    
-    private constrainAccompanimentOctave(note: number): number { 
-        let v = note; 
-        if(!isFinite(v)) return 60; 
-        while (v > 83) v -= 12; 
-        while (v < 48) v += 12; 
-        return v; 
-    }
+    private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }
+

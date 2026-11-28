@@ -1,7 +1,8 @@
 /**
-@fileOverview Cyber Blues Brain V1.9.5 — "Unison Monolith & Lead Protection".
+@fileOverview Cyber Blues Brain V2.0 — "Unison Monolith & Lead Protection".
 #ЗАЧЕМ: ПЛАН №3100. Реализация синхронной игры баса и аккомпанемента + защита сольных партий.
 #ЧТО: Бас дублирует ритм аккомпанемента, игнорируя аксиомы. Ripple отключен для лидов.
+      Исправлена ошибка зацикливания 1-го такта.
 */
 import {
   FractalEvent,
@@ -112,11 +113,7 @@ export class CyberBluesBrain {
   constructor(
     seed: number,
     mood: Mood,
-    sessionLickHistory?: string[],
-    cloudAxioms?: any[],
-    selectedCompositionIds?: string[],
-    activeAnchorId?: string | null,
-    genre?: string,
+    genre: Genre,
     useHeritage: boolean = true
   ) {
     this.seed = seed;
@@ -125,13 +122,13 @@ export class CyberBluesBrain {
     this.random = this.createSeededRandom(seed);
     this.config = {
       ...DEFAULT_CONFIG,
-      sessionLickHistory: sessionLickHistory || [],
-      cloudAxioms: cloudAxioms || [],
-      selectedCompositionIds: selectedCompositionIds || [],
-      activeAnchorId: activeAnchorId || null,
+      sessionLickHistory: [],
+      cloudAxioms: [],
+      selectedCompositionIds: [],
+      activeAnchorId: null,
       genre: this.genre,
       useHeritage: useHeritage,
-      isImprovising: (selectedCompositionIds || []).length === 0,
+      isImprovising: true,
       emotion: {
         melancholy: ['melancholic', 'dark', 'anxious'].includes(mood) ? 0.55 : 0.25,
         darkness: ['dark', 'gloomy'].includes(mood) ? 0.9 : 0.65,
@@ -153,7 +150,7 @@ export class CyberBluesBrain {
       stagnationStrikes: { micro: 0, meso: 0, macro: 0 },
       lastMutationType: 'none',
       lastTension: 0.5,
-      recentLicks: [...(sessionLickHistory || [])],
+      recentLicks: [],
       lastPlayedOffset: -1
     };
   }
@@ -186,11 +183,9 @@ export class CyberBluesBrain {
     const wasEmpty = !this.config.cloudAxioms || this.config.cloudAxioms.length === 0;
     this.config.cloudAxioms = axioms;
     this.config.selectedCompositionIds = selectedCompositionIds || [];
-    if (activeAnchorId !== undefined) this.config.activeAnchorId = activeAnchorId;
-    if (activeAnchorRoot !== undefined) this.config.activeAnchorRoot = activeAnchorRoot;
-    if (this.config.activeAnchorId === null) this.sessionAnchorId = null;
-    if (useHeritage !== undefined) this.config.useHeritage = useHeritage;
-    if (isImprovising !== undefined) this.config.isImprovising = isImprovising;
+    if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
+    if (useHeritage !== undefined) this.useHeritage = useHeritage;
+    if (this.isImprovising !== undefined) this.isImprovising = isImprovising;
     if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
     if (wasEmpty && this.config.cloudAxioms.length > 0 && this.config.useHeritage) {
       this.soloistBusyUntilBar = -1;
@@ -261,7 +256,7 @@ export class CyberBluesBrain {
     if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
     const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
-    let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
+    let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
     let filteredPool: any[] = [];
 
     if (effectiveAnchor) {
@@ -331,7 +326,7 @@ export class CyberBluesBrain {
       }
     }
     this.currentTrackName = 'Generative';
-    this.soloistBusyUntilBar = epoch + 4;
+    this.soloistBusyUntilBar = epoch + 4; // Гарантированный заслон от цикличного рестарта
     return undefined;
   }
 
@@ -583,7 +578,7 @@ export class CyberBluesBrain {
     const intervals = [0, 7, 12];
     
     [0, 3, 6, 9].forEach(t => {
-        if (this.random.next() < 0.8) { // Высокая вероятность для плотного грува
+        if (this.random.next() < 0.8) {
             intervals.forEach(interval => {
                 events.push({
                     type: 'accompaniment',
@@ -769,7 +764,7 @@ export class CyberBluesBrain {
 
   private renderLiquidBridge(epoch: number, chord: GhostChord, tension: number, hints: InstrumentHints): FractalEvent[] {
     const events: FractalEvent[] = [];
-    const root = chord.rootNote + this.currentTransposition + this.microTransposition;
+    const root = chord.rootNote + this.currentTransposition;
     const scale = [0, 2, 4, 5, 7, 9, 11];
     [0, 3, 6, 9].forEach((t, i) => events.push({
       type: 'bass',
@@ -806,6 +801,7 @@ export class CyberBluesBrain {
     }];
   }
 
-  private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }
-  private constrainAccompanimentOctave(note: number): number { let n = note; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
+  private constrainBassOctave(note: number): number { let n = note; if (!isFinite(n)) return 36; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }
+  private constrainAccompanimentOctave(note: number): number { let n = note; if (!isFinite(n)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }
+
