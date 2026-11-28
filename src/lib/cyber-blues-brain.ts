@@ -1,8 +1,8 @@
 /**
-@fileOverview Cyber Blues Brain V2.0 — "Unison Monolith & Lead Protection".
-#ЗАЧЕМ: ПЛАН №3100. Реализация синхронной игры баса и аккомпанемента + защита сольных партий.
-#ЧТО: Бас дублирует ритм аккомпанемента, игнорируя аксиомы. Ripple отключен для лидов.
-      Исправлена ошибка зацикливания 1-го такта.
+@fileOverview Cyber Blues Brain V2.1 — "Unison Monolith & Atmosphere".
+#ЗАЧЕМ: ПЛАН №3100. Реализация синхронной игры баса и аккомпанемента + восстановление текстур.
+#ЧТО: Бас дублирует ритм аккомпанемента. Защита сольных партий от риппла.
+      Восстановлены SFX и Sparkles с корректными метаданными.
 */
 import {
   FractalEvent,
@@ -132,7 +132,7 @@ export class CyberBluesBrain {
       emotion: {
         melancholy: ['melancholic', 'dark', 'anxious'].includes(mood) ? 0.55 : 0.25,
         darkness: ['dark', 'gloomy'].includes(mood) ? 0.9 : 0.65,
-        aggression: ['epic', 'enthusiastic', 'dark'].includes(mood) ? 0.85 : 0.55
+        aggression: 0.85
       }
     };
     this.state = {
@@ -180,14 +180,13 @@ export class CyberBluesBrain {
     isImprovising?: boolean,
     axiomHistory?: string[]
   ) {
-    const wasEmpty = !this.config.cloudAxioms || this.config.cloudAxioms.length === 0;
     this.config.cloudAxioms = axioms;
     this.config.selectedCompositionIds = selectedCompositionIds || [];
     if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
     if (useHeritage !== undefined) this.useHeritage = useHeritage;
     if (this.isImprovising !== undefined) this.isImprovising = isImprovising;
     if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
-    if (wasEmpty && this.config.cloudAxioms.length > 0 && this.config.useHeritage) {
+    if (this.config.cloudAxioms.length > 0 && this.useHeritage) {
       this.soloistBusyUntilBar = -1;
     }
   }
@@ -204,7 +203,7 @@ export class CyberBluesBrain {
 
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
     const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
-    // #ЗАЧЕМ: Защита "воющих" нот. Отключаем дробление для лидов и аккордов.
+    // #ЗАЧЕМ: Защита сольных партий. Отключаем дробление для лидов и аккордов.
     if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
         return [e];
     }
@@ -244,7 +243,7 @@ export class CyberBluesBrain {
     return rippled;
   }
 
-  private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
+  private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
     this.currentAxiom = [];
     this.currentBassAxiom = [];
     this.currentAccompAxioms = [];
@@ -253,7 +252,7 @@ export class CyberBluesBrain {
     this.currentPreferredInstrument = null;
     this.ensembleStatus = 'ADAPTIVE';
 
-    if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
+    if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
 
     const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
     let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
@@ -320,14 +319,13 @@ export class CyberBluesBrain {
             this.currentAxiom = rawPhrase;
             this.soloistBusyUntilBar = epoch + baseBars;
             this.ensembleStatus = 'SIBLING';
-            return selected.nativeBpm || undefined;
+            return;
           }
         }
       }
     }
     this.currentTrackName = 'Generative';
-    this.soloistBusyUntilBar = epoch + 4; // Гарантированный заслон от цикличного рестарта
-    return undefined;
+    this.soloistBusyUntilBar = epoch + 4;
   }
 
   private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
@@ -391,26 +389,23 @@ export class CyberBluesBrain {
     }
 
     const isSoloistFree = epoch >= this.soloistBusyUntilBar;
-    if (isSoloistFree && this.soloistRestingUntilBar <= epoch) {
-      if (this.random.next() < 0.08 || tension < 0.1) this.soloistRestingUntilBar = epoch + 1;
+    if (isSoloistFree && this.soloistRestUntilBar <= epoch) {
+      if (this.random.next() < 0.08 || tension < 0.1) this.soloistRestUntilBar = epoch + 1;
     }
-    const isSoloistResting = epoch < this.soloistRestingUntilBar;
+    const isSoloistResting = epoch < this.soloistRestUntilBar;
 
-    let newBpm: number | undefined;
     if (isSoloistFree && !isSoloistResting && !isBridge) {
-      newBpm = this.selectNextAxiom(navInfo, dna, epoch);
+        this.selectNextAxiom(navInfo, dna, epoch);
     }
 
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
     const resChord = { ...currentChord, rootNote: resRoot };
-    
     const events: FractalEvent[] = [];
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    // 1. First, render all accompaniment (Heritage + Power Chords)
+    // 1. Render All Accompaniment
     let allAccompEvents: FractalEvent[] = [];
-    
     if (!isSoloistResting) {
         this.currentAccompAxioms.forEach((ax) => {
             const rawRole = ax.role.toLowerCase();
@@ -433,15 +428,13 @@ export class CyberBluesBrain {
         }
     }
 
-    // 2. Now render Bass (UNISON MONOLITH PROTOCOL)
+    // 2. Render Bass (UNISON MONOLITH)
     let bassEvents: FractalEvent[] = [];
     if (hints.bass) {
         if (allAccompEvents.length > 0) {
-            // #ЗАЧЕМ: УНИСОН. Бас дублирует аккомпанемент, игнорируя аксиомы.
             bassEvents = this.renderUnisonBass(allAccompEvents);
             this.ensembleStatus = 'SIBLING'; 
         } else {
-            // Фолбэк на стандартный рифф, если аккомпанемента нет
             bassEvents = this.renderSymbioticBass(resChord, epoch, tension, dna);
         }
     }
@@ -493,11 +486,12 @@ export class CyberBluesBrain {
       }
     }
 
+    // #ЗАЧЕМ: Возврат атмосферных эффектов
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
     return {
-      events, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
+      events, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, instrumentOverrides,
       activeAxioms: {
         melody: isSoloistResting ? 'Breath' : this.currentLickId,
         ensemble: `${this.ensembleStatus}`,
@@ -565,7 +559,7 @@ export class CyberBluesBrain {
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
-                params: { category: 'ORGANIC' }
+                params: { category: 'ORGANIC', mood: this.mood, genre: this.config.genre }
             });
         }
     }
@@ -593,30 +587,6 @@ export class CyberBluesBrain {
                 });
             });
         }
-    });
-    return events;
-  }
-
-  private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-    const events: FractalEvent[] = [];
-    const root = chord.rootNote + 12;
-    const scale = [0, 3, 5, 6, 7, 10];
-    const noteCount = calculateMusiNum(epoch, 3, this.seed, 3) + 1;
-    const ticks = [0, 3, 6, 9].sort(() => this.random.next() - 0.5).slice(0, noteCount);
-    ticks.forEach(t => {
-      const degIdx = calculateMusiNum(epoch + t, 11, this.seed, scale.length);
-      const rawNote = root + scale[degIdx] + this.currentTransposition + this.microTransposition;
-      const tech: Technique = tension > 0.4 ? 'vb' : 'pick';
-      events.push({
-        type: 'melody',
-        note: this.wrapMelody(rawNote),
-        time: t * TICK_TO_BEAT,
-        duration: 2.2 * TICK_TO_BEAT,
-        weight: 0.75 + (tension * 0.15),
-        technique: tech as any,
-        dynamics: 'mf',
-        phrasing: 'legato'
-      });
     });
     return events;
   }
@@ -801,7 +771,10 @@ export class CyberBluesBrain {
     }];
   }
 
+  private selectHarmonyInstrument(epoch: number, tension: number, hasHeritage: boolean) {
+      this.activeHarmonyInstrument = 'guitarChords';
+  }
+
   private constrainBassOctave(note: number): number { let n = note; if (!isFinite(n)) return 36; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }
   private constrainAccompanimentOctave(note: number): number { let n = note; if (!isFinite(n)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }
-

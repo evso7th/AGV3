@@ -1,8 +1,8 @@
 /**
- * @fileOverview Dark Foundry Brain V9.0 — "Unison Monolith & Atmosphere".
+ * @fileOverview Dark Foundry Brain V9.1 — "Unison Monolith & Atmosphere".
  * #ЗАЧЕМ: ПЛАН №3100. Реализация синхронной игры баса и аккомпанемента.
  * #ЧТО: Бас дублирует ритм аккомпанемента. Защита сольных партий от риппла.
- *       Исправлена ошибка зацикливания 1-го такта.
+ *       Восстановлены SFX и Sparkles с метаданными.
  */
 
 import type {
@@ -132,7 +132,7 @@ export class DarkFoundryBrain {
 
     private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
         const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
-        // #ЗАЧЕМ: Защита "воющих" нот.
+        // #ЗАЧЕМ: Защита сольных партий.
         if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
             return [e];
         }
@@ -168,13 +168,13 @@ export class DarkFoundryBrain {
         return rippled;
     }
 
-    private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
+    private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
         this.currentTheme = null;
         this.currentBassTheme = null;
         this.currentAccompAxioms = [];
         this.currentDrumAxioms = [];
 
-        if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
+        if (!this.useHeritage || this.cloudAxioms.length === 0) return;
 
         const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
@@ -186,9 +186,7 @@ export class DarkFoundryBrain {
                 return axGenres.some((g: string) => ['trance', 'psybient', 'foundry'].includes(g));
             });
 
-        if (filteredPool.length === 0 && !effectiveAnchor) {
-            filteredPool = poolToUse;
-        }
+        if (filteredPool.length === 0 && !effectiveAnchor) filteredPool = poolToUse;
 
         if (filteredPool.length > 0) {
             let basePool = filteredPool.filter(ax => ax.role === 'melody');
@@ -220,7 +218,7 @@ export class DarkFoundryBrain {
                         selected = sameOffsetPool[this.rng.nextInt(sameOffsetPool.length)];
                     } else {
                         const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                        selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[this.rng.nextInt(basePool.length)];
+                        selected = anyFresh.length > 0 ? anyFresh[this.rng.nextInt(anyFresh.length)] : basePool[this.rng.nextInt(basePool.length)];
                     }
 
                     if (selected) {
@@ -244,14 +242,13 @@ export class DarkFoundryBrain {
                         this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
                         this.currentTheme = { phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)), startBar: epoch, endBar: epoch + baseBars, id: selected.id };
                         this.soloistBusyUntilBar = epoch + baseBars;
-                        return selected.nativeBpm || undefined;
+                        return;
                     }
                 }
             }
         }
         this.currentTrackName = 'Algorithmic';
-        this.soloistBusyUntilBar = epoch + 4; // Заслон
-        return undefined;
+        this.soloistBusyUntilBar = epoch + 4;
     }
 
     public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
@@ -305,7 +302,7 @@ export class DarkFoundryBrain {
             }
         }
 
-        // Add processed events with ripple protection handled inside rippleLongNote
+        // Add processed events
         events.push(...allAccompEvents.flatMap(e => this.rippleLongNote(e, resChord)));
         events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
 
@@ -503,7 +500,7 @@ export class DarkFoundryBrain {
                 this.lastSparkleTime = currentTime;
                 events.push({
                     type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
-                    duration: 3.0, weight: 0.65, technique: 'hit', params: { category: 'ORGANIC', genre: 'foundry' }
+                    duration: 3.0, weight: 0.65, technique: 'hit', params: { category: 'ORGANIC', genre: 'foundry', mood: this.mood }
                 });
             }
         }
@@ -511,6 +508,5 @@ export class DarkFoundryBrain {
     }
 
     private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (v < 48) n += 12; return n; }
 }
-

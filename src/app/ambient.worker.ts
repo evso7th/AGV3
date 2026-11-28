@@ -1,5 +1,5 @@
 /**
- * @file AuraGroove Music Worker V8.0 — "Global Axiom History".
+ * @file AuraGroove Music Worker V8.1 — "Global Axiom History".
  * #ЗАЧЕМ: ПЛАН №3205. Внедрение реестра сыгранных фраз для подавления повторов.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
@@ -23,7 +23,7 @@ const Scheduler = {
     isRunning: false,
     barCount: 0,
     sessionLickHistory: [] as string[],
-    sessionAxiomHistory: [] as string[], // #ЗАЧЕМ: Глобальный блэклист фраз
+    sessionAxiomHistory: [] as string[], 
     cloudAxiomPool: [] as any[], 
     filterRotationIndex: 0,
     playedTrackHistory: [] as string[],
@@ -125,9 +125,10 @@ const Scheduler = {
         return { id: null, nativeRoot: null };
     },
 
-    initializeEngine(settings: WorkerSettings) {
+    initializeEngine(settings: WorkerSettings, resetBarCount: boolean = true) {
         this.awaitingDirective = false;
-        this.barCount = 0;
+        if (resetBarCount) this.barCount = 0;
+        
         const blueprint = getBlueprint(settings.genre, settings.mood);
         const seed = settings.seed || generateTrueSeed();
         
@@ -140,12 +141,11 @@ const Scheduler = {
             activeAnchorId: anchorInfo.id, 
             activeAnchorRoot: anchorInfo.nativeRoot, 
             sessionLickHistory: this.sessionLickHistory,
-            sessionAxiomHistory: this.sessionAxiomHistory, // Проброс глобальной истории фраз
+            sessionAxiomHistory: this.sessionAxiomHistory, 
             cloudAxioms: this.cloudAxiomPool,
             isImprovising: isImprovising
         };
 
-        fractalMusicEngine = undefined;
         fractalMusicEngine = new FractalMusicEngine(finalSettings, blueprint);
         fractalMusicEngine.initialize(true); 
         
@@ -184,10 +184,9 @@ const Scheduler = {
     },
     
     reset() {
-        const wasRunning = this.isRunning;
-        if (wasRunning) this.stop();
-        this.initializeEngine(this.settings);
-        if (wasRunning) this.start();
+        this.stop();
+        this.initializeEngine(this.settings, true);
+        this.start();
     },
 
     updateSettings(newSettings: Partial<WorkerSettings>) {
@@ -213,7 +212,7 @@ const Scheduler = {
                this.filterRotationIndex++;
            }
 
-           this.initializeEngine(this.settings);
+           this.initializeEngine(this.settings, seedChanged || genreOrMoodChanged || forceReset);
        } else if (fractalMusicEngine) {
            fractalMusicEngine.updateConfig(this.settings);
        }
@@ -224,7 +223,7 @@ const Scheduler = {
         this.cloudAxiomPool = axioms || [];
         
         if (wasEmpty && this.cloudAxiomPool.length > 0 && this.settings.useHeritage) {
-            this.initializeEngine(this.settings);
+            this.initializeEngine(this.settings, true);
         } else if (fractalMusicEngine) {
             fractalMusicEngine.updateConfig({ cloudAxioms: axioms } as any);
         }
@@ -247,7 +246,7 @@ const Scheduler = {
              if (Date.now() - this.awaitingSince > 4000) {
                  this.filterRotationIndex++;
                  this.settings.seed = generateTrueSeed();
-                 this.initializeEngine(this.settings);
+                 this.initializeEngine(this.settings, true);
                  return 2000;
              }
              return 1000; 
@@ -257,22 +256,20 @@ const Scheduler = {
         try {
             payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
             
-            // #ЗАЧЕМ: Обновление глобального реестра сыгранных фраз
             if (payload.activeAxioms) {
                 Object.values(payload.activeAxioms).forEach((id: any) => {
                     if (typeof id === 'string' && id !== 'none' && id.length > 5) {
                         if (!this.sessionAxiomHistory.includes(id)) {
                             this.sessionAxiomHistory.push(id);
-                            // Лимит 500 фраз (~30 минут игры при средней плотности)
                             if (this.sessionAxiomHistory.length > 500) this.sessionAxiomHistory.shift();
                         }
                     }
                 });
-                // Проброс актуальной истории обратно в движок для следующего такта
                 fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
             }
         } catch (e) {
-            this.initializeEngine(this.settings);
+            console.error('[Worker] Evolve Error:', e);
+            this.initializeEngine(this.settings, false);
             return 1000;
         }
 
