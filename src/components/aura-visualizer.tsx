@@ -27,30 +27,21 @@ const COVER_IMAGES = [
   "/assets/images/dark_trance.png"
 ];
 
-/**
- * @fileOverview Aura Visualizer V21.0 — "Lava Integration".
- * #ЗАЧЕМ: Добавлен режим Lava Lamp в ротацию фоновых анимаций.
- */
 export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, className }: AuraVisualizerProps) {
-    const isMobile = useIsMobile();
     const [mode, setMode] = useState<ViewMode>('nebula');
     const [feedback, setFeedback] = useState<string | null>(null);
-
-    // Rotation State
     const [imageIndex, setImageIndex] = useState(0);
     const [isFading, setIsFading] = useState(false);
 
-    // Initial load
     useEffect(() => {
         const saved = localStorage.getItem('AG_ViewMode') as ViewMode;
-        const initialMode: ViewMode = (['nebula', 'lava', 'cover'].includes(saved)) ? saved : 'nebula';
-        setMode(initialMode);
+        if (['nebula', 'lava', 'cover'].includes(saved)) {
+            setMode(saved);
+        }
     }, []);
 
-    // Rotation Logic: 1 minute interval
     useEffect(() => {
         if (mode !== 'cover' || !isPlaying) return;
-
         const interval = setInterval(() => {
             setIsFading(true);
             setTimeout(() => {
@@ -58,7 +49,6 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
                 setIsFading(false);
             }, 1000); 
         }, 60000); 
-
         return () => clearInterval(interval);
     }, [mode, isPlaying]);
 
@@ -69,7 +59,6 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
             if (prev === 'nebula') next = 'lava';
             else if (prev === 'lava') next = 'cover';
             else next = 'nebula';
-            
             localStorage.setItem('AG_ViewMode', next);
             setFeedback(next === 'lava' ? 'LAVA LAMP' : next.toUpperCase());
             return next;
@@ -89,7 +78,6 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
             onDoubleClick={handleCycleMode}
             style={{ width: size || '100%', height: size || '100%', background: 'transparent' }}
         >
-            {/* 1. NEBULA MODE */}
             {mode === 'nebula' && (
                 <LiquidNebula 
                     genre={genre} 
@@ -101,16 +89,15 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
                 />
             )}
 
-            {/* 2. LAVA LAMP MODE */}
             {mode === 'lava' && (
                 <LavaLamp 
                     genre={genre}
                     tension={tension}
+                    tempo={tempo}
                     className="animate-in fade-in duration-1000 opacity-100"
                 />
             )}
 
-            {/* 3. CINEMATIC COVER ROTATION MODE */}
             {mode === 'cover' && (
                 <div className="absolute inset-0 flex items-center justify-center p-4 animate-in zoom-in-95 duration-700">
                     <div className="relative w-full h-full shadow-[0_0_60px_rgba(0,0,0,0.6)] rounded-3xl overflow-hidden border border-white/10 bg-black/40">
@@ -136,7 +123,6 @@ export function AuraVisualizer({ genre, tension, isPlaying, tempo, size, classNa
                 </div>
             )}
 
-            {/* Mode Feedback Overlay */}
             {feedback && (
                 <div className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none animate-out fade-out duration-1000">
                     <span className="text-[10px] font-black uppercase tracking-[0.5em] text-white/40 bg-black/20 px-6 py-3 rounded-full backdrop-blur-sm border border-white/5 shadow-2xl">

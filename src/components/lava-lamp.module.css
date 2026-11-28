@@ -1,8 +1,3 @@
-/**
- * @fileOverview Lava Lamp Styles V1.0
- * Based on the gooey effect using SVG filters.
- */
-
 .gradientBg {
   position: absolute;
   inset: 0;
@@ -33,11 +28,12 @@
   left: calc(50% - var(--circle-size) / 2);
   transform-origin: center center;
   opacity: 1;
+  transition: background-color 2s ease;
 }
 
 .g1 {
   background: radial-gradient(circle at center, rgba(var(--color1), 0.8) 0, rgba(var(--color1), 0) 50%) no-repeat;
-  animation: moveVertical var(--speed-v) ease infinite;
+  animation: moveVertical var(--speed-v) ease-in-out infinite;
 }
 
 .g2 {
@@ -57,7 +53,7 @@
 .g4 {
   background: radial-gradient(circle at center, rgba(var(--color4), 0.8) 0, rgba(var(--color4), 0) 50%) no-repeat;
   transform-origin: calc(50% - 200px);
-  animation: moveHorizontal var(--speed-h) ease infinite;
+  animation: moveHorizontal var(--speed-h) ease-in-out infinite;
   opacity: 0.7;
 }
 
@@ -68,7 +64,7 @@
   top: calc(50% - var(--circle-size));
   left: calc(50% - var(--circle-size));
   transform-origin: calc(50% - 800px) calc(50% + 200px);
-  animation: moveInCircle var(--speed-c1) ease infinite;
+  animation: moveInCircle var(--speed-rot) ease-in-out infinite;
 }
 
 .interactive {

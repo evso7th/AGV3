@@ -3,11 +3,12 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import styles from './lava-lamp.module.css';
 import { cn } from '@/lib/utils';
-import type { Genre } from '@/types/music';
+import type { Genre, Mood } from '@/types/music';
 
 interface LavaLampProps {
   genre: Genre;
   tension: number;
+  tempo: number;
   className?: string;
 }
 
@@ -44,7 +45,7 @@ const GENRE_PALETTES: Record<string, any> = {
   }
 };
 
-export function LavaLamp({ genre, tension, className }: LavaLampProps) {
+export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
   const interRef = useRef<HTMLDivElement>(null);
   
   useEffect(() => {
@@ -74,7 +75,12 @@ export function LavaLamp({ genre, tension, className }: LavaLampProps) {
   }, []);
 
   const palette = GENRE_PALETTES[genre] || GENRE_PALETTES.ambient;
-  const speedMult = 1 + (tension * 1.5);
+  
+  // Рассчитываем длительность удара (в секундах)
+  const beatDuration = 60 / (tempo || 75);
+  
+  // Множитель скорости от напряжения (Tension)
+  const speedMult = 0.5 + (tension * 1.5);
 
   const dynamicStyles = {
     '--color-bg1': palette.bg1,
@@ -87,15 +93,17 @@ export function LavaLamp({ genre, tension, className }: LavaLampProps) {
     '--color-interactive': palette.interactive,
     '--circle-size': '80%',
     '--blending': 'hard-light',
-    '--speed-v': `${30 / speedMult}s`,
-    '--speed-c1': `${20 / speedMult}s`,
-    '--speed-c2': `${40 / speedMult}s`,
-    '--speed-h': `${40 / speedMult}s`,
+    // Синхронизация с тактами (8, 12, 16, 20, 24 удара)
+    '--speed-v': `${(beatDuration * 8) / speedMult}s`,
+    '--speed-c1': `${(beatDuration * 12) / speedMult}s`,
+    '--speed-c2': `${(beatDuration * 16) / speedMult}s`,
+    '--speed-h': `${(beatDuration * 20) / speedMult}s`,
+    '--speed-rot': `${(beatDuration * 24) / speedMult}s`,
   } as React.CSSProperties;
 
   return (
     <div className={cn(styles.gradientBg, className)} style={dynamicStyles}>
-      <svg className={styles.svgFilters}>
+      <svg className={styles.svgFilters} xmlns="http://www.w3.org/2000/svg">
         <defs>
           <filter id="goo">
             <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur" />
