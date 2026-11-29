@@ -1,8 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V2.1 — "Unison Monolith & Atmosphere".
-#ЗАЧЕМ: ПЛАН №3100. Реализация синхронной игры баса и аккомпанемента + восстановление текстур.
-#ЧТО: Бас дублирует ритм аккомпанемента. Защита сольных партий от риппла.
-      Восстановлены SFX и Sparkles с корректными метаданными.
+@fileOverview Cyber Blues Brain V2.2 — "Full Monolith & Atmos".
+#ЗАЧЕМ: ПЛАН №3100. Восстановление SFX и Sparkles для Cyber Blues.
 */
 import {
   FractalEvent,
@@ -203,7 +201,6 @@ export class CyberBluesBrain {
 
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
     const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
-    // #ЗАЧЕМ: Защита сольных партий. Отключаем дробление для лидов и аккордов.
     if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
         return [e];
     }
@@ -333,24 +330,6 @@ export class CyberBluesBrain {
     if (this.state.lastMutationType === 'inversion') notes = invertPhrase(notes);
     else if (this.state.lastMutationType === 'retrograde') notes = retrogradePhrase(notes);
     else if (this.state.lastMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
-    if (this.state.lastMutationType === 'density_guard' && tension < 0.4) {
-      notes = notes.filter((_, i) => i % 2 === 0);
-    }
-    if (this.state.lastMutationType === 'velocity_curve') {
-      const total = notes.length;
-      notes = notes.map((n, i) => {
-        const p = i / (total || 1);
-        return {
-          ...n,
-          params: {
-            ...n.params,
-            attack: 0.02 + (1 - p) * 0.15,
-            release: 0.4 + p * 1.5
-          },
-          phrasing: p < 0.5 ? 'legato' : 'staccato'
-        };
-      });
-    }
     return notes;
   }
 
@@ -383,8 +362,6 @@ export class CyberBluesBrain {
       else if (mutationRand < mutationThreshold * 0.4) this.state.lastMutationType = 'inversion';
       else if (mutationRand < mutationThreshold * 0.6) this.state.lastMutationType = 'retrograde';
       else if (mutationRand < mutationThreshold * 0.75) this.state.lastMutationType = 'jitter';
-      else if (mutationRand < mutationThreshold * 0.85) this.state.lastMutationType = 'density_guard';
-      else if (mutationRand < mutationThreshold) this.state.lastMutationType = 'velocity_curve';
       else this.state.lastMutationType = 'none';
     }
 
@@ -404,7 +381,6 @@ export class CyberBluesBrain {
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    // 1. Render All Accompaniment
     let allAccompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
         this.currentAccompAxioms.forEach((ax) => {
@@ -428,7 +404,6 @@ export class CyberBluesBrain {
         }
     }
 
-    // 2. Render Bass (UNISON MONOLITH)
     let bassEvents: FractalEvent[] = [];
     if (hints.bass) {
         if (allAccompEvents.length > 0) {
@@ -439,7 +414,6 @@ export class CyberBluesBrain {
         }
     }
     
-    // Add processed events
     events.push(...allAccompEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
 
@@ -463,7 +437,6 @@ export class CyberBluesBrain {
       }
       if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
       melodyEvents.forEach(e => e.pan = -0.15);
-      // Melody is protected from ripple inside rippleLongNote
       events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     }
 
@@ -486,7 +459,6 @@ export class CyberBluesBrain {
       }
     }
 
-    // #ЗАЧЕМ: Возврат атмосферных эффектов
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
@@ -497,7 +469,7 @@ export class CyberBluesBrain {
         ensemble: `${this.ensembleStatus}`,
         bass: allAccompEvents.length > 0 ? 'Unison Monolith' : 'Heavy Riff'
       },
-      narrative: `Cyber Blues: ${this.currentTrackName} [Status: UNISON]`
+      narrative: `Cyber Blues: ${this.currentTrackName} [Status: MONOLITH]`
     };
   }
 
@@ -675,8 +647,8 @@ export class CyberBluesBrain {
     });
   }
 
-  private renderSymbioticBass(chord: GhostChord, epoch: number, tension: number, dna: SuiteDNA): FractalEvent[] {
-    const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
+  private renderSymbioticBass(resChord: GhostChord, epoch: number, tension: number, dna: SuiteDNA): FractalEvent[] {
+    const root = resChord.rootNote - 12 + this.currentTransposition + this.microTransposition;
     const barInRiff = epoch % 4;
     const riff = [
       [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root }],

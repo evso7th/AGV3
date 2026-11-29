@@ -1,6 +1,6 @@
 /**
-@fileOverview Trance Brain V32.0 — "Neuro Smoothness Protocol".
-#ЗАЧЕМ: ПЛАН №3035. Устранение "тянущего" звука через вероятностное прореживание вместо жесткой сетки.
+@fileOverview Trance Brain V32.1 — "Neuro Smoothness & Atmosphere".
+#ЗАЧЕМ: ПЛАН №3035 + ПЛАН №3100. Вероятностное прореживание и возврат атмосферных слоев.
 */
 import {
   FractalEvent,
@@ -13,8 +13,6 @@ import {
   CommonMood,
   InstrumentPart,
   Technique,
-  Dynamics,
-  Phrasing,
   Genre
 } from '@/types/music';
 import {
@@ -22,7 +20,6 @@ import {
   decompressCompactPhrase,
   calculateMusiNum,
   normalizeStr,
-  pickWeightedDeterministic,
   repairLegacyPhrase,
   invertPhrase,
   retrogradePhrase,
@@ -33,14 +30,6 @@ import {
   TICKS_PER_BAR,
   TICK_TO_BEAT
 } from './music-theory';
-
-const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
-  epic: 'light', joyful: 'light', enthusiastic: 'light',
-  dreamy: 'neutral', contemplative: 'neutral', calm: 'neutral',
-  melancholic: 'dark', dark: 'dark', anxious: 'dark', gloomy: 'dark'
-};
-
-const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 export interface TranceBrainConfig {
   tempo: number;
@@ -184,7 +173,7 @@ export class TranceBrain {
     this.config.cloudAxioms = axioms;
     if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
     if (useHeritage !== undefined) this.useHeritage = useHeritage;
-    if (isImprovising !== undefined) this.isImprovising = isImprovising;
+    if (this.isImprovising !== undefined) this.isImprovising = isImprovising;
     if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
     if (this.config.cloudAxioms.length > 0 && this.useHeritage) {
       this.soloistBusyUntilBar = -1;
@@ -209,6 +198,12 @@ export class TranceBrain {
   }
 
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
+    const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
+    // #ЗАЧЕМ: Защита сольных партий от дробления.
+    if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
+        return [e];
+    }
+
     if (e.duration < 3.5) return [e];
     const rippled: FractalEvent[] = [];
     const isMinor = chord.chordType === 'minor';
@@ -225,7 +220,6 @@ export class TranceBrain {
         const idx = calculateMusiNum(seedOffset + i, 13, this.seed, ripplePool.length);
         note = baseOctaveMidi + ripplePool[idx];
       }
-      const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
       let finalNote = note;
       if (rawType === 'bass') finalNote = this.constrainBassOctave(note);
       else if (rawType === 'melody' || rawType === 'pianoAccompaniment') finalNote = this.wrapMelody(note);
@@ -293,7 +287,6 @@ export class TranceBrain {
           const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
           const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
           
-          // #ЗАЧЕМ: ПЛАН №3205. Глобальный блэклист фраз
           const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
           
           let selected = null;
@@ -336,7 +329,7 @@ export class TranceBrain {
       }
     }
     this.currentTrackName = 'Generative';
-    this.soloistBusyUntilBar = epoch + 1;
+    this.soloistBusyUntilBar = epoch + 4;
     return undefined;
   }
 
@@ -345,24 +338,6 @@ export class TranceBrain {
     if (this.state.lastMutationType === 'inversion') notes = invertPhrase(notes);
     else if (this.state.lastMutationType === 'retrograde') notes = retrogradePhrase(notes);
     else if (this.state.lastMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
-    if (this.state.lastMutationType === 'density_guard' && tension < 0.4) {
-      notes = notes.filter((_, i) => i % 2 === 0);
-    }
-    if (this.state.lastMutationType === 'velocity_curve') {
-      const total = notes.length;
-      notes = notes.map((n, i) => {
-        const p = i / (total || 1);
-        return {
-          ...n,
-          params: {
-            ...n.params,
-            attack: 0.02 + (1 - p) * 0.15,
-            release: 0.4 + p * 1.5
-          },
-          phrasing: p < 0.5 ? 'legato' : 'staccato'
-        };
-      });
-    }
     return notes;
   }
 
@@ -399,9 +374,8 @@ export class TranceBrain {
     }
     const isSoloistResting = epoch < this.soloistRestUntilBar;
 
-    let newBpm: number | undefined;
     if (isSoloistFree && !isSoloistResting && !isBridge) {
-      newBpm = this.selectNextAxiom(navInfo, dna, epoch);
+      this.selectNextAxiom(navInfo, dna, epoch);
     }
 
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
@@ -484,6 +458,7 @@ export class TranceBrain {
         events.push(...pResult.events);
     }
 
+    // #ЗАЧЕМ: Возврат атмосферных слоев
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
@@ -491,10 +466,10 @@ export class TranceBrain {
       events, tension, beautyScore: 0.9, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
       activeAxioms: {
         melody: isSoloistResting ? 'Breath' : this.currentLickId,
-        drums: 'Foundry Hybrid',
+        drums: 'Neuro Fusion',
         bass: 'Rolling Sub'
       },
-      narrative: `Soft Trance: ${this.currentTrackName} [Subtle Variety: ON]`
+      narrative: `Neuro Space: ${this.currentTrackName} [Atmos: ACTIVE]`
     };
   }
 
@@ -573,14 +548,12 @@ export class TranceBrain {
     const barOffset = mosaicBar * (TICKS_PER_BAR / timeScale);
     const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + (TICKS_PER_BAR / timeScale));
     
-    // #ЗАЧЕМ: ПЛАН №3035. Переход к вероятностному прореживанию вместо жесткой отсечки.
-    // Это сохраняет 16-й "ролл" и устраняет эффект "тянущего" звука.
     const useDensityGuard = barNotes.length > 8; 
     const finalNotes = useDensityGuard 
         ? barNotes.filter(n => {
             const relT = n.t - barOffset;
             const isGolden = this.GOLDEN_TICKS.some(gt => Math.abs(relT - gt) < 0.1);
-            return isGolden || (this.random.next() < 0.5); // 50% шанс сохранить офф-бит
+            return isGolden || (this.random.next() < 0.5);
         })
         : barNotes;
 
@@ -607,10 +580,7 @@ export class TranceBrain {
     const root = chord.rootNote + 12;
     const scale = [0, 7, 12, 19]; 
     const goldenTicks = [0, 3, 6, 9];
-    
     const rawEvents = [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].filter(() => this.random.next() < 0.4);
-    
-    // #ЗАЧЕМ: ПЛАН №3035. Тот же принцип для арпеджио.
     const filteredTicks = rawEvents.length > 4 
         ? rawEvents.filter(t => goldenTicks.some(gt => Math.abs(t - gt) < 0.1) || this.random.next() < 0.4)
         : rawEvents;
@@ -633,7 +603,6 @@ export class TranceBrain {
     const barOffset = mosaicBar * TICKS_PER_BAR;
     const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
     
-    // #ЗАЧЕМ: ПЛАН №3035. Ослабление фильтрации для аккомпанемента.
     const useDensityGuard = barNotes.length > 6;
     const finalNotes = useDensityGuard 
         ? barNotes.filter(n => this.GOLDEN_TICKS.some(gt => Math.abs((n.t - barOffset) - gt) < 0.1) || this.random.next() < 0.3)

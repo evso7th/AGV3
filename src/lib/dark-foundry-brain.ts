@@ -1,8 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V9.1 — "Unison Monolith & Atmosphere".
- * #ЗАЧЕМ: ПЛАН №3100. Реализация синхронной игры баса и аккомпанемента.
- * #ЧТО: Бас дублирует ритм аккомпанемента. Защита сольных партий от риппла.
- *       Восстановлены SFX и Sparkles с метаданными.
+ * @fileOverview Dark Foundry Brain V9.2 — "Industrial Atmosphere".
+ * #ЗАЧЕМ: Активация SFX и Sparkles для индустриального погружения.
  */
 
 import type {
@@ -132,7 +130,6 @@ export class DarkFoundryBrain {
 
     private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
         const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
-        // #ЗАЧЕМ: Защита сольных партий.
         if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
             return [e];
         }
@@ -145,25 +142,25 @@ export class DarkFoundryBrain {
         const chunkDur = e.duration / numChunks;
         const baseOctaveMidi = Math.floor(e.note / 12) * 12;
         for (let i = 0; i < numChunks; i++) {
-            let note: number;
-            if (i === 0) {
-                note = e.note;
-            } else {
-                const seedOffset = Math.floor(e.time * 12);
-                const idx = calculateMusiNum(seedOffset + i, 13, this.seed, ripplePool.length);
-                note = baseOctaveMidi + ripplePool[idx];
+          let note: number;
+          if (i === 0) {
+            note = e.note;
+          } else {
+            const seedOffset = Math.floor(e.time * 12);
+            const idx = calculateMusiNum(seedOffset + i, 13, this.seed, ripplePool.length);
+            note = baseOctaveMidi + ripplePool[idx];
+          }
+          rippled.push({
+            ...e,
+            note: note,
+            time: e.time + (i * chunkDur),
+            duration: chunkDur * 1.15,
+            params: {
+              ...e.params,
+              attack: i === 0 ? (e.params?.attack || 0.5) : 0.8,
+              release: 2.5
             }
-            rippled.push({
-                ...e,
-                note: note,
-                time: e.time + (i * chunkDur),
-                duration: chunkDur * 1.15,
-                params: {
-                    ...e.params,
-                    attack: i === 0 ? (e.params?.attack || 0.5) : 0.8,
-                    release: 2.5
-                }
-            });
+          });
         }
         return rippled;
     }
@@ -344,7 +341,7 @@ export class DarkFoundryBrain {
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
-            narrative: `Foundry V9.0 | Industrial Unison: ACTIVE`
+            narrative: `Foundry V9.2 | Industrial Atmos: ACTIVE`
         };
     }
 
@@ -398,7 +395,7 @@ export class DarkFoundryBrain {
 
     private renderRollingBass(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const root = this.constrainBassOctave(chord.rootNote - 12 + this.microTransposition);
+        const root = this.constrainBassOctave(chord.rootNote - 12);
         [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
             events.push({
                 type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.6 * TICK_TO_BEAT,
@@ -410,7 +407,7 @@ export class DarkFoundryBrain {
 
     private renderMincerArp(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const root = chord.rootNote + 12 + this.microTransposition;
+        const root = chord.rootNote + 12;
         const scale = [0, 3, 7, 10, 12, 15]; 
         for (let t = 0; t < 12; t += 0.75) {
             if (this.rng.next() < (0.6 + tension * 0.4)) {
@@ -427,7 +424,7 @@ export class DarkFoundryBrain {
     }
 
     private renderIndustrialPowerPad(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-        const root = chord.rootNote + 12 + this.microTransposition;
+        const root = chord.rootNote + 12;
         const intervals = [0, 7, 12]; 
         const events: FractalEvent[] = [];
         this.GOLDEN_TICKS.forEach(t => {
@@ -508,5 +505,5 @@ export class DarkFoundryBrain {
     }
 
     private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (v < 48) n += 12; return n; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }
