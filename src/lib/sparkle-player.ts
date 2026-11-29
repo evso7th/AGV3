@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Плеер текстур V17.2 — "Resilient Discovery".
- * #ЗАЧЕМ: Усиление громкости и гарантированная работа при отсутствии манифеста.
+ * @fileOverview Sparkle Player V18.0 — "Atmospheric Variety Protocol".
+ * #ЗАЧЕМ: Тотальное расширение встроенных пулов и исправление ротации.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -11,24 +11,49 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/droplets/light/Bpm174_E_MixedFeelings_Pad.ogg',
         '/assets/music/droplets/light/Bpm174_E_China_Pad.ogg',
         '/assets/music/droplets/light/Bpm174_E_Love_Pad.ogg',
-        '/assets/music/droplets/light/Bpm174_E_Notes_Pad.ogg'
+        '/assets/music/droplets/light/Bpm174_E_Notes_Pad.ogg',
+        '/assets/music/droplets/light/Bpm174_E_BackgroundNotes_Pad.ogg',
+        '/assets/music/droplets/light/Bpm174_E_Vintage_Pad.ogg',
+        '/assets/music/droplets/light/Bpm174_E_Thiny_Synth.ogg',
+        '/assets/music/droplets/light/Bpm174_E_Lucky_Synth.ogg',
+        '/assets/music/droplets/light/ElectroKettle_SP_01.ogg',
+        '/assets/music/droplets/SweetHarpRev1.ogg',
+        '/assets/music/droplets/GlassBell.ogg'
     ],
     'dark': [
         '/assets/music/droplets/dark/01_Synth_2.ogg',
         '/assets/music/droplets/dark/03Rain_On_Mars_Am.ogg',
         '/assets/music/droplets/dark/07Space_Chimes_Am.ogg',
-        '/assets/music/droplets/dark/Fearsome.ogg'
+        '/assets/music/droplets/dark/Fearsome.ogg',
+        '/assets/music/droplets/dark/Grounding.ogg',
+        '/assets/music/droplets/dark/Gulls.ogg',
+        '/assets/music/droplets/dark/09_SFX_Hit.ogg',
+        '/assets/music/droplets/dark/Analog_Stab_Cm_70Bpm.ogg',
+        '/assets/music/droplets/dark/Reverse_SynthAm_90Bpm.ogg',
+        '/assets/music/droplets/Fearsome.ogg'
     ],
     'electro': [
         '/assets/music/droplets/electro/Tubator.ogg',
         '/assets/music/droplets/electro/Coil.ogg',
         '/assets/music/droplets/electro/Triologic.ogg',
-        '/assets/music/droplets/electro/Tekki.ogg'
+        '/assets/music/droplets/electro/Tekki.ogg',
+        '/assets/music/droplets/electro/Starter.ogg',
+        '/assets/music/droplets/electro/Electricity.ogg',
+        '/assets/music/droplets/electro/Deep Sea.ogg',
+        '/assets/music/droplets/electro/Collision.ogg',
+        '/assets/music/droplets/electro/New Rave.ogg',
+        '/assets/music/droplets/electro/WhooshB.ogg',
+        '/assets/music/droplets/BeepFreak.ogg'
     ],
     'ambient_common': [
         '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-001.ogg',
         '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-005.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-010.ogg'
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-010.ogg',
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-015.ogg',
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-020.ogg',
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-025.ogg',
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-030.ogg',
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-034.ogg'
     ]
 };
 
@@ -41,13 +66,14 @@ export class SparklePlayer {
     public isInitialized = false;
     private isFullyInitialized = false;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
+    private history: string[] = [];
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.gainNode = this.audioContext.createGain();
         
         this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 1.2; 
+        this.preamp.gain.value = 1.25; 
 
         this.hpf = this.audioContext.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -62,40 +88,48 @@ export class SparklePlayer {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+            try { 
+                oldest.onended = null;
+                oldest.stop(); 
+            } catch (e) {}
+            this.activeSources.delete(oldest);
         }
     }
 
     async init(limitPerCategory: number = -1) {
         if (this.isFullyInitialized) return;
 
+        let sparkleSamples: any = REAL_SPARKLE_FILES;
         try {
             const response = await fetch('/sparkles-manifest.json');
-            let sparkleSamples: any = response.ok ? await response.json() : REAL_SPARKLE_FILES;
-
-            const categories = Object.keys(sparkleSamples);
-            const loadTasks: Promise<void>[] = [];
-
-            for (const cat of categories) {
-                if (!this.categoryBuffers.has(cat)) this.categoryBuffers.set(cat, []);
-                const bufferTarget = this.categoryBuffers.get(cat)!;
-                
-                const urls = sparkleSamples[cat];
-                const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
-
-                targetUrls.forEach((url: string) => {
-                    loadTasks.push(this.loadSample(url).then(buf => {
-                        if (buf && !bufferTarget.includes(buf)) bufferTarget.push(buf);
-                    }));
-                });
+            if (response.ok) {
+                const manifest = await response.json();
+                sparkleSamples = { ...REAL_SPARKLE_FILES, ...manifest };
             }
-
-            await Promise.all(loadTasks);
-            this.isInitialized = true;
-            if (limitPerCategory === -1) this.isFullyInitialized = true;
         } catch (e) {
-            this.isInitialized = true;
+            console.warn('[Sparkles] Manifest load failed, using fallbacks');
         }
+
+        const categories = Object.keys(sparkleSamples);
+        const loadTasks: Promise<void>[] = [];
+
+        for (const cat of categories) {
+            if (!this.categoryBuffers.has(cat)) this.categoryBuffers.set(cat, []);
+            const bufferTarget = this.categoryBuffers.get(cat)!;
+            
+            const urls = sparkleSamples[cat];
+            const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
+
+            targetUrls.forEach((url: string) => {
+                loadTasks.push(this.loadSample(url).then(buf => {
+                    if (buf) bufferTarget.push(buf);
+                }));
+            });
+        }
+
+        await Promise.all(loadTasks);
+        this.isInitialized = true;
+        if (limitPerCategory === -1) this.isFullyInitialized = true;
     }
     
     private async loadSample(url: string): Promise<AudioBuffer | null> {

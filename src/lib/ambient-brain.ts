@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V120.1 — "Atmosphere Amplified".
- * #ЗАЧЕМ: Увеличение вероятности SFX и Sparkles.
+ * @fileOverview Ambient Brain V121.0 — "High Fidelity Atmosphere".
+ * #ЗАЧЕМ: Увеличение частоты и разнообразия фоновых событий.
  */
 
 import type {
@@ -86,7 +86,10 @@ export class AmbientBrain {
             state = (state * 1664525 + 1013904223) % Math.pow(2, 32);
             return state / Math.pow(2, 32);
         };
-        const nextInt = (max: number) => Math.floor(next() * max);
+        const nextInt = (max: number) => {
+            if (max <= 0) return 0;
+            return Math.floor(next() * max);
+        };
         return { next, nextInt };
     }
 
@@ -112,7 +115,7 @@ export class AmbientBrain {
             return calculateMusiNum(epoch + startOffset + (this.seed % 7), 17, this.seed ^ epoch, totalBars);
         }
         const barsElapsed = epoch - startEpoch;
-        return (barsElapsed + startOffset) % totalBars;
+        return Math.abs(barsElapsed + startOffset) % totalBars;
     }
 
     private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
@@ -121,6 +124,43 @@ export class AmbientBrain {
         else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
         else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
         return notes;
+    }
+
+    private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
+        const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
+        if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
+            return [e];
+        }
+
+        if (e.duration < 3.5) return [e];
+        const rippled: FractalEvent[] = [];
+        const isMinor = chord.chordType === 'minor';
+        const ripplePool = isMinor ? [0, 3, 7, 8, 10] : [0, 4, 7, 9, 11];
+        const numChunks = Math.ceil(e.duration / 1.5);
+        const chunkDur = e.duration / numChunks;
+        const baseOctaveMidi = Math.floor(e.note / 12) * 12;
+        for (let i = 0; i < numChunks; i++) {
+          let note: number;
+          if (i === 0) {
+            note = e.note;
+          } else {
+            const seedOffset = Math.floor(e.time * 12);
+            const idx = calculateMusiNum(seedOffset + i, 13, this.seed, ripplePool.length);
+            note = baseOctaveMidi + ripplePool[idx];
+          }
+          rippled.push({
+            ...e,
+            note: note,
+            time: e.time + (i * chunkDur),
+            duration: chunkDur * 1.15,
+            params: {
+              ...e.params,
+              attack: i === 0 ? (e.params?.attack || 0.5) : 0.8,
+              release: 2.5
+            }
+          });
+        }
+        return rippled;
     }
 
     public generateBar(
@@ -202,7 +242,7 @@ export class AmbientBrain {
             events.push(...pad.flatMap(e => this.rippleLongNote(e, resChord)));
         }
 
-        // 4. Atmospheric Events
+        // 4. Atmospheric Events (SFX & Sparkles)
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
         return {
@@ -217,37 +257,48 @@ export class AmbientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.22) { // Increased prob
+        const commonProb = 0.25 + (tension * 0.15); // Increased probability
+
+        if (this.random.next() < commonProb) {
+            const category = this.random.next() < 0.6 ? (tension < 0.5 ? 'light' : 'ambient_common') : 'electro';
             events.push({
                 type: 'sparkle',
                 note: 60,
                 time: this.random.next() * 3.5, 
                 duration: 4.0,
-                weight: 0.8,
+                weight: 0.9,
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
                 params: { 
-                    category: this.random.next() < 0.6 ? 'light' : 'ambient_common', 
+                    category, 
                     genre: this.genre,
                     mood: this.mood
                 }
             });
         }
 
-        if (this.random.next() < 0.18) { // Increased prob
+        if (this.random.next() < (commonProb - 0.1)) {
+            const rules = {
+                categories: [
+                    { name: 'voice', weight: 0.5 },
+                    { name: 'laser', weight: 0.3 },
+                    { name: 'bongo', weight: 0.2 }
+                ]
+            };
             events.push({
                 type: 'sfx',
                 note: 60,
-                time: 1.0 + this.random.next() * 2.5,
+                time: 0.5 + this.random.next() * 3.0,
                 duration: 4.0,
-                weight: 0.7,
+                weight: 0.9,
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
                 params: { 
                     mood: this.mood, 
-                    genre: this.genre 
+                    genre: this.genre,
+                    rules
                 }
             });
         }
@@ -307,7 +358,7 @@ export class AmbientBrain {
                         selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
                     } else {
                         const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                        selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[0];
+                        selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[this.random.nextInt(basePool.length)];
                     }
 
                     if (selected) {
@@ -347,7 +398,8 @@ export class AmbientBrain {
         const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch);
         return barNotes.map(n => ({
             type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: n.t * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'swell'
+            time: n.t * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'swell',
+            dynamics: 'p', phrasing: 'legato'
         }));
     }
 
@@ -358,7 +410,8 @@ export class AmbientBrain {
         const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 1);
         return barNotes.map(n => ({
             type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pulse'
+            time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pulse',
+            dynamics: 'mf', phrasing: 'detached'
         }));
     }
 
@@ -368,19 +421,20 @@ export class AmbientBrain {
         const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 2);
         return barNotes.map(n => ({
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45, technique: 'swell'
+            time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45, technique: 'swell',
+            dynamics: 'p', phrasing: 'legato'
         }));
     }
 
     private renderPulsatingBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
-        return [{ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12), time: 0, duration: 4.0, weight: 0.8, technique: 'pulse' }];
+        return [{ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12), time: 0, duration: 4.0, weight: 0.8, technique: 'pulse', dynamics: 'mf', phrasing: 'detached' }];
     }
 
     private renderSidechainedPad(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
         const intervals = chord.chordType === 'minor' ? [0, 3, 7] : [0, 4, 7];
         return intervals.map((interval) => ({
             type: 'accompaniment', note: this.constrainAccompanimentOctave(chord.rootNote + 12 + interval),
-            time: 0, duration: 4.0, weight: 0.5, technique: 'swell'
+            time: 0, duration: 4.0, weight: 0.5, technique: 'swell', dynamics: 'p', phrasing: 'legato'
         }));
     }
 
@@ -388,7 +442,7 @@ export class AmbientBrain {
         const scale = [0, 2, 3, 5, 7, 10, 12];
         return [{
             type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + scale[this.random.nextInt(scale.length)]),
-            time: 3 * TICK_TO_BEAT, duration: 2.5, weight: 0.65, technique: 'swell'
+            time: 3 * TICK_TO_BEAT, duration: 2.5, weight: 0.65, technique: 'swell', dynamics: 'p', phrasing: 'legato'
         }];
     }
 

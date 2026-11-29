@@ -2,8 +2,8 @@ import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Менеджер SFX V17.2 — "Manual Trigger & Path Integrity".
- * #ЗАЧЕМ: Поддержка метода triggerManual и гарантированное наличие винила.
+ * @fileOverview SFX Manager V18.0 — "Voice & Diversity Restoration".
+ * #ЗАЧЕМ: Расширение ротации и исправление бага маппинга голосов.
  */
 
 const REAL_SFX_FILES: Record<string, string[]> = {
@@ -12,18 +12,42 @@ const REAL_SFX_FILES: Record<string, string[]> = {
         '/assets/music/sfx/voice/137943__ionicsmusic__robot-voice-no-data.ogg',
         '/assets/music/sfx/voice/196890__ionicsmusic__race-robot-finish-line.ogg',
         '/assets/music/sfx/voice/219567__qubodup__robot-shutdown-sequence-initiated.ogg',
-        '/assets/music/sfx/voice/277403__landlucky__game-over-sfx-and-voice.ogg'
+        '/assets/music/sfx/voice/277403__landlucky__game-over-sfx-and-voice.ogg',
+        '/assets/music/sfx/voice/316288__littlerobotsoundfactory__robot2_05.ogg',
+        '/assets/music/sfx/voice/339624__carmsie__know-more.ogg',
+        '/assets/music/sfx/voice/339625__carmsie__just-a-dream.ogg',
+        '/assets/music/sfx/voice/339631__carmsie__robot-statements.ogg',
+        '/assets/music/sfx/voice/339633__carmsie__meat-with-feelings.ogg',
+        '/assets/music/sfx/voice/342944__carmsie__evil-is-a-master-of-disguise.ogg',
+        '/assets/music/sfx/voice/343094__carmsie__think-about-it.ogg',
+        '/assets/music/sfx/voice/486699__nicknamelarry__scaryvoice-saying-hello-world.ogg',
+        '/assets/music/sfx/voice/514696__metrostock99__robot-what-is-happening-to-me.ogg',
+        '/assets/music/sfx/voice/717306__iceofdoom__the-upload-finally-finished.ogg',
+        '/assets/music/sfx/voice/783026__soundcannon42__robot-voice-analyze-neurons-for-musical-creativity.ogg',
+        '/assets/music/sfx/voice/Hello_who_would_you_.ogg',
+        '/assets/music/sfx/voice/I_m_afraid_of_nothin.ogg',
+        '/assets/music/sfx/voice/Nothing_is_certain_b.ogg',
+        '/assets/music/sfx/voice/wazzap_bro_relax.ogg',
+        '/assets/music/sfx/voice/you_are_just_another.ogg'
     ],
     'laser': [
         '/assets/music/sfx/laser/01_SFX.ogg',
         '/assets/music/sfx/laser/34_SFX.ogg',
         '/assets/music/sfx/laser/41_SFX.ogg',
         '/assets/music/sfx/laser/825552__akelley6__computer-error-beep.ogg',
-        '/assets/music/sfx/laser/825582__akelley6__lazer-blast.ogg'
+        '/assets/music/sfx/laser/825554__akelley6__doggy-synth.ogg',
+        '/assets/music/sfx/laser/825582__akelley6__lazer-blast.ogg',
+        '/assets/music/sfx/laser/Robot_Confused.ogg',
+        '/assets/music/sfx/825576__akelley6__vintage-power-down.ogg',
+        '/assets/music/sfx/825577__akelley6__vintage-power-up.ogg',
+        '/assets/music/sfx/825572__akelley6__magic-ui.ogg'
     ],
     'bongo': [
         '/assets/music/sfx/bongo/bongo_bonga_c.ogg',
-        '/assets/music/sfx/bongo/bongo_one_shot_90bpm_e_minor.ogg'
+        '/assets/music/sfx/bongo/bongo_ bossa_perc_a.ogg',
+        '/assets/music/sfx/bongo/bongo_one_shot_90bpm_e_minor.ogg',
+        '/assets/music/perc/221363__waveplaysfx__perc-tom-click.ogg',
+        '/assets/music/perc/523687__jobot__suction-pop.ogg'
     ],
     'vinyl': [
         '/assets/music/vinyl_disk.ogg'
@@ -38,11 +62,12 @@ export class SfxSynthManager {
     private activeSources: Set<AudioBufferSourceNode> = new Set();
     private preamp: GainNode;
     private hpf: BiquadFilterNode;
+    private history: Map<string, string[]> = new Map();
 
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
         this.preamp = this.context.createGain();
-        this.preamp.gain.value = 1.25; 
+        this.preamp.gain.value = 1.35; 
 
         this.hpf = this.context.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -56,36 +81,44 @@ export class SfxSynthManager {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+            try { 
+                oldest.onended = null;
+                oldest.stop(); 
+            } catch (e) {}
+            this.activeSources.delete(oldest);
         }
     }
 
     public async init(limitPerCategory: number = -1): Promise<void> {
         if (this.isFullyInitialized) return;
         
+        let sfxSamples: any = REAL_SFX_FILES;
         try {
             const response = await fetch('/sfx-manifest.json');
-            let sfxSamples: any = response.ok ? await response.json() : REAL_SFX_FILES;
-
-            const allCategories = Object.keys(sfxSamples);
-            for (const category of allCategories) {
-                const urls = sfxSamples[category];
-                const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
-                
-                if (!this.buffers.has(category)) this.buffers.set(category, []);
-                const categoryBuffers = this.buffers.get(category)!;
-
-                const promises = targetUrls.map((url: string) => this.loadSample(url).then(buffer => {
-                    if(buffer && !categoryBuffers.includes(buffer)) categoryBuffers.push(buffer);
-                }));
-                await Promise.all(promises);
+            if (response.ok) {
+                const manifest = await response.json();
+                sfxSamples = { ...REAL_SFX_FILES, ...manifest };
             }
-            
-            this.isReady = true;
-            if (limitPerCategory === -1) this.isFullyInitialized = true;
         } catch (e) {
-            this.isReady = true; 
+            console.warn('[SFX] Manifest load failed, using fallbacks');
         }
+
+        const allCategories = Object.keys(sfxSamples);
+        for (const category of allCategories) {
+            const urls = sfxSamples[category];
+            const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
+            
+            if (!this.buffers.has(category)) this.buffers.set(category, []);
+            const categoryBuffers = this.buffers.get(category)!;
+
+            const promises = targetUrls.map((url: string) => this.loadSample(url).then(buffer => {
+                if(buffer) categoryBuffers.push(buffer);
+            }));
+            await Promise.all(promises);
+        }
+        
+        this.isReady = true;
+        if (limitPerCategory === -1) this.isFullyInitialized = true;
     }
     
     private async loadSample(url: string): Promise<AudioBuffer | null> {
@@ -106,36 +139,30 @@ export class SfxSynthManager {
             
             const p = event.params || {};
             const category = this.getCategoryForContext(p.mood, p.genre, p.rules);
-            const samplePool = this.buffers.get(category);
-            
-            if (!samplePool || samplePool.length === 0) {
-                const anyPool = Array.from(this.buffers.values()).find(p => p.length > 0);
-                if (anyPool) this.playSample(anyPool, barStartTime + (event.time * (60 / tempo)));
-                return;
-            }
-
-            this.playSample(samplePool, barStartTime + (event.time * (60/tempo)));
+            this.triggerManual(category, barStartTime + (event.time * (60 / tempo)), event.weight);
         });
     }
 
     public triggerManual(category: string, time: number, velocity: number = 1.0): void {
         if (!this.isReady) return;
-        const pool = this.buffers.get(category);
-        if (pool && pool.length > 0) {
-            this.playSample(pool, time, velocity);
-        } else {
-            // Фолбэк на любую категорию
-            for (const p of this.buffers.values()) {
+        let pool = this.buffers.get(category);
+        
+        // Фолбэк если категория пуста
+        if (!pool || pool.length === 0) {
+            for (const [name, p] of this.buffers.entries()) {
                 if (p.length > 0) {
-                    this.playSample(p, time, velocity);
-                    return;
+                    pool = p;
+                    break;
                 }
             }
+        }
+
+        if (pool && pool.length > 0) {
+            this.playSample(pool, time, velocity);
         }
     }
     
     private playSample(pool: AudioBuffer[], time: number, velocity: number = 1.0) {
-        if (pool.length === 0) return;
         this.enforceSamplerQuota();
 
         const buffer = pool[Math.floor(Math.random() * pool.length)];
@@ -169,7 +196,7 @@ export class SfxSynthManager {
             const totalWeight = rules.categories.reduce((sum: number, cat: any) => sum + (cat.weight || 1), 0);
             let rand = Math.random() * totalWeight;
             for (const category of rules.categories) {
-                rand -= (category.name === 'voice' ? (category.weight || 1) * 2 : (category.weight || 1));
+                rand -= (category.weight || 1);
                 if (rand <= 0) {
                     const name = String(category.name).toLowerCase();
                     if (name.includes('voice')) return 'voice';
@@ -183,10 +210,9 @@ export class SfxSynthManager {
         
         const g = String(genre).toLowerCase();
         if (g === 'reggae') return Math.random() < 0.7 ? 'bongo' : 'voice';
-        if (g === 'foundry') return Math.random() < 0.6 ? 'laser' : 'voice';
-        if (g === 'psybient') return Math.random() < 0.5 ? 'laser' : 'voice';
+        if (g === 'foundry' || g === 'psybient') return Math.random() < 0.6 ? 'laser' : 'voice';
         
-        return 'voice';
+        return Math.random() < 0.5 ? 'voice' : 'laser';
     }
     
     public allNotesOff() {

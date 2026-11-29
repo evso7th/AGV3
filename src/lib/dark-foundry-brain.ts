@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V10.6 — "Anti-Hum Protocol".
- * #ЗАЧЕМ: ПЛАН №3150. Бас в режиме пульсации и исправление renderGapFiller.
+ * @fileOverview Dark Foundry Brain V10.7 — "Vocal Industrial Restoration".
+ * #ЗАЧЕМ: Принудительное включение категории 'voice' и 'laser' для тяжелого индустриала.
  */
 
 import type {
@@ -220,8 +220,6 @@ export class DarkFoundryBrain {
 
                     if (selected) {
                         this.lickHistory.push(selected.id);
-                        if (this.lickHistory.length > 50) this.lickHistory.shift();
-
                         this.currentTrackName = selected.compositionId;
                         this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                         const cid = normalizeStr(selected.compositionId);
@@ -335,29 +333,21 @@ export class DarkFoundryBrain {
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
-            narrative: `Foundry V10.6 | Anti-Hum: ACTIVE`
+            narrative: `Foundry Industrial Arc | Atmos: INTENSE`
         };
     }
 
     private splitIntoPulses(startTick: number, totalDurationTicks: number, midi: number, weight: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         const MAX_BASS_DUR = 3; 
-        
         let remaining = totalDurationTicks;
         let currentT = startTick;
-
         while (remaining > 0) {
             const pulseDur = Math.min(remaining, MAX_BASS_DUR);
             events.push({
-                type: 'bass',
-                note: this.constrainBassOctave(midi),
-                time: currentT * TICK_TO_BEAT,
-                duration: Math.max(0.1, (pulseDur - 0.2)) * TICK_TO_BEAT,
-                weight: weight,
-                technique: 'pulse',
-                dynamics: 'f',
-                phrasing: 'staccato',
-                params: { drive: 0.75 }
+                type: 'bass', note: this.constrainBassOctave(midi),
+                time: currentT * TICK_TO_BEAT, duration: Math.max(0.1, (pulseDur - 0.2)) * TICK_TO_BEAT,
+                weight: weight, technique: 'pulse', dynamics: 'f', phrasing: 'staccato', params: { drive: 0.8 }
             });
             currentT += MAX_BASS_DUR;
             remaining -= MAX_BASS_DUR;
@@ -368,15 +358,12 @@ export class DarkFoundryBrain {
     private renderUnisonBass(accompEvents: FractalEvent[]): FractalEvent[] {
         const bassEvents: FractalEvent[] = [];
         const seenTicks = new Set<number>();
-        const sorted = [...accompEvents].sort((a, b) => a.time - b.time);
-
-        sorted.forEach(ae => {
+        accompEvents.sort((a, b) => a.time - b.time).forEach(ae => {
             if (!seenTicks.has(ae.time)) {
                 seenTicks.add(ae.time);
                 const startTick = Math.round(ae.time / TICK_TO_BEAT);
                 const durTicks = Math.round(ae.duration / TICK_TO_BEAT);
-                const pulses = this.splitIntoPulses(startTick, durTicks, ae.note - 12, Math.min(1.2, ae.weight * 1.2));
-                bassEvents.push(...pulses);
+                bassEvents.push(...this.splitIntoPulses(startTick, durTicks, ae.note - 12, Math.min(1.2, ae.weight * 1.25)));
             }
         });
         return bassEvents;
@@ -385,24 +372,19 @@ export class DarkFoundryBrain {
     private renderFoundryDrums(epoch: number, tension: number, kit: any): FractalEvent[] {
         const events: FractalEvent[] = [];
         const kickSample = kit.kick[this.rng.nextInt(kit.kick.length)];
-        const snareSample = kit.snare[0] || 'drum_snare';
-        
         [0, 3, 6, 9].forEach(t => events.push({ 
             type: kickSample as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.1, 
             weight: 1.4, technique: 'hit', dynamics: 'ff', phrasing: 'staccato' 
         }));
-
         [3, 9].forEach(t => events.push({ 
-            type: snareSample as any, note: 38, time: t * TICK_TO_BEAT, duration: 0.1, 
+            type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, 
             weight: 1.3, technique: 'hit', dynamics: 'f', phrasing: 'staccato' 
         }));
-
-        const hatProb = 0.6 + (tension * 0.4);
         [1.5, 4.5, 7.5, 10.5].forEach(t => {
-            if (this.rng.next() < hatProb) {
+            if (this.rng.chance(70 + tension * 30)) {
                 events.push({ 
                     type: 'drum_25693__walter_odington__hackney-hat-1', note: 42, 
-                    time: t * TICK_TO_BEAT, duration: 0.05, weight: 0.85, technique: 'hit' 
+                    time: t * TICK_TO_BEAT, duration: 0.05, weight: 0.9, technique: 'hit' 
                 });
             }
         });
@@ -415,7 +397,7 @@ export class DarkFoundryBrain {
         [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
             events.push({
                 type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.8 * TICK_TO_BEAT,
-                weight: 0.75, technique: 'pulse', dynamics: 'f', phrasing: 'detached'
+                weight: 0.75, technique: 'pulse', dynamics: 'f', phrasing: 'detached', params: { drive: 0.4 }
             });
         });
         return events;
@@ -425,13 +407,13 @@ export class DarkFoundryBrain {
         const events: FractalEvent[] = [];
         const root = chord.rootNote + 12;
         const scale = [0, 3, 7, 10, 12, 15]; 
-        for (let t = 0; t < 12; t += 0.75) {
-            if (this.rng.next() < (0.6 + tension * 0.4)) {
+        for (let t = 0; t < 12; t += 1.5) {
+            if (this.rng.chance(70)) {
                 const deg = scale[this.rng.nextInt(scale.length)];
                 events.push({
                     type: 'melody', note: this.wrapMelody(root + deg),
                     time: t * TICK_TO_BEAT, duration: 0.4 * TICK_TO_BEAT,
-                    weight: this.isGolden(t) ? 1.1 : 0.8,
+                    weight: this.isGolden(t) ? 1.2 : 0.8,
                     technique: 'pick', dynamics: 'f', phrasing: 'staccato'
                 });
             }
@@ -447,8 +429,8 @@ export class DarkFoundryBrain {
             intervals.forEach(interval => {
                 events.push({
                     type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
-                    time: t * TICK_TO_BEAT, duration: 3.2 * TICK_TO_BEAT, weight: 0.7 + (tension * 0.2), 
-                    technique: 'swell', dynamics: 'mf', phrasing: 'legato', params: { drive: 0.6 }
+                    time: t * TICK_TO_BEAT, duration: 3.2 * TICK_TO_BEAT, weight: 0.75, 
+                    technique: 'swell', dynamics: 'mf', phrasing: 'legato', params: { drive: 0.7 }
                 });
             });
         });
@@ -457,33 +439,29 @@ export class DarkFoundryBrain {
 
     private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
         if (!this.currentBassTheme) return [];
-        let phrase = this.currentBassTheme.phrase;
-        phrase = this.applyMutationLogic(phrase, tension, this.seed + epoch);
+        let phrase = this.applyMutationLogic(this.currentBassTheme.phrase, tension, this.seed + epoch);
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
         const barOffset = localBar * TICKS_PER_BAR;
         const bassEvents: FractalEvent[] = [];
         phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
             .forEach(n => {
                 const midi = chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition;
-                const pulses = this.splitIntoPulses(n.t - barOffset, n.d, midi, 0.95);
-                bassEvents.push(...pulses);
+                bassEvents.push(...this.splitIntoPulses(n.t - barOffset, n.d, midi, 1.1));
             });
         return bassEvents;
     }
 
     private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
         if (!this.currentTheme) return [];
-        let phrase = this.currentTheme.phrase;
-        phrase = this.applyMutationLogic(phrase, tension, this.seed + epoch);
+        let phrase = this.applyMutationLogic(this.currentTheme.phrase, tension, this.seed + epoch);
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
         const offset = localBar * TICKS_PER_BAR;
-        const barNotes = phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR);
-        return barNotes.map(n => {
-            const isGolden = this.isGolden(n.t - offset);
+        return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+            const isG = this.isGolden(n.t - offset);
             return {
-                type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-                time: (n.t - offset) * TICK_TO_BEAT, duration: (n.d * TICK_TO_BEAT) * (isGolden ? 2.5 : 1.2),
-                weight: isGolden ? 1.2 : 0.9, technique: 'pick', dynamics: 'f', phrasing: 'legato'
+                type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+                time: (n.t - offset) * TICK_TO_BEAT, duration: (n.d * TICK_TO_BEAT) * (isG ? 2.5 : 1.2),
+                weight: isG ? 1.2 : 0.9, technique: 'pick', dynamics: 'f', phrasing: 'legato'
             };
         });
     }
@@ -493,8 +471,8 @@ export class DarkFoundryBrain {
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
         const offset = localBar * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'swell', dynamics: 'mf', phrasing: 'legato'
+            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'swell', dynamics: 'mf', phrasing: 'legato'
         }));
     }
 
@@ -504,30 +482,25 @@ export class DarkFoundryBrain {
         const currentTime = epoch * barDuration; 
         
         if (currentTime - this.lastTextureTime >= 4) { 
-            if (this.rng.chance(85)) { 
+            if (this.rng.chance(90)) { 
                 this.lastTextureTime = currentTime;
                 events.push({
-                    type: 'sfx', note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.1, technique: 'hit',
+                    type: 'sfx', note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.2, technique: 'hit',
                     params: { 
-                        mood: this.mood, 
-                        genre: this.genre, 
-                        rules: { categories: [{ name: 'laser', weight: 0.7 }, { name: 'voice', weight: 0.3 }] } 
+                        mood: this.mood, genre: this.genre, 
+                        rules: { categories: [{ name: 'laser', weight: 0.6 }, { name: 'voice', weight: 0.4 }] } 
                     }
                 });
             }
         }
         
-        if (currentTime - this.lastSparkleTime >= 7) { 
-            if (this.rng.chance(45)) {
+        if (currentTime - this.lastSparkleTime >= 6) { 
+            if (this.rng.chance(60)) {
                 this.lastSparkleTime = currentTime;
                 events.push({
                     type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
-                    duration: 3.0, weight: 0.95, technique: 'hit', 
-                    params: { 
-                        category: 'electro', 
-                        genre: 'foundry', 
-                        mood: this.mood 
-                    }
+                    duration: 3.0, weight: 1.1, technique: 'hit', 
+                    params: { category: 'electro', genre: 'foundry', mood: this.mood }
                 });
             }
         }

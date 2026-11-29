@@ -1,6 +1,6 @@
 /**
- * @fileOverview Reggae Brain V28.1 — "Full Atmosphere Restored".
- * #ЗАЧЕМ: Гарантированная передача params для SFX и Sparkles.
+ * @fileOverview Reggae Brain V28.2 — "Authentic Dub Atmosphere".
+ * #ЗАЧЕМ: Увеличение вероятности возникновения эффектов и расширение ротации.
  */
 
 import type {
@@ -59,6 +59,7 @@ export class ReggaeBrain {
     private currentMutationType: string = 'none';
     private microTransposition: number = 0;
     private lastSparkleTime = -999;
+    private sessionAxiomHistory: string[] = [];
 
     private readonly MELODY_CEILING = 71;
 
@@ -97,8 +98,6 @@ export class ReggaeBrain {
         if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
         if (this.cloudAxioms.length > 0 && this.useHeritage) this.soloistBusyUntilBar = -1;
     }
-
-    private sessionAxiomHistory: string[] = [];
 
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number = 0.5): number {
         if (totalBars <= 0) return 0;
@@ -192,18 +191,20 @@ export class ReggaeBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.12) {
+        const prob = 0.22 + (tension * 0.15); // Increased probability
+
+        if (this.random.next() < prob) {
             events.push({
-                type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.7,
+                type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.0,
                 technique: 'hit', dynamics: 'p', phrasing: 'legato',
-                params: { category: 'ORGANIC', genre: this.genre, mood: this.mood }
+                params: { category: 'ambient_common', genre: this.genre, mood: this.mood }
             });
         }
-        if (this.random.next() < 0.10) {
+        if (this.random.next() < (prob - 0.05)) {
             events.push({
-                type: 'sfx', note: 60, time: 1.0 + this.random.next() * 2.5, duration: 4.0, weight: 0.6,
+                type: 'sfx', note: 60, time: 0.5 + this.random.next() * 3.0, duration: 4.0, weight: 1.1,
                 technique: 'hit', dynamics: 'p', phrasing: 'legato',
-                params: { mood: this.mood, genre: this.genre }
+                params: { mood: this.mood, genre: this.genre, rules: { categories: [{ name: 'bongo', weight: 0.7 }, { name: 'voice', weight: 0.3 }] } }
             });
         }
         return events;
@@ -221,7 +222,8 @@ export class ReggaeBrain {
             if (basePool.length > 0) {
                 const targetOffset = this.getMosaicIndex(epoch, 0, 16, 0.5);
                 const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
-                const selected = sameOffsetPool.length > 0 ? sameOffsetPool[this.random.nextInt(sameOffsetPool.length)] : basePool[this.random.nextInt(basePool.length)];
+                const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                const selected = freshLicks.length > 0 ? freshLicks[this.random.nextInt(freshLicks.length)] : basePool[this.random.nextInt(basePool.length)];
                 if (selected) {
                     this.currentTrackName = selected.compositionId;
                     this.currentAxiomMaxTick = (selected.bars || 4) * TICKS_PER_BAR;
@@ -274,18 +276,6 @@ export class ReggaeBrain {
     private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
         const scale = [0, 3, 5, 7, 10];
         return [{ type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + scale[this.random.nextInt(scale.length)]), time: 1.5 * TICK_TO_BEAT, duration: 0.5, weight: 0.6, technique: 'pick' }];
-    }
-
-    private renderGenerativeHarmony(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
-        const t = calculateMusiNum(epoch, 7, this.seed, 2) === 0 ? 3 : 9;
-        return (chord.chordType === 'minor' ? [0, 3, 7] : [0, 4, 7]).map(interval => ({
-            type: 'harmony', note: this.constrainAccompanimentOctave(chord.rootNote + 12 + interval),
-            time: t * TICK_TO_BEAT, duration: 0.4, weight: 0.35, technique: 'hit'
-        }));
-    }
-
-    private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number): { events: FractalEvent[] } {
-        return { events: [{ type: 'pianoAccompaniment', note: this.wrapMelody(chord.rootNote + 24 + (chord.chordType === 'minor' ? 3 : 4)), time: 10.5 * TICK_TO_BEAT, duration: 0.5, weight: 0.5, technique: 'hit' }] };
     }
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
