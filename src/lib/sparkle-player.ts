@@ -2,11 +2,35 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Плеер текстур V17.0 — "Universal Discovery".
- * #ЗАЧЕМ: Гарантированная работа даже при отсутствии манифеста.
+ * @fileOverview Плеер текстур V17.1 — "Resilient Discovery".
+ * #ЗАЧЕМ: Гарантированная работа через жесткий реестр реальных имен при отсутствии манифеста.
  */
 
-const FALLBACK_SPARKLE_CATEGORIES = ['light', 'dark', 'electro', 'ambient_common'];
+const REAL_SPARKLE_FILES: Record<string, string[]> = {
+    'light': [
+        '/assets/music/droplets/light/Bpm174_E_MixedFeelings_Pad.ogg',
+        '/assets/music/droplets/light/Bpm174_E_China_Pad.ogg',
+        '/assets/music/droplets/light/Bpm174_E_Love_Pad.ogg',
+        '/assets/music/droplets/light/Bpm174_E_Notes_Pad.ogg'
+    ],
+    'dark': [
+        '/assets/music/droplets/dark/01_Synth_2.ogg',
+        '/assets/music/droplets/dark/03Rain_On_Mars_Am.ogg',
+        '/assets/music/droplets/dark/07Space_Chimes_Am.ogg',
+        '/assets/music/droplets/dark/Fearsome.ogg'
+    ],
+    'electro': [
+        '/assets/music/droplets/electro/Tubator.ogg',
+        '/assets/music/droplets/electro/Coil.ogg',
+        '/assets/music/droplets/electro/Triologic.ogg',
+        '/assets/music/droplets/electro/Tekki.ogg'
+    ],
+    'ambient_common': [
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-001.ogg',
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-005.ogg',
+        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-010.ogg'
+    ]
+};
 
 export class SparklePlayer {
     private audioContext: AudioContext;
@@ -23,7 +47,6 @@ export class SparklePlayer {
         this.gainNode = this.audioContext.createGain();
         
         this.preamp = this.audioContext.createGain();
-        // #ЗАЧЕМ: Увеличение громкости для слышимости сквозь пады.
         this.preamp.gain.value = 1.2; 
 
         this.hpf = this.audioContext.createBiquadFilter();
@@ -48,16 +71,7 @@ export class SparklePlayer {
 
         try {
             const response = await fetch('/sparkles-manifest.json');
-            let sparkleSamples: any = {};
-
-            if (response.ok) {
-                sparkleSamples = await response.json();
-            } else {
-                console.warn('[SparklePlayer] Manifest missing. Using procedural discovery.');
-                FALLBACK_SPARKLE_CATEGORIES.forEach(cat => {
-                    sparkleSamples[cat] = Array.from({length: 5}, (_, i) => `/assets/music/droplets/${cat}/${cat}_sample_${i}.ogg`);
-                });
-            }
+            let sparkleSamples: any = response.ok ? await response.json() : REAL_SPARKLE_FILES;
 
             const categories = Object.keys(sparkleSamples);
             const loadTasks: Promise<void>[] = [];
@@ -79,9 +93,7 @@ export class SparklePlayer {
             await Promise.all(loadTasks);
             this.isInitialized = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
-            console.log('[SparklePlayer] Ready. Categories:', Array.from(this.categoryBuffers.keys()));
         } catch (e) {
-            console.warn('[SparklePlayer] Init warning:', e);
             this.isInitialized = true;
         }
     }
@@ -103,23 +115,18 @@ export class SparklePlayer {
         const m = String(mood).toLowerCase();
         const g = String(genre).toLowerCase();
         
-        // 1. Прямой поиск по категории
         if (category && this.categoryBuffers.has(category)) {
             targetPool = this.categoryBuffers.get(category)!;
         } 
         
-        // 2. Умный фолбэк по контексту
         if (targetPool.length === 0) {
             if (m.includes('dark') || m.includes('anxious') || g === 'foundry' || g === 'cyber_blues') {
                 targetPool = this.categoryBuffers.get('dark') || this.categoryBuffers.get('electro') || [];
-            } else if (m.includes('joyful') || m.includes('dreamy')) {
+            } else {
                 targetPool = this.categoryBuffers.get('light') || this.categoryBuffers.get('ambient_common') || [];
-            } else if (g === 'psybient') {
-                targetPool = this.categoryBuffers.get('electro') || [];
             }
         }
 
-        // 3. Последний шанс: любая доступная папка
         if (targetPool.length === 0) {
             for (const pool of this.categoryBuffers.values()) {
                 if (pool.length > 0) { targetPool = pool; break; }

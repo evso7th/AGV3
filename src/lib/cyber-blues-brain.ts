@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V2.2 — "Anti-Hum Protocol".
-#ЗАЧЕМ: ПЛАН №3150. Бас больше не гудит. Длинные ноты дробятся на ритмичные пульсации.
+@fileOverview Cyber Blues Brain V2.3 — "Staged Stability & Anti-Hum".
+#ЗАЧЕМ: ПЛАН №3150. Исправление ошибки renderGapFiller и завершение протокола Anti-Hum.
 */
 import {
   FractalEvent,
@@ -421,11 +421,9 @@ export class CyberBluesBrain {
       }
     }
 
-    // ───── BASS: ANTI-HUM PULSATION (PLAN №3150) ─────
     if (hints.bass) {
         let bassEvents: FractalEvent[] = [];
         if (allAccompEvents.length > 0) {
-            // Бас дублирует аккомпанемент, но в режиме пульсации
             bassEvents = this.renderUnisonBass(allAccompEvents);
         } else if (this.currentBassAxiom.length > 0) {
             const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
@@ -437,7 +435,6 @@ export class CyberBluesBrain {
             
             notes.forEach(n => {
                 const rootMidi = resChord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
-                // #ЗАЧЕМ: Дробление длинных нот наследия.
                 const pulses = this.splitIntoPulses(n.t - barOffset, n.d, rootMidi, 0.9);
                 bassEvents.push(...pulses);
             });
@@ -471,10 +468,9 @@ export class CyberBluesBrain {
     };
   }
 
-  // #ЗАЧЕМ: Универсальный помощник дробления "гудящих" нот.
   private splitIntoPulses(startTick: number, totalDurationTicks: number, midi: number, weight: number): FractalEvent[] {
     const events: FractalEvent[] = [];
-    const MAX_BASS_DUR = 3; // Лимит: 1 четверть (3 тика)
+    const MAX_BASS_DUR = 3; 
     
     let remaining = totalDurationTicks;
     let currentT = startTick;
@@ -485,7 +481,7 @@ export class CyberBluesBrain {
             type: 'bass',
             note: this.constrainBassOctave(midi),
             time: currentT * TICK_TO_BEAT,
-            duration: Math.max(0.1, (pulseDur - 0.2)) * TICK_TO_BEAT, // Небольшой зазор между ударами
+            duration: Math.max(0.1, (pulseDur - 0.2)) * TICK_TO_BEAT,
             weight: weight,
             technique: 'pick',
             dynamics: 'f',
@@ -501,14 +497,11 @@ export class CyberBluesBrain {
   private renderUnisonBass(accompEvents: FractalEvent[]): FractalEvent[] {
     const bassEvents: FractalEvent[] = [];
     const seenTicks = new Set<number>();
-    
-    // Сортируем для последовательной обработки
     const sorted = [...accompEvents].sort((a, b) => a.time - b.time);
 
     sorted.forEach(ae => {
         if (!seenTicks.has(ae.time)) {
             seenTicks.add(ae.time);
-            // #ЗАЧЕМ: ПЛАН №3150. Бас дублирует аккомпанемент импульсами.
             const startTick = Math.round(ae.time / TICK_TO_BEAT);
             const durTicks = Math.round(ae.duration / TICK_TO_BEAT);
             const pulses = this.splitIntoPulses(startTick, durTicks, ae.note - 12, Math.min(1.2, ae.weight * 1.1));
@@ -677,7 +670,6 @@ export class CyberBluesBrain {
       [{ t: 0, n: root + 7 }, { t: 3, n: root + 5 }, { t: 6, n: root }, { t: 9, n: root + 10 }],
       [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 3 }, { t: 9, n: root + 4 }]
     ];
-    // #ЗАЧЕМ: Ритмичное дробление риффа (каждый сегмент - отдельный пульс)
     return riff[barInRiff].flatMap(p => this.splitIntoPulses(p.t, 3, p.n, 0.95));
   }
 

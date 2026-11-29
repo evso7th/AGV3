@@ -1,6 +1,6 @@
 /**
- * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.3
- * #ЗАЧЕМ: Защита атмосферных слоев (SFX, Sparkles) от фильтрации.
+ * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.4
+ * #ЗАЧЕМ: Улучшенная фильтрация для защиты атмосферных слоев.
  */
 
 import type { FractalEvent, Technique } from '@/types/music';
@@ -146,13 +146,13 @@ export class ShadowDrummer {
         this.history.push(picked.id);
         if (this.history.length > FILL_CONFIG.historyLimit) this.history.shift();
 
-        // #ЗАЧЕМ: Уточненная фильтрация. Удаляем ТОЛЬКО ударные.
         const nonDrumEvents = events.filter(e => {
             const type = Array.isArray(e.type) ? e.type[0] : e.type;
             const t = String(type).toLowerCase();
             const isDrumOrPerc = t.startsWith('drum') || t.startsWith('perc') || t === 'drums';
-            // Сохраняем sfx и sparkle вопреки всему
-            return !isDrumOrPerc || t === 'sfx' || t === 'sparkle';
+            // #ЗАЧЕМ: Уточненная защита. sfx и sparkle (и sparkles) НИКОГДА не удаляются.
+            const isAtmosphere = t.includes('sfx') || t.includes('sparkle');
+            return !isDrumOrPerc || isAtmosphere;
         });
 
         const fillEvents: FractalEvent[] = picked.events.map(fe => ({

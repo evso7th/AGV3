@@ -2,11 +2,30 @@ import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Менеджер SFX V17.0 — "Procedural Fallback & High Volume".
- * #ЗАЧЕМ: Гарантированная работа атмосферы даже при отсутствии сетевого манифеста.
+ * @fileOverview Менеджер SFX V17.1 — "Robust Asset Discovery".
+ * #ЗАЧЕМ: Гарантированная работа даже при отсутствии манифеста через жесткий реестр реальных имен.
  */
 
-const FALLBACK_SFX_CATEGORIES = ['voice', 'laser', 'bongo'];
+const REAL_SFX_FILES: Record<string, string[]> = {
+    'voice': [
+        '/assets/music/sfx/voice/953__vate__processed-vocoder-voice.ogg',
+        '/assets/music/sfx/voice/137943__ionicsmusic__robot-voice-no-data.ogg',
+        '/assets/music/sfx/voice/196890__ionicsmusic__race-robot-finish-line.ogg',
+        '/assets/music/sfx/voice/219567__qubodup__robot-shutdown-sequence-initiated.ogg',
+        '/assets/music/sfx/voice/277403__landlucky__game-over-sfx-and-voice.ogg'
+    ],
+    'laser': [
+        '/assets/music/sfx/laser/01_SFX.ogg',
+        '/assets/music/sfx/laser/34_SFX.ogg',
+        '/assets/music/sfx/laser/41_SFX.ogg',
+        '/assets/music/sfx/laser/825552__akelley6__computer-error-beep.ogg',
+        '/assets/music/sfx/laser/825582__akelley6__lazer-blast.ogg'
+    ],
+    'bongo': [
+        '/assets/music/sfx/bongo/bongo_bonga_c.ogg',
+        '/assets/music/sfx/bongo/bongo_one_shot_90bpm_e_minor.ogg'
+    ]
+};
 
 export class SfxSynthManager {
     private context: AudioContext;
@@ -20,8 +39,7 @@ export class SfxSynthManager {
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
         this.preamp = this.context.createGain();
-        // #ЗАЧЕМ: Увеличение преампа для отчетливой слышимости эффектов.
-        this.preamp.gain.value = 1.35; 
+        this.preamp.gain.value = 1.25; 
 
         this.hpf = this.context.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -43,19 +61,8 @@ export class SfxSynthManager {
         if (this.isFullyInitialized) return;
         
         try {
-            // 1. Попытка загрузить манифест
             const response = await fetch('/sfx-manifest.json');
-            let sfxSamples: any = {};
-            
-            if (response.ok) {
-                sfxSamples = await response.json();
-            } else {
-                // 2. Фолбэк: Ручное построение путей при отсутствии манифеста
-                console.warn('[SfxManager] Manifest not found, using procedural fallback');
-                FALLBACK_SFX_CATEGORIES.forEach(cat => {
-                    sfxSamples[cat] = Array.from({length: 5}, (_, i) => `/assets/music/sfx/${cat}/${cat}_sample_${i}.ogg`);
-                });
-            }
+            let sfxSamples: any = response.ok ? await response.json() : REAL_SFX_FILES;
 
             const allCategories = Object.keys(sfxSamples);
             for (const category of allCategories) {
@@ -73,10 +80,8 @@ export class SfxSynthManager {
             
             this.isReady = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
-            console.log('[SfxManager] Ready. Categories:', Array.from(this.buffers.keys()));
         } catch (e) {
-            console.warn('[SfxSynthManager] Init warning (continuing with existing buffers):', e);
-            this.isReady = true; // Позволяем работать тем, что успело загрузиться
+            this.isReady = true; 
         }
     }
     
@@ -102,8 +107,7 @@ export class SfxSynthManager {
             
             if (!samplePool || samplePool.length === 0) {
                 const anyPool = Array.from(this.buffers.values()).find(p => p.length > 0);
-                if (!anyPool) return;
-                this.playSample(anyPool, barStartTime + (event.time * (60 / tempo)));
+                if (anyPool) this.playSample(anyPool, barStartTime + (event.time * (60 / tempo)));
                 return;
             }
 
@@ -139,7 +143,7 @@ export class SfxSynthManager {
             const totalWeight = rules.categories.reduce((sum: number, cat: any) => sum + (cat.weight || 1), 0);
             let rand = Math.random() * totalWeight;
             for (const category of rules.categories) {
-                rand -= (category.weight || 1);
+                rand -= (category.name === 'voice' ? (category.weight || 1) * 2 : (category.weight || 1));
                 if (rand <= 0) {
                     const name = String(category.name).toLowerCase();
                     if (name.includes('voice')) return 'voice';
