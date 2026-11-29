@@ -1,6 +1,6 @@
 /**
- * @fileOverview Welcome Page V4.7 — "Version Bump 1.0.4".
- * #ЗАЧЕМ: ПЛАН №1.0.4. Обновление версии до 1.0.4.
+ * @fileOverview Welcome Page V4.8 — "Version Bump 1.0.7".
+ * #ЗАЧЕМ: ПЛАН №1.0.7. Обновление версии до 1.0.7 и фиксация Золотого стандарта.
  */
 'use client';
 
@@ -77,7 +77,7 @@ export default function Home() {
             <CardDescription className="text-sm leading-relaxed pt-2">
               <span className="text-white">{t('welcome_desc_main')}</span><br />
               <span className="text-primary font-bold bg-transparent">{t('welcome_desc_orchestra')}</span><br />
-              <span className="text-white opacity-60 text-[10px]">v 1.0.4 PWA stream bridge edition</span>
+              <span className="text-white opacity-60 text-[10px]">v 1.0.7 PWA Golden Standard</span>
             </CardDescription>
           </div>
         </CardHeader>

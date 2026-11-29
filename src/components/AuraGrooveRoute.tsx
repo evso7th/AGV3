@@ -1,6 +1,6 @@
 /**
- * @fileOverview UI AuraGroove V17.4.1 — "Full Screen Visuals".
- * #ЗАЧЕМ: Исправление ограничения области анимации. Теперь визуализатор занимает весь фон.
+ * @fileOverview UI AuraGroove V17.5.0 — "Version Bump 1.0.7".
+ * #ЗАЧЕМ: Обновление версии до 1.0.7 и фиксация Золотого стандарта.
  */
 'use client';
 
@@ -1050,7 +1050,7 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                     </Tabs>
                     
                     <div className="p-4 bg-muted/30 border-t border-primary/10 flex justify-between items-center px-6 shrink-0">
-                        <span className="text-[9px] font-black uppercase opacity-40">AuraGroove v1.0.4</span>
+                        <span className="text-[9px] font-black uppercase opacity-40">AuraGroove v1.0.7</span>
                         <Button variant="ghost" size="sm" onClick={() => setIsInfoOpen(false)} className="text-[10px] font-black uppercase h-8 px-4">{t('btn_close')}</Button>
                     </div>
                 </DialogContent>

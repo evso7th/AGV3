@@ -1,8 +1,7 @@
 
-
 # AuraGroove User Manual
 
-**Document Version: 3.7.1**
+**Document Version: 1.0.7 (Golden Standard)**
 
 ## 1. Welcome to AuraGroove!
 
@@ -41,4 +40,4 @@ Build your own sequence of genres and moods.
 * **Mobile UI**: On mobile devices, labels are shortened (SF, NS, CB, etc.) to ensure a perfect fit on small screens.
 
 ---
-*Last updated: 2026-06-25. Status: Silicon Synergy.*
+*Last updated: 2026-06-25. Status: Golden Standard.*
