@@ -2,57 +2,44 @@ import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview SFX Manager V19.0 — "Full Registry Sync".
- * #ЗАЧЕМ: Исправлены пути к вокалу и эффектам согласно assets_registry.txt.
+ * @fileOverview SFX Manager V20.0 — "Pathfinder".
+ * #ЗАЧЕМ: Полностью синхронизированы и исправлены пути к SFX согласно `assets_registry.txt`.
+ *          - Категория 'voice' обновлена и использует файлы из `/assets/music/voices/`.
+ *          - Категория 'laser' заполнена существующими файлами из SFX и sparkles.
+ *          - Категория 'bongo' обновлена и использует файлы из `/assets/drums/bongo/`.
+ *          - Удалены все ссылки на несуществующие ассеты.
  */
 
 const REAL_SFX_FILES: Record<string, string[]> = {
     'voice': [
-        '/assets/music/sfx/voice/953__vate__processed-vocoder-voice.ogg',
-        '/assets/music/sfx/voice/137943__ionicsmusic__robot-voice-no-data.ogg',
-        '/assets/music/sfx/voice/187919__vasotelvi__deletion-completed.ogg.1296434.wav',
-        '/assets/music/sfx/voice/196890__ionicsmusic__race-robot-finish-line.ogg',
-        '/assets/music/sfx/voice/219567__qubodup__robot-shutdown-sequence-initiated.ogg',
-        '/assets/music/sfx/voice/220372__thehiddenvoice__robotic-voice.ogg',
-        '/assets/music/sfx/voice/234940__esseffe1__bot1.ogg',
-        '/assets/music/sfx/voice/273060__carmsie__helter-skelter.ogg',
-        '/assets/music/sfx/voice/277403__landlucky__game-over-sfx-and-voice.ogg',
-        '/assets/music/sfx/voice/287974__deleted_user_4798915__sfx-robotic-transmission.ogg',
-        '/assets/music/sfx/voice/316288__littlerobotsoundfactory__robot2_05.ogg',
-        '/assets/music/sfx/voice/332848__carmsie__never-let-you-go.ogg',
-        '/assets/music/sfx/voice/339624__carmsie__know-more.ogg',
-        '/assets/music/sfx/voice/339625__carmsie__just-a-dream.ogg',
-        '/assets/music/sfx/voice/339631__carmsie__robot-statements.ogg',
-        '/assets/music/sfx/voice/339633__carmsie__meat-with-feelings.ogg',
-        '/assets/music/sfx/voice/342944__carmsie__evil-is-a-master-of-disguise.ogg',
-        '/assets/music/sfx/voice/343094__carmsie__think-about-it.ogg',
-        '/assets/music/sfx/voice/486699__nicknamelarry__scaryvoice-saying-hello-world.ogg',
-        '/assets/music/sfx/voice/514696__metrostock99__robot-what-is-happening-to-me.ogg',
-        '/assets/music/sfx/voice/717306__iceofdoom__the-upload-finally-finished.ogg',
-        '/assets/music/sfx/voice/783026__soundcannon42__robot-voice-analyze-neurons-for-musical-creativity.ogg',
-        '/assets/music/sfx/voice/Hello_who_would_you_.ogg',
-        '/assets/music/sfx/voice/I_m_afraid_of_nothin.ogg',
-        '/assets/music/sfx/voice/Nothing_is_certain_b.ogg',
-        '/assets/music/sfx/voice/wazzap_bro_relax.ogg',
-        '/assets/music/sfx/voice/you_are_just_another.ogg',
-        '/assets/music/sfx/voice/Enjoy_every_moment_F.ogg.824252.wav'
+        '/assets/music/voices/pixabay/phatphrogstudio-android-voice-access-granted-477825.mp3',
+        '/assets/music/voices/pixabay/diff_style-robot-friendly-talk-344761.mp3',
+        '/assets/music/voices/pixabay/freesound_community-robot-voice-does-not-compute-82799.mp3',
+        '/assets/music/voices/pixabay/freesound_community-you-have-been-selected-94638.mp3',
+        '/assets/music/voices/pixabay/edr-vocoder-program-b87-test-15917.mp3',
+        '/assets/music/voices/pixabay/universfield-game-over-deep-male-voice-clip-352695.mp3',
+        '/assets/music/voices/OGA_CC0/Initializing_(1).ogg',
+        '/assets/music/voices/OGA_CC0/TargetAcquired_(1).ogg',
+        '/assets/music/voices/OGA_CC0/TargetNeutralized_(1).ogg',
+        '/assets/music/voices/OGA_CC0/TargetLost_(1).ogg',
+        '/assets/music/voices/OGA_CC0/Ouch_(1).ogg',
+        '/assets/music/voices/pixabay/freesound_community-robot-statements-31911.mp3',
+        '/assets/music/voices/pixabay/freesound_community-dead-robot-01-82175.mp3'
     ],
     'laser': [
-        '/assets/music/sfx/laser/01_SFX.ogg',
-        '/assets/music/sfx/laser/34_SFX.ogg',
-        '/assets/music/sfx/laser/41_SFX.ogg',
-        '/assets/music/sfx/laser/825552__akelley6__computer-error-beep.ogg',
-        '/assets/music/sfx/laser/825554__akelley6__doggy-synth.ogg',
-        '/assets/music/sfx/laser/825582__akelley6__lazer-blast.ogg',
-        '/assets/music/sfx/laser/Robot_Confused.ogg',
-        '/assets/music/sfx/825576__akelley6__vintage-power-down.ogg',
-        '/assets/music/sfx/825577__akelley6__vintage-power-up.ogg',
-        '/assets/music/sfx/825572__akelley6__magic-ui.ogg'
+        '/assets/music/sparkles/413591__sergeyionov__cr-lasers-reflection_(1).ogg',
+        '/assets/music/SFX/46054__mirmaximus__glitch-city/864189__mirmaximus__sfx_energyglitch_(1).ogg',
+        '/assets/music/SFX/46054__mirmaximus__glitch-city/864186__mirmaximus__sfx_outage_hit_(1).ogg',
+        '/assets/music/SFX/595789__infamouslazure__magic_burst4.ogg',
+        '/assets/music/SFX/265073__altemark__stk.ogg',
+        '/assets/music/SFX/sfx_100_v2/sfx100v2_hit_01_(1)_(1).ogg',
+        '/assets/music/SFX/sfx_100_v2/sfx100v2_switch_01_(1)_(1).ogg',
+        '/assets/music/sparkles/394268__waveplaysfx__sfx-sci-fi-space-sound-effect.ogg'
     ],
     'bongo': [
-        '/assets/music/sfx/bongo/bongo_bonga_c.ogg',
-        '/assets/music/sfx/bongo/bongo_ bossa_perc_a.ogg',
-        '/assets/music/sfx/bongo/bongo_one_shot_90bpm_e_minor.ogg',
+        '/assets/drums/bongo/pc-01.ogg',
+        '/assets/drums/bongo/pc-02.ogg',
+        '/assets/drums/bongo/pc-03.ogg',
         '/assets/music/perc/221363__waveplaysfx__perc-tom-click.ogg',
         '/assets/music/perc/523687__jobot__suction-pop.ogg'
     ],

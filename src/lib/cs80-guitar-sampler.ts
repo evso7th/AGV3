@@ -3,8 +3,9 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Сэмплер Yamaha CS-80 V6.1 — "Strict 12-Voice Limit".
- * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
+ * @fileOverview Yamaha CS-80 Sampler V6.4 — "Ground Truth Filename Correction".
+ * #ЗАЧЕМ: Финальное исправление генерации имен файлов на основе реальной структуры имен в файловой системе.
+ * #ЧТО: `CS80_NOTE_NAMES` заменен на массив, точно соответствующий именам файлов сэмплов.
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];

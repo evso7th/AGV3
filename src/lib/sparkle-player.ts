@@ -2,61 +2,46 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V19.0 — "Path Integrity & Variety".
- * #ЗАЧЕМ: Тотальное обновление путей согласно assets_registry.txt.
- * #ЧТО: Исправлены префиксы /droplets/ -> /sparkles/.
+ * @fileOverview Sparkle Player V20.0 — "Registry Realignment".
+ * #ЗАЧЕМ: Полная синхронизация с `assets_registry.txt`.
+ * #ЧТО: Обновлены все пути и категории, удалены несуществующие файлы.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
     'light': [
-        '/assets/music/sparkles/light/Bpm174_E_MixedFeelings_Pad.ogg',
-        '/assets/music/sparkles/light/Bpm174_E_China_Pad.ogg',
-        '/assets/music/sparkles/light/Bpm174_E_Love_Pad.ogg',
-        '/assets/music/sparkles/light/Bpm174_E_Notes_Pad.ogg',
-        '/assets/music/sparkles/light/Bpm174_E_BackgroundNotes_Pad.ogg',
-        '/assets/music/sparkles/light/Bpm174_E_Vintage_Pad.ogg',
-        '/assets/music/sparkles/light/Bpm174_E_Thiny_Synth.ogg',
-        '/assets/music/sparkles/light/Bpm174_E_Lucky_Synth.ogg',
-        '/assets/music/sparkles/light/ElectroKettle_SP_01.ogg',
-        '/assets/music/sparkles/SweetHarpRev1.ogg',
-        '/assets/music/sparkles/GlassBell.ogg'
+        '/assets/music/sparkles/700901__laffik__smooth-pad-sytrus-02_(1).ogg',
+        '/assets/music/sparkles/647909__arc-en-ciel__mystical_short_atmo_(1).ogg',
+        '/assets/music/sparkles/528398__deleted_user_6725533__microfreak-pad-2_(1).ogg',
+        '/assets/music/sparkles/513187__eliwynnmusic__ambient-1_(1).ogg',
+        '/assets/music/sparkles/513186__eliwynnmusic__ambient-2_(1).ogg',
+        '/assets/music/sparkles/506285__fartmuffin__bird-chirps-short.ogg'
     ],
     'dark': [
-        '/assets/music/sparkles/dark/01_Synth_2.ogg',
-        '/assets/music/sparkles/dark/03Rain_On_Mars_Am.ogg',
-        '/assets/music/sparkles/dark/07Space_Chimes_Am.ogg',
-        '/assets/music/sparkles/dark/Fearsome.ogg',
-        '/assets/music/sparkles/dark/Grounding.ogg',
-        '/assets/music/sparkles/dark/Gulls.ogg',
-        '/assets/music/sparkles/dark/09_SFX_Hit.ogg',
-        '/assets/music/sparkles/dark/Analog_Stab_Cm_70Bpm.ogg',
-        '/assets/music/sparkles/dark/Reverse_SynthAm_90Bpm.ogg',
-        '/assets/music/sparkles/Fearsome.ogg',
-        '/assets/music/sparkles/528382__deleted_user_6725533__microfreak-pad-12_(1).ogg',
-        '/assets/music/sparkles/528384__deleted_user_6725533__microfreak-pad-10_(1).ogg'
+        '/assets/music/sparkles/677359__saha213131__horrorcinematicdarkhorrorroomtone20_(1).ogg',
+        '/assets/music/sparkles/572127__kazarin0v__atmosphere-noise_(1).ogg',
+        '/assets/music/sparkles/546067__waveplaysfx__sfx-hit-edm-hit-001.ogg',
+        '/assets/music/sparkles/538071__waveplaysfx__sfx-timestretched-noise-lofi-reverb.ogg',
+        '/assets/music/sparkles/515723__waveplaysfx__sfx-ambience-silent-hill-style-background.ogg',
+        '/assets/music/sparkles/456101__burghrecords__future-ambience-background_(1).ogg',
+        '/assets/music/sparkles/396351__waveplaysfx__ambient-bass-bassy-liquidy-phasing-sfx.ogg',
+        '/assets/music/sparkles/388950__waveplaysfx__ambient-bass-deep-soft-bassy-hit-alternate.ogg'
     ],
     'electro': [
-        '/assets/music/sparkles/electro/Tubator.ogg',
-        '/assets/music/sparkles/electro/Coil.ogg',
-        '/assets/music/sparkles/electro/Triologic.ogg',
-        '/assets/music/sparkles/electro/Tekki.ogg',
-        '/assets/music/sparkles/electro/Starter.ogg',
-        '/assets/music/sparkles/electro/Electricity.ogg',
-        '/assets/music/sparkles/electro/Deep Sea.ogg',
-        '/assets/music/sparkles/electro/Collision.ogg',
-        '/assets/music/sparkles/electro/New Rave.ogg',
-        '/assets/music/sparkles/electro/WhooshB.ogg',
-        '/assets/music/sparkles/BeepFreak.ogg'
+        '/assets/music/sparkles/861358__qubodup__vespa-driveby-tunnel_(1).ogg',
+        '/assets/music/sparkles/849523__cvltiv8r__alien-craft-ambience-fx_(1).ogg',
+        '/assets/music/sparkles/413588__sergeyionov__cr-ambient-glitch_(1).ogg',
+        '/assets/music/sparkles/413591__sergeyionov__cr-lasers-reflection_(1).ogg',
+        '/assets/music/sparkles/394268__waveplaysfx__sfx-sci-fi-space-sound-effect.ogg',
+        '/assets/music/sparkles/256445__adeathy__ambience_02_darkgrey_(1).ogg',
+        '/assets/music/sparkles/256444__adeathy__ambience_01_black_(1).ogg'
     ],
     'ambient_common': [
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-001.ogg',
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-005.ogg',
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-010.ogg',
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-015.ogg',
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-020.ogg',
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-025.ogg',
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-030.ogg',
-        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-034.ogg'
+        '/assets/music/sparkles/ambient/freesound_community-ambiance1-33706.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-backyard-nature-14737.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-stream-river-water-up-close-6061.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-rain-light-6704.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-droplets-in-a-cave-6785.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-a-place-in-space-72508.mp3'
     ]
 };
 

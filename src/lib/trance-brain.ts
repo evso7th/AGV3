@@ -485,8 +485,7 @@ export class TranceBrain {
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
       return {
         type: type as any, note: this.wrapMelody(rawNote),
-        time: relativeTick * TICK_TO_BEAT * timeScale, 
-        duration: (n.d * TICK_TO_BEAT * timeScale),
+        time: relativeTick * TICK_TO_BEAT * timeScale, duration: (n.d * TICK_TO_BEAT * timeScale),
         weight: 0.85, technique: 'pick', phrasing: n.phrasing || 'legato',
         params: { attack: 0.1, release: 1.5 }
       };
@@ -530,7 +529,8 @@ export class TranceBrain {
     const barDuration = (60 / (this.config.tempo || 124)) * 4;
     const currentTime = epoch * barDuration;
 
-    if (this.random.next() < 0.50) { 
+    // #ЗАЧЕМ: Снижение вероятности SFX в 2 раза (0.50 -> 0.25)
+    if (this.random.next() < 0.25) { 
       events.push({
         type: 'sfx', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.1,
         technique: 'hit', dynamics: 'p', phrasing: 'legato',
@@ -542,7 +542,8 @@ export class TranceBrain {
     }
 
     if (currentTime - this.lastSparkleTime >= 6) {
-        if (this.random.next() < 0.55) {
+        // #ЗАЧЕМ: Снижение вероятности Sparkles в 2 раза (0.55 -> 0.275)
+        if (this.random.next() < 0.275) {
             this.lastSparkleTime = currentTime;
             events.push({
                 type: 'sparkle', note: 60 + this.random.nextInt(24), time: this.random.next() * 3.5,
@@ -555,5 +556,5 @@ export class TranceBrain {
   }
 
   private constrainBassOctave(note: number): number { let n = note; if(!isFinite(n)) return 36; while (n > 47) n -= 12; while (n < 28) n += 12; return n; }
-  private constrainAccompanimentOctave(note: number): number { let n = note; if(!isFinite(n)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
+  private constrainAccompanimentOctave(note: number): number { let n = note; if(!isFinite(v)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }

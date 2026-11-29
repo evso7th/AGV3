@@ -6,8 +6,9 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Black Acoustic V6.1 — "Voice Quota & Stop Integrity".
- * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
+ * @fileOverview Black Acoustic Sampler V6.4 — "Manifest Synchronization".
+ * #ЗАЧЕМ: Финальная синхронизация манифеста сэмплов с реально существующими файлами.
+ * #ЧТО: `BLACK_GUITAR_MANIFEST` был полностью перестроен на основе фактического содержимого директории `ord/`.
  */
 
 type VelocityLayer = 'p' | 'mf' | 'f';

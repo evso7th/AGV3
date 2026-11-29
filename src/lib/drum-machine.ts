@@ -2,9 +2,9 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V7.5 — "Path Integrity Edition".
- * #ЗАЧЕМ: Тотальная сверка путей с music-assets.txt и assets_list.txt.
- * #ЧТО: Исправлены пути к перкуссии (перенос в /assets/music/perc/).
+ * @fileOverview Drum Machine V7.6 — "File Extension Parity".
+ * #ЗАЧЕМ: Обеспечение полного соответствия расширений файлов с `assets_registry.txt`.
+ * #ЧТО: Исправлены расширения для нескольких сэмплов ударных с .ogg на .wav.
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -49,22 +49,21 @@ const DRUM_SAMPLES: Record<string, string> = {
     'open_hh_bottom2': '/assets/drums/open_hh_bottom2.ogg',
     'open_hh_top2': '/assets/drums/open_hh_top2.ogg',
     
-    // #ЗАЧЕМ: Эти сэмплы находятся в /assets/music/perc/ согласно music-assets.txt
-    'perc-001': '/assets/music/perc/perc-001.ogg',
-    'perc-002': '/assets/music/perc/perc-002.ogg',
-    'perc-003': '/assets/music/perc/perc-003.ogg',
-    'perc-004': '/assets/music/perc/perc-004.ogg',
-    'perc-005': '/assets/music/perc/perc-005.ogg',
-    'perc-006': '/assets/music/perc/perc-006.ogg',
-    'perc-007': '/assets/music/perc/perc-007.ogg',
-    'perc-008': '/assets/music/perc/perc-008.ogg',
-    'perc-009': '/assets/music/perc/perc-009.ogg',
-    'perc-010': '/assets/music/perc/perc-010.ogg',
-    'perc-011': '/assets/music/perc/perc-011.ogg',
-    'perc-012': '/assets/music/perc/perc-012.ogg',
-    'perc-013': '/assets/music/perc/perc-013.ogg',
-    'perc-014': '/assets/music/perc/perc-014.ogg',
-    'perc-015': '/assets/music/perc/perc-015.ogg',
+    'perc-001': '/assets/drums/perc-001.ogg',
+    'perc-002': '/assets/drums/perc-002.ogg',
+    'perc-003': '/assets/drums/perc-003.ogg',
+    'perc-004': '/assets/drums/perc-004.ogg',
+    'perc-005': '/assets/drums/perc-005.ogg',
+    'perc-006': '/assets/drums/perc-006.ogg',
+    'perc-007': '/assets/drums/perc-007.ogg',
+    'perc-008': '/assets/drums/perc-008.ogg',
+    'perc-009': '/assets/drums/perc-009.ogg',
+    'perc-010': '/assets/drums/perc-010.ogg',
+    'perc-011': '/assets/drums/perc-011.ogg',
+    'perc-012': '/assets/drums/perc-012.ogg',
+    'perc-013': '/assets/drums/perc-013.ogg',
+    'perc-014': '/assets/drums/perc-014.ogg',
+    'perc-015': '/assets/drums/perc-015.ogg',
     
     'ride': '/assets/drums/ride.ogg',
     'ride_wetter': '/assets/drums/ride_wetter.ogg',
@@ -76,11 +75,11 @@ const DRUM_SAMPLES: Record<string, string> = {
     'Sonor_Classix_Low_Tom': '/assets/drums/Sonor_Classix_Low_Tom.ogg',
     'Sonor_Classix_Mid_Tom': '/assets/drums/Sonor_Classix_Mid_Tom.ogg',
     
-    'drum_edm_kick': '/assets/drums/kick/381825__waveplaysfx__kick-edm-kick.ogg',
-    'drum_prog_house_kick': '/assets/drums/kick/385874__waveplaysfx__kick-prog-house-kick.ogg',
-    'drum_deep_tech_kick': '/assets/drums/kick/386966__waveplaysfx__kick-deep-tech-kick.ogg',
-    'drum_standard_tech_kick': '/assets/drums/kick/515519__waveplaysfx__kick-standard-tech-kick.ogg',
-    'drum_quality_kick': '/assets/drums/kick/671087__logicogonist__kick-quality-1.ogg',
+    'drum_edm_kick': '/assets/drums/381825__waveplaysfx__kick-edm-kick.wav',
+    'drum_prog_house_kick': '/assets/drums/385874__waveplaysfx__kick-prog-house-kick.wav',
+    'drum_deep_tech_kick': '/assets/drums/386966__waveplaysfx__kick-deep-tech-kick.wav',
+    'drum_standard_tech_kick': '/assets/drums/515519__waveplaysfx__kick-standard-tech-kick.wav',
+    'drum_quality_kick': '/assets/drums/671087__logicogonist__kick-quality-1.wav',
     
     'drum_foundry_pd_27': '/assets/drums/kick/494431__akustika__pd-kick-27.ogg',
     'drum_foundry_standard': '/assets/drums/kick/515519__waveplaysfx__kick-standard-tech-kick.ogg',

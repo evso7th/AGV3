@@ -164,6 +164,7 @@ export class CyberBluesBrain {
 
   private wrapMelody(midi: number): number {
     let v = midi;
+    if (!isFinite(v)) return 60;
     while (v > this.MELODY_CEILING) v -= 12;
     return v;
   }
@@ -600,7 +601,8 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
-    if (this.random.next() < 0.50) {
+    // #ЗАЧЕМ: Снижение вероятности SFX в 2 раза (0.50 -> 0.25)
+    if (this.random.next() < 0.25) { 
       events.push({
         type: 'sfx', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.1,
         technique: 'hit', dynamics: 'p', phrasing: 'legato',
@@ -610,7 +612,8 @@ export class CyberBluesBrain {
         }
       });
     }
-    if (this.random.next() < 0.45) {
+    // #ЗАЧЕМ: Снижение вероятности Sparkles в 2 раза (0.45 -> 0.225)
+    if (this.random.next() < 0.225) {
         events.push({
             type: 'sparkle', note: 60 + this.random.nextInt(24), time: this.random.next() * 3.5,
             duration: 4.0, weight: 1.2, technique: 'hit', dynamics: 'p', phrasing: 'legato',
@@ -618,6 +621,26 @@ export class CyberBluesBrain {
         });
     }
     return events;
+  }
+
+  private renderHeavyRiffBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
+    const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
+    const barInRiff = epoch % 4;
+    const riff = [
+      [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root }],
+      [{ t: 0, n: root }, { t: 4.5, n: root + 7 }, { t: 6, n: root }, { t: 9, n: root + 3 }],
+      [{ t: 0, n: root + 7 }, { t: 3, n: root + 5 }, { t: 6, n: root }, { t: 9, n: root + 10 }],
+      [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 3 }, { t: 9, n: root + 4 }]
+    ];
+    return riff[barInRiff].map(p => ({
+      type: 'bass',
+      note: this.constrainBassOctave(p.n),
+      time: p.t * TICK_TO_BEAT,
+      duration: 2.5 * TICK_TO_BEAT,
+      weight: 0.95,
+      technique: 'pick',
+      params: { drive: 0.65 }
+    }));
   }
 
   private constrainBassOctave(note: number): number { let n = note; if(!isFinite(n)) return 36; while (n > 47) n -= 12; while (n < 28) n += 12; return n; }

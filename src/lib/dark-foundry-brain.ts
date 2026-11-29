@@ -482,7 +482,8 @@ export class DarkFoundryBrain {
         const currentTime = epoch * barDuration; 
         
         if (currentTime - this.lastTextureTime >= 4) { 
-            if (this.rng.chance(90)) { 
+            // #ЗАЧЕМ: Снижение шанса SFX в 2 раза (90% -> 45%)
+            if (this.rng.chance(45)) { 
                 this.lastTextureTime = currentTime;
                 events.push({
                     type: 'sfx', note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.2, technique: 'hit',
@@ -495,7 +496,8 @@ export class DarkFoundryBrain {
         }
         
         if (currentTime - this.lastSparkleTime >= 6) { 
-            if (this.rng.chance(60)) {
+            // #ЗАЧЕМ: Снижение шанса Sparkles в 2 раза (60% -> 30%)
+            if (this.rng.chance(30)) {
                 this.lastSparkleTime = currentTime;
                 events.push({
                     type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
@@ -507,6 +509,6 @@ export class DarkFoundryBrain {
         return events;
     }
 
-    private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
+    private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) n -= 12; while (v < 28) n += 12; return n; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (v < 48) n += 12; return n; }
 }
