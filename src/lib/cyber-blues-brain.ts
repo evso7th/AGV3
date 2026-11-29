@@ -1,5 +1,5 @@
 /**
-@fileOverview Cyber Blues Brain V2.2 — "Full Monolith & Atmos".
+@fileOverview Cyber Blues Brain V2.5 — "Atmosphere Amplified".
 #ЗАЧЕМ: ПЛАН №3100. Восстановление SFX и Sparkles для Cyber Blues.
 */
 import {
@@ -459,6 +459,7 @@ export class CyberBluesBrain {
       }
     }
 
+    // #ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы.
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
@@ -469,7 +470,7 @@ export class CyberBluesBrain {
         ensemble: `${this.ensembleStatus}`,
         bass: allAccompEvents.length > 0 ? 'Unison Monolith' : 'Heavy Riff'
       },
-      narrative: `Cyber Blues: ${this.currentTrackName} [Status: MONOLITH]`
+      narrative: `Cyber Blues: ${this.currentTrackName} [Atmos: ACTIVE]`
     };
   }
 
@@ -497,13 +498,15 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
-    if (this.random.next() < 0.20) {
+    
+    // SFX Generation (Increased probability)
+    if (this.random.next() < 0.25) {
       events.push({
         type: 'sfx',
         note: 60,
-        time: this.random.next() * 3,
+        time: this.random.next() * 3.5,
         duration: 4.0,
-        weight: 0.65,
+        weight: 0.75,
         technique: 'hit',
         dynamics: 'p',
         phrasing: 'legato',
@@ -518,7 +521,8 @@ export class CyberBluesBrain {
     const barDuration = (60 / this.config.tempo) * 4;
     const currentTime = epoch * barDuration;
     
-    if (currentTime - this.lastSparkleTime >= 12) {
+    // Sparkles Generation (Increased probability)
+    if (currentTime - this.lastSparkleTime >= 10) {
         const sparkleChance = 0.25 + (tension * 0.2); 
         if (this.random.next() < sparkleChance) {
             this.lastSparkleTime = currentTime;
@@ -527,11 +531,11 @@ export class CyberBluesBrain {
                 note: 60 + this.random.nextInt(12),
                 time: this.random.next() * 3.8,
                 duration: 4.0,
-                weight: 0.75,
+                weight: 0.8,
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
-                params: { category: 'ORGANIC', mood: this.mood, genre: this.config.genre }
+                params: { category: 'dark', mood: this.mood, genre: this.config.genre }
             });
         }
     }
@@ -544,7 +548,7 @@ export class CyberBluesBrain {
     const intervals = [0, 7, 12];
     
     [0, 3, 6, 9].forEach(t => {
-        if (this.random.next() < 0.8) {
+        if (this.random.next() < 0.85) {
             intervals.forEach(interval => {
                 events.push({
                     type: 'accompaniment',
@@ -747,6 +751,12 @@ export class CyberBluesBrain {
       this.activeHarmonyInstrument = 'guitarChords';
   }
 
-  private constrainBassOctave(note: number): number { let n = note; if (!isFinite(n)) return 36; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }
-  private constrainAccompanimentOctave(note: number): number { let n = note; if (!isFinite(n)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
+  private constrainBassOctave(note: number): number { 
+      let n = note; 
+      if(!isFinite(n)) return 36; 
+      while (n > 47) n -= 12; 
+      while (n < 28) n += 12; 
+      return n; 
+  }
+  private constrainAccompanimentOctave(note: number): number { let n = note; if(!isFinite(n)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }

@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V9.3 — "Industrial Atmosphere Fixed".
- * #ЗАЧЕМ: Устранение глобального блока SFX и Sparkles через фикс params и barDuration.
+ * @fileOverview Dark Foundry Brain V9.5 — "Industrial Atmosphere Amplified".
+ * #ЗАЧЕМ: ПЛАН №3100. Восстановление SFX и Sparkles для Foundry.
  */
 
 import type {
@@ -341,7 +341,7 @@ export class DarkFoundryBrain {
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
-            narrative: `Foundry V9.3 | Industrial Atmos: ACTIVE`
+            narrative: `Foundry V9.5 | Industrial Atmos: ACTIVE`
         };
     }
 
@@ -484,11 +484,12 @@ export class DarkFoundryBrain {
         const barDuration = (60 / tempo) * 4;
         const currentTime = epoch * barDuration; 
         
+        // SFX Generation
         if (currentTime - this.lastTextureTime >= 4) { 
-            if (this.rng.chance(70)) { 
+            if (this.rng.chance(75)) { // High probability
                 this.lastTextureTime = currentTime;
                 events.push({
-                    type: 'sfx', note: 60, time: 0, duration: 3.5, weight: 0.85, technique: 'hit',
+                    type: 'sfx', note: 60, time: 0, duration: 3.5, weight: 0.95, technique: 'hit',
                     params: { 
                         mood: this.mood, 
                         genre: this.genre, 
@@ -498,14 +499,15 @@ export class DarkFoundryBrain {
             }
         }
         
-        if (currentTime - this.lastSparkleTime >= 10) {
-            if (this.rng.chance(25)) {
+        // Sparkles Generation
+        if (currentTime - this.lastSparkleTime >= 8) { // Frequent checks
+            if (this.rng.chance(35)) {
                 this.lastSparkleTime = currentTime;
                 events.push({
                     type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
-                    duration: 3.0, weight: 0.65, technique: 'hit', 
+                    duration: 3.0, weight: 0.75, technique: 'hit', 
                     params: { 
-                        category: 'ORGANIC', 
+                        category: 'electro', 
                         genre: 'foundry', 
                         mood: this.mood 
                     }
@@ -516,5 +518,5 @@ export class DarkFoundryBrain {
     }
 
     private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (v < 48) n += 12; return n; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }

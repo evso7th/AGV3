@@ -1,6 +1,6 @@
 /**
-@fileOverview Trance Brain V32.2 — "Full Atmosphere Restored".
-#ЗАЧЕМ: Гарантированная передача params для SFX и Sparkles.
+@fileOverview Trance Brain V33.1 — "Atmosphere Amplification".
+#ЗАЧЕМ: ПЛАН №3100. Увеличение вероятности SFX и Sparkles до слышимых пределов.
 */
 import {
   FractalEvent,
@@ -401,7 +401,7 @@ export class TranceBrain {
                     .filter(n => n.deg !== 0 && n.deg !== 2) 
                     .map(n => ({
                         type: 'perc-002', note: 60, time: (n.t - barOffset) * TICK_TO_BEAT,
-                        duration: 0.1, weight: 0.25, technique: 'hit'
+                        duration: 0.1, weight: 0.45, technique: 'hit'
                     }));
             });
             events.push(...axiomEvents as FractalEvent[]);
@@ -424,7 +424,7 @@ export class TranceBrain {
         let activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
         melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', activeAxiom, this.currentAxiomMaxTick, this.currentTimeScale, tension);
       }
-      if (melodyEvents.length === 0 && this.random.next() < 0.3) {
+      if (melodyEvents.length === 0 && this.random.next() < 0.4) {
           melodyEvents = this.renderGapArp(epoch, resChord, tension);
       }
       events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
@@ -457,7 +457,7 @@ export class TranceBrain {
         events.push(...pResult.events);
     }
 
-    // #ЗАЧЕМ: Возврат атмосферных слоев
+    // #ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы.
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
@@ -481,15 +481,15 @@ export class TranceBrain {
 
     [3, 9].forEach(t => events.push({
       type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
-      weight: 0.4, technique: 'hit', dynamics: 'p', phrasing: 'staccato'
+      weight: 0.45, technique: 'hit', dynamics: 'p', phrasing: 'staccato'
     }));
 
-    const varietyProb = 0.2 + (tension * 0.7);
+    const varietyProb = 0.3 + (tension * 0.6);
     [1.5, 4.5, 7.5, 10.5].forEach(t => {
       if (this.random.next() < varietyProb) {
         events.push({
           type: 'drum_25693__walter_odington__hackney-hat-1', note: 42, time: t * TICK_TO_BEAT, duration: 0.05,
-          weight: 0.45, technique: 'hit'
+          weight: 0.55, technique: 'hit'
         });
       }
     });
@@ -506,10 +506,10 @@ export class TranceBrain {
             note: root,
             time: t * TICK_TO_BEAT,
             duration: 1.2 * TICK_TO_BEAT,
-            weight: 0.5 + (tension * 0.1),
+            weight: 0.6 + (tension * 0.15),
             technique: 'pulse',
             dynamics: 'mf',
-            params: { drive: 0.2 } 
+            params: { drive: 0.25 } 
         });
     });
     return events;
@@ -521,14 +521,14 @@ export class TranceBrain {
     const events: FractalEvent[] = [];
     
     this.GOLDEN_TICKS.forEach(t => {
-        if (this.random.next() < (0.5 + tension * 0.4)) {
+        if (this.random.next() < (0.6 + tension * 0.3)) {
             intervals.forEach(interval => {
                 events.push({
                     type: 'accompaniment',
                     note: this.constrainAccompanimentOctave(root + interval),
                     time: t * TICK_TO_BEAT,
                     duration: 3.5 * TICK_TO_BEAT, 
-                    weight: 0.4 + (tension * 0.1),
+                    weight: 0.45 + (tension * 0.1),
                     technique: 'swell',
                     dynamics: 'p',
                     params: { attack: 0.2, release: 0.8 } 
@@ -558,7 +558,7 @@ export class TranceBrain {
 
     return finalNotes.map((n) => {
       const relativeTick = n.t - barOffset;
-      let weight = 0.8;
+      let weight = 0.85;
       let durationScale = 1.0;
       
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
@@ -579,7 +579,7 @@ export class TranceBrain {
     const root = chord.rootNote + 12;
     const scale = [0, 7, 12, 19]; 
     const goldenTicks = [0, 3, 6, 9];
-    const rawEvents = [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].filter(() => this.random.next() < 0.4);
+    const rawEvents = [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].filter(() => this.random.next() < 0.45);
     const filteredTicks = rawEvents.length > 4 
         ? rawEvents.filter(t => goldenTicks.some(gt => Math.abs(t - gt) < 0.1) || this.random.next() < 0.4)
         : rawEvents;
@@ -589,7 +589,7 @@ export class TranceBrain {
         note: this.wrapMelody(root + scale[this.random.nextInt(scale.length)]),
         time: t * TICK_TO_BEAT,
         duration: 0.5 * TICK_TO_BEAT,
-        weight: 0.4,
+        weight: 0.45,
         technique: 'pick',
         dynamics: 'p'
     }));
@@ -615,7 +615,7 @@ export class TranceBrain {
         note: finalNote,
         time: (n.t - barOffset) * TICK_TO_BEAT,
         duration: n.d * TICK_TO_BEAT, 
-        weight: 0.4,
+        weight: 0.45,
         technique: 'hit'
       };
     });
@@ -623,13 +623,13 @@ export class TranceBrain {
 
   private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {
     const events: FractalEvent[] = [];
-    if (this.random.next() < 0.3) {
+    if (this.random.next() < 0.4) {
         events.push({
             type: 'pianoAccompaniment',
             note: this.wrapMelody(chord.rootNote + 24 + (chord.chordType === 'minor' ? 3 : 4)),
             time: 10.5 * TICK_TO_BEAT,
             duration: 0.5 * TICK_TO_BEAT,
-            weight: 0.375,
+            weight: 0.42,
             technique: 'hit',
             dynamics: 'p'
         });
@@ -641,26 +641,27 @@ export class TranceBrain {
     const root = chord.rootNote + this.currentTransposition;
     return [{
         type: 'accompaniment', note: this.constrainAccompanimentOctave(root + 12),
-        time: 0, duration: 4.0, weight: 0.3, technique: 'swell'
+        time: 0, duration: 4.0, weight: 0.35, technique: 'swell'
     }];
   }
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
     
-    if (this.random.next() < 0.15) {
+    // SFX Generation
+    if (this.random.next() < 0.22) { // Increased probability
       events.push({
         type: 'sfx',
         note: 60,
-        time: this.random.next() * 3,
+        time: this.random.next() * 3.5,
         duration: 4.0,
-        weight: 0.7,
+        weight: 0.75,
         technique: 'hit',
         dynamics: 'p',
         phrasing: 'legato',
         params: { 
           mood: this.mood, 
-          genre: this.config.genre, 
+          genre: this.genre, 
           rules: { categories: [{ name: 'dark', weight: 0.6 }, { name: 'voice', weight: 0.4 }] } 
         }
       });
@@ -669,8 +670,9 @@ export class TranceBrain {
     const barDuration = (60 / (this.config.tempo || 124)) * 4;
     const currentTime = epoch * barDuration;
     
-    if (currentTime - this.lastSparkleTime >= 16) {
-        const sparkleChance = 0.16; 
+    // Sparkles Generation
+    if (currentTime - this.lastSparkleTime >= 12) { // More frequent checks
+        const sparkleChance = 0.25; 
         if (this.random.next() < sparkleChance) {
             this.lastSparkleTime = currentTime;
             events.push({
@@ -678,13 +680,13 @@ export class TranceBrain {
                 note: 60 + this.random.nextInt(12),
                 time: this.random.next() * 3.8,
                 duration: 4.0,
-                weight: 0.8 + (this.random.next() * 0.2),
+                weight: 0.85,
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
                 params: { 
-                    category: this.random.next() < 0.5 ? 'ORGANIC' : 'MELODIC',
-                    genre: this.config.genre,
+                    category: this.random.next() < 0.5 ? 'organic' : 'light',
+                    genre: this.genre,
                     mood: this.mood
                 }
             });

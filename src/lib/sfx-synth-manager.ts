@@ -2,8 +2,8 @@ import type { FractalEvent, Mood, Genre } from '@/types/fractal';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Менеджер SFX V15.5 — "Global Accessibility Fix".
- * #ЗАЧЕМ: Исправление маппинга категорий (voice/laser) и защита от пустых параметров.
+ * @fileOverview Менеджер SFX V16.2 — "High Volume Standard".
+ * #ЗАЧЕМ: Поднятие громкости и исправление маппинга правил.
  */
 
 export class SfxSynthManager {
@@ -18,7 +18,8 @@ export class SfxSynthManager {
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
         this.preamp = this.context.createGain();
-        this.preamp.gain.value = 0.45; // Увеличен базовый преамп для лучшей слышимости
+        // #ЗАЧЕМ: ПЛАН №3105. Увеличение преампа для слышимости эффектов.
+        this.preamp.gain.value = 1.2; 
 
         this.hpf = this.context.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -60,7 +61,6 @@ export class SfxSynthManager {
             }
             this.isReady = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
-            console.log('[SfxManager] Initialized categories:', Array.from(this.buffers.keys()));
         } catch (e) {
             console.warn('[SfxSynthManager] Init error:', e);
         }
@@ -76,7 +76,7 @@ export class SfxSynthManager {
         }
     }
 
-    public triggerManual(category: string, time: number, volume: number = 0.4): void {
+    public triggerManual(category: string, time: number, volume: number = 0.8): void {
         if (!this.isReady) return;
         const samplePool = this.buffers.get(category);
         if (!samplePool || samplePool.length === 0) return;
@@ -110,17 +110,11 @@ export class SfxSynthManager {
         events.forEach(event => {
             if (event.type !== 'sfx') return;
             
-            // Безопасное извлечение параметров
             const p = event.params || {};
-            const mood = p.mood;
-            const genre = p.genre;
-            const rules = p.rules;
-            
-            const category = this.getCategoryForContext(mood, genre, rules);
+            const category = this.getCategoryForContext(p.mood, p.genre, p.rules);
             const samplePool = this.buffers.get(category);
             
             if (!samplePool || samplePool.length === 0) {
-                // ПЛАН №3055: Умный поиск любого доступного пула при провале маппинга
                 const anyPool = Array.from(this.buffers.values()).find(p => p.length > 0);
                 if (!anyPool) return;
                 this.playSample(anyPool, barStartTime + (event.time * (60 / tempo)));
@@ -155,7 +149,6 @@ export class SfxSynthManager {
     }
 
     private getCategoryForContext(mood?: Mood, genre?: Genre, rules?: any): string {
-        // 1. Приоритет правилам из события
         if (rules?.categories?.length > 0) {
             const totalWeight = rules.categories.reduce((sum: number, cat: any) => sum + (cat.weight || 1), 0);
             let rand = Math.random() * totalWeight;
@@ -163,7 +156,6 @@ export class SfxSynthManager {
                 rand -= (category.weight || 1);
                 if (rand <= 0) {
                     const name = String(category.name).toLowerCase();
-                    // Маппинг имен
                     if (name.includes('voice')) return 'voice';
                     if (name.includes('laser')) return 'laser';
                     if (name.includes('bongo')) return 'bongo';
@@ -173,13 +165,11 @@ export class SfxSynthManager {
             }
         }
         
-        // 2. Жанровый маппинг
         const g = String(genre).toLowerCase();
         if (g === 'reggae') return Math.random() < 0.7 ? 'bongo' : 'voice';
         if (g === 'foundry') return Math.random() < 0.6 ? 'laser' : 'voice';
         if (g === 'psybient') return Math.random() < 0.5 ? 'laser' : 'voice';
         
-        // 3. Фолбэк по умолчанию
         return 'voice';
     }
     
@@ -195,7 +185,7 @@ export class SfxSynthManager {
     }
 
     public dispose() {
-        this.allNotesOff();
+        this.stopAll();
         this.preamp.disconnect();
         this.hpf.disconnect();
     }

@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Плеер текстур V15.5 — "Global Accessibility Fix".
- * #ЗАЧЕМ: Устранение лишних блокировок и улучшение выбора пула.
+ * @fileOverview Плеер текстур V16.0 — "Dynamic Discovery".
+ * #ЗАЧЕМ: Поддержка любых категорий из манифеста (light, dark, electro и т.д.).
  */
 
 export class SparklePlayer {
@@ -11,8 +11,8 @@ export class SparklePlayer {
     private gainNode: GainNode;
     private hpf: BiquadFilterNode;
     private preamp: GainNode;
-    private melodicBuffers: AudioBuffer[] = [];
-    private organicBuffers: AudioBuffer[] = [];
+    // Динамическое хранилище пулов сэмплов
+    private categoryBuffers: Map<string, AudioBuffer[]> = new Map();
     public isInitialized = false;
     private isFullyInitialized = false;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
@@ -22,7 +22,8 @@ export class SparklePlayer {
         this.gainNode = this.audioContext.createGain();
         
         this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 0.35; // Увеличен преамп для прозрачности
+        // #ЗАЧЕМ: ПЛАН №3105. Увеличение громкости для пробития плотного микса.
+        this.preamp.gain.value = 1.1; 
 
         this.hpf = this.audioContext.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -50,13 +51,15 @@ export class SparklePlayer {
             if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
             const sparkleSamples = await response.json();
 
-            const categories = Object.keys(sparkleSamples) as (keyof typeof sparkleSamples)[];
+            const categories = Object.keys(sparkleSamples);
             const loadTasks: Promise<void>[] = [];
 
             for (const cat of categories) {
+                if (!this.categoryBuffers.has(cat)) this.categoryBuffers.set(cat, []);
+                const bufferTarget = this.categoryBuffers.get(cat)!;
+                
                 const urls = sparkleSamples[cat];
                 const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
-                const bufferTarget = cat === 'MELODIC' ? this.melodicBuffers : this.organicBuffers;
 
                 targetUrls.forEach((url: string) => {
                     loadTasks.push(this.loadSample(url).then(buf => {
@@ -68,7 +71,7 @@ export class SparklePlayer {
             await Promise.all(loadTasks);
             this.isInitialized = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
-            console.log('[SparklePlayer] Buffers loaded: Melodic:', this.melodicBuffers.length, 'Organic:', this.organicBuffers.length);
+            console.log('[SparklePlayer] Categories loaded:', Array.from(this.categoryBuffers.keys()));
         } catch (e) {
             console.warn('[SparklePlayer] Init error:', e);
         }
@@ -84,37 +87,47 @@ export class SparklePlayer {
         }
     }
 
-    public playRandomSparkle(time: number, genre?: Genre, mood?: Mood, category?: 'MELODIC' | 'ORGANIC') {
+    public playRandomSparkle(time: number, genre?: Genre, mood?: Mood, category?: string) {
         if (!this.isInitialized) return;
 
-        // ПЛАН №3060: Либерализация. Удалена блокировка жанров.
+        let targetPool: AudioBuffer[] = [];
         
-        let samplePool: AudioBuffer[] = [];
-        if (category === 'MELODIC') {
-            samplePool = this.melodicBuffers;
-        } else if (category === 'ORGANIC') {
-            samplePool = this.organicBuffers;
-        } else {
-            // Умный выбор пула на основе жанра
-            const melodicChance = (genre === 'ambient' || genre === 'psybient') ? 0.35 : 0.7;
-            samplePool = Math.random() < melodicChance ? this.melodicBuffers : this.organicBuffers;
+        // 1. Прямой поиск по запрошенной категории (напр. 'light')
+        if (category && this.categoryBuffers.has(category)) {
+            targetPool = this.categoryBuffers.get(category)!;
+        } 
+        
+        // 2. Жанровый/Mood фолбэк если категория не найдена или не задана
+        if (targetPool.length === 0) {
+            const m = String(mood).toLowerCase();
+            const g = String(genre).toLowerCase();
+            
+            if (m.includes('dark') || m.includes('anxious') || g === 'foundry') {
+                targetPool = this.categoryBuffers.get('dark') || [];
+            } else if (m.includes('joyful') || m.includes('dreamy')) {
+                targetPool = this.categoryBuffers.get('light') || [];
+            } else if (g === 'psybient') {
+                targetPool = this.categoryBuffers.get('electro') || [];
+            }
         }
 
-        if (samplePool.length === 0) {
-            samplePool = this.melodicBuffers.length > 0 ? this.melodicBuffers : this.organicBuffers;
+        // 3. Абсолютный фолбэк на любой доступный звук
+        if (targetPool.length === 0) {
+            const allAvailable = Array.from(this.categoryBuffers.values()).find(p => p.length > 0);
+            if (allAvailable) targetPool = allAvailable;
         }
 
-        if (samplePool.length === 0) return;
+        if (targetPool.length === 0) return;
         this.enforceSamplerQuota();
         
-        const buffer = samplePool[Math.floor(Math.random() * samplePool.length)];
+        const buffer = targetPool[Math.floor(Math.random() * targetPool.length)];
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const voiceGain = this.audioContext.createGain();
         source.connect(voiceGain).connect(this.preamp);
         
         const now = Math.max(time, this.audioContext.currentTime);
-        const duration = Math.min(buffer.duration, 5.0); // Защита от слишком длинных файлов
+        const duration = Math.min(buffer.duration, 5.0);
 
         voiceGain.gain.setValueAtTime(0, now);
         voiceGain.gain.linearRampToValueAtTime(1.0, now + 0.05);
