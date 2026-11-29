@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V2.3 — "Staged Stability & Anti-Hum".
-#ЗАЧЕМ: ПЛАН №3150. Исправление ошибки renderGapFiller и завершение протокола Anti-Hum.
+@fileOverview Cyber Blues Brain V2.4 — "Staged Stability & Anti-Hum".
+#ЗАЧЕМ: Исправление renderGapFiller и реализация баса в режиме пульсации.
 */
 import {
   FractalEvent,
@@ -720,7 +720,7 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
-    if (this.random.next() < 0.35) {
+    if (this.random.next() < 0.45) {
       events.push({
         type: 'sfx', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.0, 
         technique: 'hit', dynamics: 'p', phrasing: 'legato',

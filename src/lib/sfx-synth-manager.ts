@@ -2,8 +2,8 @@ import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Менеджер SFX V17.1 — "Robust Asset Discovery".
- * #ЗАЧЕМ: Гарантированная работа даже при отсутствии манифеста через жесткий реестр реальных имен.
+ * @fileOverview Менеджер SFX V17.2 — "Manual Trigger & Path Integrity".
+ * #ЗАЧЕМ: Поддержка метода triggerManual и гарантированное наличие винила.
  */
 
 const REAL_SFX_FILES: Record<string, string[]> = {
@@ -24,6 +24,9 @@ const REAL_SFX_FILES: Record<string, string[]> = {
     'bongo': [
         '/assets/music/sfx/bongo/bongo_bonga_c.ogg',
         '/assets/music/sfx/bongo/bongo_one_shot_90bpm_e_minor.ogg'
+    ],
+    'vinyl': [
+        '/assets/music/vinyl_disk.ogg'
     ]
 };
 
@@ -114,15 +117,35 @@ export class SfxSynthManager {
             this.playSample(samplePool, barStartTime + (event.time * (60/tempo)));
         });
     }
+
+    public triggerManual(category: string, time: number, velocity: number = 1.0): void {
+        if (!this.isReady) return;
+        const pool = this.buffers.get(category);
+        if (pool && pool.length > 0) {
+            this.playSample(pool, time, velocity);
+        } else {
+            // Фолбэк на любую категорию
+            for (const p of this.buffers.values()) {
+                if (p.length > 0) {
+                    this.playSample(p, time, velocity);
+                    return;
+                }
+            }
+        }
+    }
     
-    private playSample(pool: AudioBuffer[], time: number) {
+    private playSample(pool: AudioBuffer[], time: number, velocity: number = 1.0) {
         if (pool.length === 0) return;
         this.enforceSamplerQuota();
 
         const buffer = pool[Math.floor(Math.random() * pool.length)];
         const source = this.context.createBufferSource();
         source.buffer = buffer;
-        source.connect(this.preamp);
+        
+        const gainNode = this.context.createGain();
+        gainNode.gain.value = velocity;
+        
+        source.connect(gainNode).connect(this.preamp);
         
         const startTime = Math.max(time, this.context.currentTime);
         if (isFinite(startTime)) {
@@ -133,7 +156,10 @@ export class SfxSynthManager {
             source.onended = () => { 
                 this.activeSources.delete(source); 
                 source.onended = null;
-                try { source.disconnect(); } catch(e) {} 
+                try { 
+                    source.disconnect(); 
+                    gainNode.disconnect();
+                } catch(e) {} 
             };
         }
     }

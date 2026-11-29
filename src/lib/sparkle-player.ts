@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Плеер текстур V17.1 — "Resilient Discovery".
- * #ЗАЧЕМ: Гарантированная работа через жесткий реестр реальных имен при отсутствии манифеста.
+ * @fileOverview Плеер текстур V17.2 — "Resilient Discovery".
+ * #ЗАЧЕМ: Усиление громкости и гарантированная работа при отсутствии манифеста.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {

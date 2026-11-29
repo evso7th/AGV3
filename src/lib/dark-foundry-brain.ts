@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V10.5 — "Anti-Hum Protocol".
- * #ЗАЧЕМ: ПЛАН №3150. Бас в режиме пульсации. Ограничение длительности до 1 четверти.
+ * @fileOverview Dark Foundry Brain V10.6 — "Anti-Hum Protocol".
+ * #ЗАЧЕМ: ПЛАН №3150. Бас в режиме пульсации и исправление renderGapFiller.
  */
 
 import type {
@@ -286,7 +286,6 @@ export class DarkFoundryBrain {
             allAccompEvents.push(...this.renderIndustrialPowerPad(epoch, resChord, tension)); 
         }
 
-        // ───── BASS: UNISON PULSE (PLAN №3150) ─────
         let bassEvents: FractalEvent[] = [];
         if (hints.bass) {
             if (allAccompEvents.length > 0) {
@@ -324,7 +323,7 @@ export class DarkFoundryBrain {
                 melodyEvents = this.renderHeritageMelody(epoch, resChord, tension, mosaicBar);
             }
             if (melodyEvents.length <= 1) {
-                melodyEvents.push(...this.renderMincerArp(epoch, resChord, tension));
+                melodyEvents.push(...this.renderGapFiller(epoch, resChord, tension));
             }
             events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord))); 
         }
@@ -336,13 +335,13 @@ export class DarkFoundryBrain {
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
-            narrative: `Foundry V10.5 | Anti-Hum: ACTIVE`
+            narrative: `Foundry V10.6 | Anti-Hum: ACTIVE`
         };
     }
 
     private splitIntoPulses(startTick: number, totalDurationTicks: number, midi: number, weight: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const MAX_BASS_DUR = 3; // 1 beat
+        const MAX_BASS_DUR = 3; 
         
         let remaining = totalDurationTicks;
         let currentT = startTick;
@@ -374,7 +373,6 @@ export class DarkFoundryBrain {
         sorted.forEach(ae => {
             if (!seenTicks.has(ae.time)) {
                 seenTicks.add(ae.time);
-                // #ЗАЧЕМ: ПЛАН №3150. Бас дублирует аккомпанемент импульсами.
                 const startTick = Math.round(ae.time / TICK_TO_BEAT);
                 const durTicks = Math.round(ae.duration / TICK_TO_BEAT);
                 const pulses = this.splitIntoPulses(startTick, durTicks, ae.note - 12, Math.min(1.2, ae.weight * 1.2));
@@ -423,7 +421,7 @@ export class DarkFoundryBrain {
         return events;
     }
 
-    private renderMincerArp(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+    private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         const root = chord.rootNote + 12;
         const scale = [0, 3, 7, 10, 12, 15]; 
