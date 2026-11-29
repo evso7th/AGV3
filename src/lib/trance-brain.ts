@@ -1,6 +1,6 @@
 /**
-@fileOverview Trance Brain V34.0 — "Atmosphere & Pad Restoration".
-#ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы и гарантированная плотность падов.
+@fileOverview Trance Brain V34.1 — "Bug Fix: newBpm defined".
+#ЗАЧЕМ: Исправление ReferenceError: newBpm is not defined.
 */
 import {
   FractalEvent,
@@ -374,8 +374,10 @@ export class TranceBrain {
     }
     const isSoloistResting = epoch < this.soloistRestUntilBar;
 
+    // #ЗАЧЕМ: ПЛАН №3402. Гарантированное объявление newBpm для предотвращения ReferenceError.
+    let newBpm: number | undefined;
     if (isSoloistFree && !isSoloistResting && !isBridge) {
-      this.selectNextAxiom(navInfo, dna, epoch);
+      newBpm = this.selectNextAxiom(navInfo, dna, epoch);
     }
 
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
@@ -388,7 +390,7 @@ export class TranceBrain {
 
     if (isBridge) {
       const bridgeEvents = this.renderTranceBridge(epoch, resChord, tension, hints);
-      return { events: bridgeEvents, lickId: 'Soft Bridge', trackName: this.currentTrackName };
+      return { events: bridgeEvents, lickId: 'Soft Bridge', trackName: this.currentTrackName, newBpm };
     }
 
     // 1. DRUMS (Locked 4/4 Foundation)

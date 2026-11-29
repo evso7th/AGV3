@@ -3,7 +3,7 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Сэмплер Yamaha CS-80 V6.0 — "Strict 12-Voice Limit".
+ * @fileOverview Сэмплер Yamaha CS-80 V6.1 — "Strict 12-Voice Limit".
  * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
  */
 
@@ -54,7 +54,11 @@ export class CS80GuitarSampler {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+            try { 
+                oldest.onended = null;
+                oldest.stop(); 
+                this.activeSources.delete(oldest);
+            } catch (e) { this.activeSources.delete(oldest); }
         }
     }
 
@@ -163,7 +167,9 @@ export class CS80GuitarSampler {
             try { 
                 source.disconnect();
                 gainNode.disconnect(); 
-            } catch(e) {}
+            } catch(e) {
+                this.activeSources.delete(source);
+            }
         };
     }
 

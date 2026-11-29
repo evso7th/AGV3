@@ -6,7 +6,7 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Dark Telecaster V6.0 — "Strict 12-Voice Limit".
+ * @fileOverview Сэмплер Dark Telecaster V6.1 — "Strict 12-Voice Limit".
  * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
  */
 
@@ -78,7 +78,9 @@ export class DarkTelecasterSampler {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
+                oldest.onended = null;
                 oldest.stop(); 
+                this.activeSources.delete(oldest);
             } catch (e) {
                 this.activeSources.delete(oldest);
             }
@@ -234,7 +236,9 @@ export class DarkTelecasterSampler {
             try { 
                 source.disconnect();
                 gainNode.disconnect(); 
-            } catch(e) {}
+            } catch(e) {
+                this.activeSources.delete(source);
+            }
         };
     }
 

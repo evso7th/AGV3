@@ -6,7 +6,7 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V6.0 — "Strict 12-Voice Limit".
+ * @fileOverview Сэмплер Telecaster V6.1 — "Strict 12-Voice Limit".
  * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
  */
 
@@ -63,7 +63,9 @@ export class TelecasterGuitarSampler {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
+                oldest.onended = null;
                 oldest.stop(); 
+                this.activeSources.delete(oldest);
             } catch (e) {
                 this.activeSources.delete(oldest);
             }
@@ -145,7 +147,7 @@ export class TelecasterGuitarSampler {
         if (!this.isInitialized) return;
         notes.forEach(note => {
             if (!isTransientMode && note.technique && (note.technique.startsWith('F_') || note.technique.startsWith('S_'))) {
-                this.playPattern(instrument, note, time, tempo);
+                this.playPattern(note, time, tempo);
             } else {
                 const instrument = this.instruments.get('telecaster');
                 if (instrument) this.playSingleNote(instrument, note, time, isTransientMode);
@@ -153,7 +155,10 @@ export class TelecasterGuitarSampler {
         });
     }
 
-    private playPattern(instrument: SamplerInstrument, note: Note, barStartTime: number, tempo: number) {
+    private playPattern(note: Note, barStartTime: number, tempo: number) {
+        const instrument = this.instruments.get('telecaster');
+        if (!instrument) return;
+
         const patternName = note.technique as string;
         const patternData = GUITAR_PATTERNS[patternName];
         const voicing = BLUES_GUITAR_VOICINGS[note.params?.voicingName || 'E7_open'];
