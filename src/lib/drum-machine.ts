@@ -2,8 +2,9 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V7.4 — "Drum Power Boost".
- * #ЗАЧЕМ: ПЛАН №3200. Системное увеличение громкости ударных в 2 раза (преамп 1.9).
+ * @fileOverview Drum Machine V7.5 — "Path Integrity Edition".
+ * #ЗАЧЕМ: Тотальная сверка путей с music-assets.txt и assets_list.txt.
+ * #ЧТО: Исправлены пути к перкуссии (перенос в /assets/music/perc/).
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -18,7 +19,7 @@ const DRUM_SAMPLES: Record<string, string> = {
     '25696__walter_odington__hackney-hat-4': '/assets/drums/25696__walter_odington__hackney-hat-4.ogg',
     '25701__walter_odington__new-years-hat-1': '/assets/drums/25701__walter_odington__new-years-hat-1.ogg',
     '25702__walter_odington__new-years-hat-2': '/assets/drums/25702__walter_odington__new-years-hat-2.ogg',
-    'a-ride1': '/assets/drums/a-ride2.ogg',
+    'a-ride1': '/assets/drums/a-ride1.ogg',
     'a-ride2': '/assets/drums/a-ride2.ogg',
     'a-ride3': '/assets/drums/a-ride3.ogg',
     'a-ride4': '/assets/drums/a-ride4.ogg',
@@ -29,7 +30,7 @@ const DRUM_SAMPLES: Record<string, string> = {
     'cajon_kick': '/assets/drums/cajon_kick.ogg',
     'closed_hi_hat_ghost': '/assets/drums/closed_hi_hat_ghost.ogg',
     'cowbell': '/assets/drums/cowbell.ogg',
-    'crash2': '/assets/drums/a-ride2.ogg',
+    'crash2': '/assets/drums/crash2.ogg',
     'cymbal1': '/assets/drums/cymbal1.ogg',
     'cymbal2': '/assets/drums/cymbal2.ogg',
     'cymbal3': '/assets/drums/cymbal3.ogg',
@@ -47,21 +48,24 @@ const DRUM_SAMPLES: Record<string, string> = {
     'midtom_soft': '/assets/drums/midtom_soft.ogg',
     'open_hh_bottom2': '/assets/drums/open_hh_bottom2.ogg',
     'open_hh_top2': '/assets/drums/open_hh_top2.ogg',
-    'perc-001': '/assets/drums/perc-001.ogg',
-    'perc-002': '/assets/drums/perc-002.ogg',
-    'perc-003': '/assets/drums/perc-003.ogg',
-    'perc-004': '/assets/drums/perc-004.ogg',
-    'perc-005': '/assets/drums/perc-005.ogg',
-    'perc-006': '/assets/drums/perc-006.ogg',
-    'perc-007': '/assets/drums/perc-007.ogg',
-    'perc-008': '/assets/drums/perc-008.ogg',
-    'perc-009': '/assets/drums/perc-009.ogg',
-    'perc-010': '/assets/drums/perc-010.ogg',
-    'perc-011': '/assets/drums/perc-011.ogg',
-    'perc-012': '/assets/drums/perc-012.ogg',
-    'perc-013': '/assets/drums/perc-013.ogg',
-    'perc-014': '/assets/drums/perc-014.ogg',
-    'perc-015': '/assets/drums/perc-015.ogg',
+    
+    // #ЗАЧЕМ: Эти сэмплы находятся в /assets/music/perc/ согласно music-assets.txt
+    'perc-001': '/assets/music/perc/perc-001.ogg',
+    'perc-002': '/assets/music/perc/perc-002.ogg',
+    'perc-003': '/assets/music/perc/perc-003.ogg',
+    'perc-004': '/assets/music/perc/perc-004.ogg',
+    'perc-005': '/assets/music/perc/perc-005.ogg',
+    'perc-006': '/assets/music/perc/perc-006.ogg',
+    'perc-007': '/assets/music/perc/perc-007.ogg',
+    'perc-008': '/assets/music/perc/perc-008.ogg',
+    'perc-009': '/assets/music/perc/perc-009.ogg',
+    'perc-010': '/assets/music/perc/perc-010.ogg',
+    'perc-011': '/assets/music/perc/perc-011.ogg',
+    'perc-012': '/assets/music/perc/perc-012.ogg',
+    'perc-013': '/assets/music/perc/perc-013.ogg',
+    'perc-014': '/assets/music/perc/perc-014.ogg',
+    'perc-015': '/assets/music/perc/perc-015.ogg',
+    
     'ride': '/assets/drums/ride.ogg',
     'ride_wetter': '/assets/drums/ride_wetter.ogg',
     'snare_ghost_note': '/assets/drums/snare_ghost_note.ogg',
@@ -156,7 +160,6 @@ export class DrumMachine {
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.preamp = this.audioContext.createGain();
-        // #ЗАЧЕМ: Увеличение системной громкости ударных в 2 раза (было 0.95).
         this.preamp.gain.value = 1.9;
         this.preamp.connect(destination);
     }
@@ -215,9 +218,8 @@ export class DrumMachine {
             let velocity = event.weight;
             const isFill = event.params?.isFill === true;
             
-            // #ЗАЧЕМ: ПЛАН №3170. Резкое снижение громкости перкуссии.
             if (sampleName.startsWith('perc-')) {
-                velocity *= isFill ? 0.4 : 0.3; // Снижено в 2.6 раза для баланса с киком
+                velocity *= isFill ? 0.4 : 0.3; 
             } else if (sampleName.includes('ride') || sampleName.includes('crash')) {
                 velocity *= isFill ? 1.2 : 1.0;
             }
