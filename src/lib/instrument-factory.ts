@@ -1,7 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V19.6 — "Cabinet Emulation".
- * #ЗАЧЕМ: Реализация ПЛАНА №3503 (Часть 3 и 4). Улучшение гитарных тембров.
- * #ЧТО: Внедрена атака медиатора (12мс), затухание гармоник и эмуляция кабинета (2.8кГц).
+ * @fileOverview Центральная фабрика инструментов V20.0 — "Strict Type Quotas".
+ * #ЗАЧЕМ: Реализация ПЛАНА №3505. Лимит в 12 голосов для электрогитар глобально.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -141,6 +140,17 @@ export const collectExpiredVoices = (audioCtxTime: number) => {
   }
 };
 
+/**
+ * #ЗАЧЕМ: ПЛАН №3505. Лимит голосов по типу.
+ */
+const enforceTypeLimit = (type: string, max: number) => {
+  const typedVoices = Array.from(globalActiveVoices).filter(v => v.type === type && !v.disposed);
+  if (typedVoices.length <= max) return;
+  const toKillCount = typedVoices.length - max;
+  typedVoices.sort((a, b) => (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0));
+  typedVoices.slice(0, toKillCount).forEach(v => deepCleanup(v, true));
+};
+
 export const enforceVoiceLimit = () => {
   if (globalActiveVoices.size <= globalVoiceLimit) return;
   const toKillCount = globalActiveVoices.size - globalVoiceLimit;
@@ -249,7 +259,7 @@ const transientCache = new WeakMap<AudioContext, Map<string, AudioBuffer>>();
 const buildProceduralTransient = (ctx: AudioContext, name: string, variant: number): AudioBuffer => {
   const spec = name === 'key_click'
     ? { dur: 0.006, decay: 0.0012, ping: 4200, pingMix: 0.45 }
-    : { dur: 0.012, decay: 0.0025, ping: 3200, pingMix: 0.30 };   // pick_strike, 12 мс на 3.2 кГц (ПЛАН №3503)
+    : { dur: 0.012, decay: 0.0025, ping: 3200, pingMix: 0.30 };
   const rand = mulberry32(hash32(TEXTURE_SEED, variant, name.length));
   const len = Math.max(8, Math.floor(ctx.sampleRate * spec.dur));
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -304,6 +314,8 @@ const createIndependentVoice = (
   role: string | null = null,
   extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
+  // #ЗАЧЕМ: ПЛАН №3505. Лимит 12 голосов для электрогитар.
+  if (type === 'guitar') enforceTypeLimit('guitar', 12);
   enforceVoiceLimit();
 
   const f0 = midiToHz(midi);
@@ -406,7 +418,6 @@ const createIndependentVoice = (
 
   if (extras?.vibBus && preset.vibrato) {
     const vg = ctx.createGain();
-    // #ЗАЧЕМ: ПЛАН №3503. Лимит глубины и задержка для гитары.
     const vDepth = type === 'guitar' ? clamp(preset.vibrato.depthCents ?? 0, 0, 6) : (preset.vibrato.depthCents ?? 0);
     const vDelay = type === 'guitar' ? Math.max(preset.vibrato.delay ?? 0.3, 0.5) : (preset.vibrato.delay ?? 0.3);
     
@@ -453,7 +464,6 @@ const createIndependentVoice = (
     filter.frequency.setValueAtTime(finalCutoff, now);
     filter.frequency.setTargetAtTime(finalCutoff * 0.6, now + 0.3, 1.2);
   } else if (type === 'guitar') {
-    // #ЗАЧЕМ: ПЛАН №3503. Pluck Harmonic Decay.
     filter.frequency.setValueAtTime(finalCutoff, now);
     filter.frequency.setTargetAtTime(finalCutoff * 0.45, now + 0.01, 0.5); 
   } else {
@@ -469,7 +479,6 @@ const createIndependentVoice = (
   chainHead = filter;
   nodes.push(filter);
 
-  // ───── TRANSIENT INJECTION (PLAN №3503) ─────
   const trAmount = preset.attackTransient ?? 0;
   const overQuota = globalActiveVoices.size > 0.8 * globalVoiceLimit;
   if (trAmount > 0.01 && !overQuota) {
@@ -554,8 +563,6 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   const hpf = ctx.createBiquadFilter();
   hpf.type = 'highpass';
   const mudCut = ctx.createBiquadFilter();
-  
-  // #ЗАЧЕМ: ПЛАН №3503 (Часть 4). Эмуляция кабинета для электрогитар.
   const cabFilter = ctx.createBiquadFilter();
 
   const pure = (BASS_PURITY_CHAIN && type === 'bass') ? currentPreset : null;
@@ -573,8 +580,6 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   };
   applyComp(pure);
 
-  const eqNodes: BiquadFilterNode[] = [];
-
   const resolveHpf = (p: any): number => {
     const override = p?.post?.hpf ?? p?.hpf;
     if (isFinite(override) && override >= 0) return override;
@@ -590,8 +595,6 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     mudCut.gain.setTargetAtTime(acoustic ? -6.0 : (type === 'bass' ? 0 : -3.5), now, 0.03);
     hpf.frequency.setTargetAtTime(resolveHpf(p), now, 0.03);
 
-    // #ЗАЧЕМ: ПЛАН №3503. Эмуляция гитарного кабинета.
-    // Электрогитары получают "рык" на 2.8кГц (+4дБ), остальные — нейтральны.
     const isElectricGuitar = type === 'guitar' && (p.drive?.amount > 0 || p.drive?.type);
     if (isElectricGuitar) {
         cabFilter.type = 'peaking';
@@ -673,12 +676,8 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   if (makeup) { head.connect(makeup); head = makeup; }
   head.connect(hpf);
   hpf.connect(mudCut);
-  
-  // #ЗАЧЕМ: ПЛАН №3503. Сигнальная цепь кабинета.
   mudCut.connect(cabFilter);
   let tail: AudioNode = cabFilter;
-  
-  eqNodes.forEach(n => { tail.connect(n); tail = n; });
   tail.connect(panner);
   panner.connect(currentOut);
 
@@ -739,12 +738,12 @@ export async function buildMultiInstrument(ctx: AudioContext, {
       killOwn(true);
       [vibLfo, lfoOsc].forEach(osc => { try { osc?.stop(); } catch(e) {} });
       [instrumentGain, hpf, mudCut, cabFilter, panner, sharedDelay, feedback, delayMix,
-       comp, makeup, convolver, reverbWet, ...eqNodes, vibBus, lfoBus].forEach(n => n?.disconnect());
+       comp, makeup, convolver, reverbWet, vibBus, lfoBus].forEach(n => n?.disconnect());
       currentOut = null as any;
     },
     disconnect: () => { 
       [instrumentGain, hpf, mudCut, cabFilter, panner, sharedDelay, feedback, delayMix,
-       comp, makeup, convolver, reverbWet, ...eqNodes, vibBus, lfoBus].forEach(n => n?.disconnect()); 
+       comp, makeup, convolver, reverbWet, vibBus, lfoBus].forEach(n => n?.disconnect()); 
     },
     connect: (dest) => routeTo(dest || output)
   };

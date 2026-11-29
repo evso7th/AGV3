@@ -3,8 +3,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Сэмплер Yamaha CS-80 V5.0 — "Voice Quota & Stop Integrity".
- * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
+ * @fileOverview Сэмплер Yamaha CS-80 V6.0 — "Strict 12-Voice Limit".
+ * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -50,7 +50,7 @@ export class CS80GuitarSampler {
         this.outputTrim.connect(this.destination);
     }
 
-    private enforceSamplerQuota(maxAllowed = 24) {
+    private enforceSamplerQuota(maxAllowed = 12) {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
@@ -75,17 +75,18 @@ export class CS80GuitarSampler {
         try {
             const loadSample = async (url: string) => {
                 const arrayBuffer = await vault.fetch(url);
+                if (!arrayBuffer) return null;
                 return await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
             };
 
             const loadPromises: Promise<void>[] = [];
             for (let midi = 36; midi <= 96; midi++) {
                 loadPromises.push((async () => {
-                    const [norm, long] = await Promise.all([
-                        loadSample(getCS80Path(1, midi)),
-                        loadSample(getCS80Path(2, midi))
-                    ]);
-                    this.buffers.set(midi, { norm, long });
+                    const norm = await loadSample(getCS80Path(1, midi));
+                    const long = await loadSample(getCS80Path(2, midi));
+                    if (norm && long) {
+                        this.buffers.set(midi, { norm, long });
+                    }
                 })());
             }
 

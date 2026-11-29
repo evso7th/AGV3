@@ -6,39 +6,9 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V5.9 — "Voice Quota & Stop Integrity".
- * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
+ * @fileOverview Сэмплер Telecaster V6.0 — "Strict 12-Voice Limit".
+ * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
  */
-
-const TELECASTER_SAMPLES: Record<string, string> = {
-    'c6': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C6.ogg',
-    'b5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B5.ogg',
-    'a5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A5.ogg',
-    'g5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G5.ogg',
-    'f5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F5.ogg',
-    'e5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E5.ogg',
-    'd5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_D5.ogg',
-    'c5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C5.ogg',
-    'b4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B4.ogg',
-    'a4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A4.ogg',
-    'g4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G4.ogg',
-    'f4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F4.ogg',
-    'e4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E4.ogg',
-    'd4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_D4.ogg',
-    'c4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C4.ogg',
-    'b3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B3.ogg',
-    'a3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A3.ogg',
-    'g3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G3.ogg',
-    'f3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F3.ogg',
-    'e3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E3.ogg',
-    'd3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_D3.ogg',
-    'c3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C3.ogg',
-    'b2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B2.ogg',
-    'a2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A2.ogg',
-    'g2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G2.ogg',
-    'f2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F2.ogg',
-    'e2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E2.ogg',
-};
 
 type SamplerInstrument = {
     buffers: Map<number, AudioBuffer>;
@@ -88,7 +58,7 @@ export class TelecasterGuitarSampler {
         this.outputTrim.connect(this.destination);
     }
 
-    private enforceSamplerQuota(maxAllowed = 24) {
+    private enforceSamplerQuota(maxAllowed = 12) {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
@@ -111,7 +81,35 @@ export class TelecasterGuitarSampler {
     }
 
     async init(): Promise<boolean> {
-        return this.loadInstrument('telecaster', TELECASTER_SAMPLES);
+        return this.loadInstrument('telecaster', {
+            'c6': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C6.ogg',
+            'b5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B5.ogg',
+            'a5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A5.ogg',
+            'g5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G5.ogg',
+            'f5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F5.ogg',
+            'e5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E5.ogg',
+            'd5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_D5.ogg',
+            'c5': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C5.ogg',
+            'b4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B4.ogg',
+            'a4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A4.ogg',
+            'g4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G4.ogg',
+            'f4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F4.ogg',
+            'e4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E4.ogg',
+            'd4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_D4.ogg',
+            'c4': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C4.ogg',
+            'b3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B3.ogg',
+            'a3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A3.ogg',
+            'g3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G3.ogg',
+            'f3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F3.ogg',
+            'e3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E3.ogg',
+            'd3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_D3.ogg',
+            'c3': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_C3.ogg',
+            'b2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_B2.ogg',
+            'a2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_A2.ogg',
+            'g2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_G2.ogg',
+            'f2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_F2.ogg',
+            'e2': '/assets/acoustic_guitar_samples/telecaster/TELECASTER_E2.ogg',
+        });
     }
 
     async loadInstrument(instrumentName: 'telecaster', sampleMap: Record<string, string>): Promise<boolean> {
@@ -144,13 +142,13 @@ export class TelecasterGuitarSampler {
     }
     
     public schedule(notes: Note[], time: number, tempo: number = 120, isTransientMode: boolean = false) {
-        const instrument = this.instruments.get('telecaster');
-        if (!this.isInitialized || !instrument) return;
+        if (!this.isInitialized) return;
         notes.forEach(note => {
             if (!isTransientMode && note.technique && (note.technique.startsWith('F_') || note.technique.startsWith('S_'))) {
                 this.playPattern(instrument, note, time, tempo);
             } else {
-                this.playSingleNote(instrument, note, time, isTransientMode);
+                const instrument = this.instruments.get('telecaster');
+                if (instrument) this.playSingleNote(instrument, note, time, isTransientMode);
             }
         });
     }
