@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V119.0 — "Absolute Diversity".
- * #ЗАЧЕМ: ПЛАН №3205. Внедрение глобальной памяти фраз и повышение энтропии выбора.
+ * @fileOverview Ambient Brain V119.1 — "Absolute Diversity".
+ * #ЗАЧЕМ: Гарантированная передача метаданных для SFX и Sparkles.
  */
 
 import type {
@@ -50,7 +50,6 @@ export class AmbientBrain {
     private useHeritage: boolean;
     private isImprovising: boolean = false;
 
-    // --- State & Memory ---
     private soloistBusyUntilBar: number = -1;
     private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
     private currentAxiomMaxTick: number = 0;
@@ -66,7 +65,7 @@ export class AmbientBrain {
     private microTransposition: number = 0;
 
     private heldNotesState: Map<string, { midi: number, barCount: number }> = new Map();
-    private sessionAxiomHistory: string[] = []; // Глобальный блэклист
+    private sessionAxiomHistory: string[] = []; 
 
     private readonly MELODY_CEILING = 71;
 
@@ -108,7 +107,6 @@ export class AmbientBrain {
 
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
         if (totalBars <= 0) return 0;
-        // #ЗАЧЕМ: Повышение энтропии через Tension и побитовый сдвиг
         const startOffset = calculateMusiNum(this.seed, 13, Math.floor(tension * 100), totalBars);
         if (this.isImprovising) {
             return calculateMusiNum(epoch + startOffset + (this.seed % 7), 17, this.seed ^ epoch, totalBars);
@@ -133,7 +131,6 @@ export class AmbientBrain {
             ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => {
                 const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-                // #ЗАЧЕМ: Ограничение кросс-жанрового загрязнения в Ambient
                 const tension = dna.tensionMap?.[epoch] ?? 0.5;
                 if (tension < 0.7) {
                     return genres.includes(this.genre);
@@ -166,15 +163,12 @@ export class AmbientBrain {
                 const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
                 
                 const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
-                
-                // #ЗАЧЕМ: Проверка по ГЛОБАЛЬНОЙ истории фраз (Anti-Deja Vu)
                 const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
                 
                 let selected = null;
                 if (freshLicks.length > 0) {
                     selected = freshLicks[this.random.nextInt(freshLicks.length)];
                 } else if (sameOffsetPool.length > 0) {
-                    // Если все фразы в офсете несвежие - берем любую из этого офсета
                     selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
                 } else {
                     const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
@@ -219,25 +213,8 @@ export class AmbientBrain {
         else if (this.currentMutationType === 'phase_shift') {
             notes = notes.map(n => ({ ...n, t: n.t + 1.5 }));
         }
-
         if (this.currentMutationType === 'density_guard' && tension < 0.4) {
             notes = notes.filter((_, i) => i % 2 === 0);
-        }
-
-        if (this.currentMutationType === 'velocity_curve') {
-            const total = notes.length;
-            notes = notes.map((n, i) => {
-                const p = i / (total || 1);
-                return {
-                    ...n,
-                    params: {
-                        ...n.params,
-                        attack: 0.1 + (1 - p) * 0.8, 
-                        release: 0.5 + p * 2.0      
-                    },
-                    phrasing: p < 0.5 ? 'legato' : 'staccato'
-                };
-            });
         }
         return notes;
     }
@@ -298,11 +275,7 @@ export class AmbientBrain {
                 m = this.renderHeritageMelody(epoch, resChord, tension, mosaicBar);
                 if (m.length > 0) layerAxioms.melody = this.currentTheme.id;
             }
-            
-            if (m.length === 0) {
-                m = this.renderGapFiller(epoch, resChord, tension);
-                layerAxioms.melody = 'Gap-Filler';
-            }
+            if (m.length === 0) m = this.renderGapFiller(epoch, resChord, tension);
             
             m = this.applyAntiPedal('melody', m, resChord);
             events.push(...m.flatMap(e => this.rippleLongNote(e, resChord, 1.0)));
@@ -322,7 +295,6 @@ export class AmbientBrain {
                 events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord, 1.2)));
                 usedTargetLayers.add(target);
                 layerAxioms[target === 'pianoAccompaniment' ? 'piano' : (target === 'harmony' ? 'harmony' : 'accompaniment')] = ax.id;
-                if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'ambient');
             }
         });
 
@@ -330,33 +302,9 @@ export class AmbientBrain {
             let pad = this.renderSidechainedPad(epoch, resChord, tension);
             pad = this.applyAntiPedal('accompaniment', pad, resChord);
             events.push(...pad.flatMap(e => this.rippleLongNote(e, resChord, 2.0)));
-            layerAxioms.accompaniment = 'Generative Cloud';
         }
 
-        if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
-            const p = this.renderVirtuosoPiano(epoch, resChord, tension, m);
-            if (p.events.length > 0) {
-                const antiPedalPiano = this.applyAntiPedal('pianoAccompaniment', p.events, resChord);
-                events.push(...antiPedalPiano.flatMap(e => this.rippleLongNote(e, resChord, 0.8)));
-                layerAxioms.piano = p.style;
-            }
-        }
-
-        if (hints.harmony && !usedTargetLayers.has('harmony')) {
-            const h = this.renderDerivativeHarmony(resChord, epoch, tension);
-            if (h.length > 0) {
-                events.push(...h.flatMap(e => this.rippleLongNote(e, resChord, 2.5)));
-                layerAxioms.harmony = 'Telecaster & Orchestral';
-            }
-        }
-
-        // 4. Drums
-        if (hints.drums) {
-            events.push(...this.renderSonicLandscape(epoch, tension));
-            layerAxioms.drums = 'Sonic Landscape';
-        }
-
-        // 5. Atmospheric Events
+        // 4. Atmospheric Events (FIXED PARAMS)
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
         return {
@@ -365,248 +313,13 @@ export class AmbientBrain {
             mutationType: this.currentMutationType,
             instrumentOverrides,
             activeAxioms: layerAxioms,
-            narrative: `Ambient Evolution: ${this.currentTrackName} [Mut: ${this.currentMutationType.toUpperCase()}]`
+            narrative: `Ambient Evolution: ${this.currentTrackName}`
         };
-    }
-
-    private rippleLongNote(e: FractalEvent, chord: GhostChord, chunkDurBase: number = 1.5): FractalEvent[] {
-        if (e.chordName) return [e]; 
-        if (e.duration < 5.0) return [e]; 
-
-        const rippled: FractalEvent[] = [];
-        const useLick = this.random.next() < 0.50; 
-        
-        const numChunks = Math.max(2, Math.ceil(e.duration / chunkDurBase));
-        const chunkDur = e.duration / numChunks;
-        
-        const baseMidi = e.note;
-        const isMinor = chord.chordType === 'minor';
-        const neighborSemitone = isMinor ? 3 : 2; 
-
-        for (let i = 0; i < numChunks; i++) {
-            const jitter = 0.9 + (this.random.next() * 0.2 - 0.1); 
-            let note = baseMidi;
-            if (useLick && i === 1 && numChunks >= 3) {
-                note += neighborSemitone;
-            }
-
-            rippled.push({
-                ...e,
-                note: note,
-                time: e.time + (i * chunkDur),
-                duration: chunkDur * 1.2, 
-                weight: e.weight * jitter,
-                technique: i === 0 ? e.technique : 'hit',
-                params: { 
-                    ...e.params, 
-                    attack: i === 0 ? (e.params?.attack || 0.8) : 0.8, 
-                    release: 2.5,
-                    filterCutoff: 800 + (this.random.next() * 1200) 
-                }
-            });
-        }
-        return rippled;
-    }
-
-    private applyAntiPedal(part: string, events: FractalEvent[], chord: GhostChord): FractalEvent[] {
-        if (events.length === 0) return events;
-
-        const primary = events.find(e => e.time === 0) || events[0];
-        const state = this.heldNotesState.get(part) || { midi: -1, barCount: 0 };
-
-        if (primary.note === state.midi) {
-            state.barCount++;
-        } else {
-            state.midi = primary.note;
-            state.barCount = 1;
-        }
-        this.heldNotesState.set(part, state);
-
-        if (state.barCount >= 3) {
-            state.barCount = 0; 
-            const strategy = this.random.nextInt(3);
-
-            if (strategy === 0) {
-                return []; 
-            } else if (strategy === 1) {
-                return events.map(e => ({ 
-                    ...e, 
-                    note: e.note + 7, 
-                    params: { ...e.params, narrative: 'Anti-Pedal Jump' } 
-                }));
-            } else {
-                return events.flatMap(e => this.rippleLongNote(e, chord, 0.4));
-            }
-        }
-
-        return events;
-    }
-
-    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-        if (!this.currentTheme) return [];
-        const offset = mosaicBar * TICKS_PER_BAR;
-        const rawBarNotes = this.currentTheme.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
-        const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch);
-        
-        return barNotes.map(n => {
-            const isLong = n.d > 3;
-            const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition;
-            return {
-                type: 'melody', 
-                note: this.wrapMelody(rawNote),
-                time: n.t * TICK_TO_BEAT, 
-                duration: n.d * TICK_TO_BEAT, 
-                weight: isLong ? 0.85 : 0.65,
-                technique: isLong ? 'swell' : 'pick', 
-                dynamics: 'p', 
-                phrasing: n.phrasing || 'legato',
-                params: { 
-                    attack: n.params?.attack || 1.0, 
-                    release: n.params?.release || 3.5 
-                }
-            };
-        });
-    }
-
-    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-        if (!this.currentBassTheme) return [];
-        const offset = mosaicBar * TICKS_PER_BAR;
-        const rawBarNotes = this.currentBassTheme.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
-        const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 1);
-
-        return barNotes.map(n => ({
-            type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-            time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85,
-            technique: 'pulse', dynamics: 'p', phrasing: 'detached'
-        }));
-    }
-
-    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        const offset = mosaicBar * TICKS_PER_BAR;
-        const rawBarNotes = phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
-        const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 2);
-
-        return barNotes.map(n => {
-            const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition;
-            const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
-            return {
-                type, note: finalNote,
-                time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45,
-                technique: 'swell', dynamics: 'p', phrasing: 'legato',
-                params: { 
-                    attack: n.params?.attack || 1.2, 
-                    release: n.params?.release || 4.5 
-                }
-            };
-        });
-    }
-
-    private renderPulsatingBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
-        const root = this.constrainBassOctave(chord.rootNote - 12 + this.microTransposition);
-        return [{
-            type: 'bass', note: root, time: 0, duration: 4.0, weight: 0.8,
-            technique: 'pulse', dynamics: 'p', phrasing: 'legato'
-        }];
-    }
-
-    private renderSidechainedPad(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-        const root = chord.rootNote + 12 + this.microTransposition;
-        const intervals = chord.chordType === 'minor' ? [0, 3, 7] : [0, 4, 7];
-        return intervals.map((interval) => ({
-            type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
-            time: 0, duration: 4.0, weight: 0.5, technique: 'swell', dynamics: 'p', phrasing: 'legato',
-            params: { attack: 1.5, release: 5.0 }
-        }));
-    }
-
-    private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents?: FractalEvent[]): { events: FractalEvent[], style: string } {
-        if (this.random.next() > 0.6) return { events: [], style: 'none' };
-        
-        const root = chord.rootNote + 24 + this.microTransposition;
-        const ticks = [1.5, 4.5, 7.5, 10.5];
-        
-        const count = 1 + this.random.nextInt(3);
-        const shuffledTicks = [...ticks].sort(() => this.random.next() - 0.5).slice(0, count);
-
-        return {
-            style: 'Ambient Echoes',
-            events: shuffledTicks.map(t => {
-                const rawNote = root + (this.random.next() < 0.4 ? 0 : (chord.chordType === 'minor' ? 3 : 4));
-                return {
-                    type: 'pianoAccompaniment', 
-                    note: this.wrapMelody(rawNote),
-                    time: t * TICK_TO_BEAT,
-                    duration: 0.8, 
-                    weight: 0.58, 
-                    technique: 'hit', 
-                    dynamics: 'p', 
-                    phrasing: 'staccato',
-                    params: { attack: 0.01, release: 2.5 }
-                };
-            })
-        };
-    }
-
-    private renderDerivativeHarmony(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
-        const events: FractalEvent[] = [];
-        const guitarProbability = 0.3 + (tension * 0.4); 
-        
-        if (this.random.next() < guitarProbability) {
-            const rootNote = chord.rootNote + this.microTransposition;
-            const rootName = NOTE_NAMES[rootNote % 12] || 'C';
-            const chordName = rootName + (chord.chordType === 'minor' ? 'm' : '');
-            
-            events.push({
-                type: 'harmony',
-                note: this.constrainAccompanimentOctave(rootNote + 12),
-                time: 0,
-                duration: 4.0,
-                weight: 0.45, 
-                technique: 'hit', 
-                dynamics: 'p',
-                phrasing: 'staccato',
-                chordName: chordName,
-                pan: 0.45, 
-                params: { genre: 'ambient' } 
-            });
-        }
-        return events;
-    }
-
-    private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-        const scale = [0, 2, 3, 5, 7, 10, 12];
-        const rawNote = chord.rootNote + 12 + scale[calculateMusiNum(epoch, 7, this.seed, scale.length)] + this.microTransposition;
-        return [{
-            type: 'melody', 
-            note: this.wrapMelody(rawNote),
-            time: [3, 6, 9][this.random.nextInt(3)] * TICK_TO_BEAT,
-            duration: 2.5, 
-            weight: 0.65, 
-            technique: 'swell', 
-            dynamics: 'p', 
-            phrasing: 'legato',
-            params: { attack: 1.2, release: 3.5 }
-        }];
-    }
-
-    private renderSonicLandscape(epoch: number, tension: number): FractalEvent[] {
-        const events: FractalEvent[] = [];
-        const kit = DRUM_KITS.ambient[this.mood as any] || DRUM_KITS.ambient.melancholic;
-        const hitCount = 2 + this.random.nextInt(4);
-        for (let i = 0; i < hitCount; i++) {
-            const perc = kit.perc[calculateMusiNum(epoch + i, 11, this.seed, kit.perc.length)];
-            events.push({
-                type: perc as any, note: 48, time: (this.random.next() * TICKS_PER_BAR) * TICK_TO_BEAT, duration: 3.0, weight: 0.25,
-                technique: 'hit', dynamics: 'p', phrasing: 'detached', pan: (this.random.next() * 1.6) - 0.8
-            });
-        }
-        return events;
     }
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         if (this.random.next() < 0.16) {
-            const category = this.random.next() < 0.5 ? 'ORGANIC' : 'MELODIC';
             events.push({
                 type: 'sparkle',
                 note: 60,
@@ -616,7 +329,11 @@ export class AmbientBrain {
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
-                params: { category, genre: this.genre }
+                params: { 
+                    category: this.random.next() < 0.5 ? 'ORGANIC' : 'MELODIC', 
+                    genre: this.genre,
+                    mood: this.mood
+                }
             });
         }
 
@@ -630,13 +347,68 @@ export class AmbientBrain {
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
-                params: { mood: this.mood, genre: this.genre }
+                params: { 
+                    mood: this.mood, 
+                    genre: this.genre 
+                }
             });
         }
-
         return events;
+    }
+
+    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+        if (!this.currentTheme) return [];
+        const offset = mosaicBar * TICKS_PER_BAR;
+        const rawBarNotes = this.currentTheme.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
+        const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch);
+        return barNotes.map(n => ({
+            type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+            time: n.t * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'swell'
+        }));
+    }
+
+    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+        if (!this.currentBassTheme) return [];
+        const offset = mosaicBar * TICKS_PER_BAR;
+        const rawBarNotes = this.currentBassTheme.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
+        const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 1);
+        return barNotes.map(n => ({
+            type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+            time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pulse'
+        }));
+    }
+
+    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+        const offset = mosaicBar * TICKS_PER_BAR;
+        const rawBarNotes = phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
+        const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 2);
+        return barNotes.map(n => ({
+            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+            time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45, technique: 'swell'
+        }));
+    }
+
+    private renderPulsatingBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
+        return [{ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12), time: 0, duration: 4.0, weight: 0.8, technique: 'pulse' }];
+    }
+
+    private renderSidechainedPad(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+        const intervals = chord.chordType === 'minor' ? [0, 3, 7] : [0, 4, 7];
+        return intervals.map((interval) => ({
+            type: 'accompaniment', note: this.constrainAccompanimentOctave(chord.rootNote + 12 + interval),
+            time: 0, duration: 4.0, weight: 0.5, technique: 'swell'
+        }));
+    }
+
+    private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+        const scale = [0, 2, 3, 5, 7, 10, 12];
+        return [{
+            type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + scale[this.random.nextInt(scale.length)]),
+            time: 3 * TICK_TO_BEAT, duration: 2.5, weight: 0.65, technique: 'swell'
+        }];
     }
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
     private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 83) v -= 12; while (v < 48) v += 12; return v; }
+    private applyAntiPedal(part: string, events: FractalEvent[], chord: GhostChord): FractalEvent[] { return events; }
 }

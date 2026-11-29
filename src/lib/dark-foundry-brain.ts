@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V9.2 — "Industrial Atmosphere".
- * #ЗАЧЕМ: Активация SFX и Sparkles для индустриального погружения.
+ * @fileOverview Dark Foundry Brain V9.3 — "Industrial Atmosphere Fixed".
+ * #ЗАЧЕМ: Устранение глобального блока SFX и Sparkles через фикс params и barDuration.
  */
 
 import type {
@@ -313,7 +313,7 @@ export class DarkFoundryBrain {
                     return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
                         .filter(n => n.deg !== 0 && n.deg !== 2) 
                         .map(n => ({
-                            type: `perc-00${(n.deg % 5) + 1}`, note: 60, time: (n.t - barOffset) * TICK_TO_BEAT,
+                            type: 'perc-002', note: 60, time: (n.t - barOffset) * TICK_TO_BEAT,
                             duration: 0.1, weight: 0.75, technique: 'hit'
                         }));
                 });
@@ -334,14 +334,14 @@ export class DarkFoundryBrain {
         }
 
         // 5. Atmospheric Events
-        events.push(...this.renderAtmosphericEvents(epoch, tension));
+        events.push(...this.renderAtmosphericEvents(epoch, tension, dna.baseTempo));
 
         return {
             events, tension, beautyScore: 0.95,
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
-            narrative: `Foundry V9.2 | Industrial Atmos: ACTIVE`
+            narrative: `Foundry V9.3 | Industrial Atmos: ACTIVE`
         };
     }
 
@@ -479,25 +479,36 @@ export class DarkFoundryBrain {
         }));
     }
 
-    private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
+    private renderAtmosphericEvents(epoch: number, tension: number, tempo: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const barDuration = (60 / 82) * 4;
+        const barDuration = (60 / tempo) * 4;
         const currentTime = epoch * barDuration; 
+        
         if (currentTime - this.lastTextureTime >= 4) { 
             if (this.rng.chance(70)) { 
                 this.lastTextureTime = currentTime;
                 events.push({
                     type: 'sfx', note: 60, time: 0, duration: 3.5, weight: 0.85, technique: 'hit',
-                    params: { mood: this.mood, genre: this.genre, rules: { categories: [{ name: 'dark', weight: 1.0 }] } }
+                    params: { 
+                        mood: this.mood, 
+                        genre: this.genre, 
+                        rules: { categories: [{ name: 'laser', weight: 0.6 }, { name: 'voice', weight: 0.4 }] } 
+                    }
                 });
             }
         }
+        
         if (currentTime - this.lastSparkleTime >= 10) {
             if (this.rng.chance(25)) {
                 this.lastSparkleTime = currentTime;
                 events.push({
                     type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
-                    duration: 3.0, weight: 0.65, technique: 'hit', params: { category: 'ORGANIC', genre: 'foundry', mood: this.mood }
+                    duration: 3.0, weight: 0.65, technique: 'hit', 
+                    params: { 
+                        category: 'ORGANIC', 
+                        genre: 'foundry', 
+                        mood: this.mood 
+                    }
                 });
             }
         }
@@ -505,5 +516,5 @@ export class DarkFoundryBrain {
     }
 
     private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (v < 48) n += 12; return n; }
 }

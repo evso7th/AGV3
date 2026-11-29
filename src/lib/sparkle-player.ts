@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Плеер текстур V15.4 — "Voice Quota & Stop Integrity".
- * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
+ * @fileOverview Плеер текстур V15.5 — "Global Accessibility Fix".
+ * #ЗАЧЕМ: Устранение лишних блокировок и улучшение выбора пула.
  */
 
 export class SparklePlayer {
@@ -22,11 +22,11 @@ export class SparklePlayer {
         this.gainNode = this.audioContext.createGain();
         
         this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 0.225; 
+        this.preamp.gain.value = 0.35; // Увеличен преамп для прозрачности
 
         this.hpf = this.audioContext.createBiquadFilter();
         this.hpf.type = 'highpass';
-        this.hpf.frequency.value = 150;
+        this.hpf.frequency.value = 200;
 
         this.preamp.connect(this.hpf);
         this.hpf.connect(this.gainNode);
@@ -68,6 +68,7 @@ export class SparklePlayer {
             await Promise.all(loadTasks);
             this.isInitialized = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
+            console.log('[SparklePlayer] Buffers loaded: Melodic:', this.melodicBuffers.length, 'Organic:', this.organicBuffers.length);
         } catch (e) {
             console.warn('[SparklePlayer] Init error:', e);
         }
@@ -85,12 +86,16 @@ export class SparklePlayer {
 
     public playRandomSparkle(time: number, genre?: Genre, mood?: Mood, category?: 'MELODIC' | 'ORGANIC') {
         if (!this.isInitialized) return;
-        if (genre === 'blues' || genre === 'reggae') return;
 
+        // ПЛАН №3060: Либерализация. Удалена блокировка жанров.
+        
         let samplePool: AudioBuffer[] = [];
-        if (category) {
-            samplePool = category === 'MELODIC' ? this.melodicBuffers : this.organicBuffers;
+        if (category === 'MELODIC') {
+            samplePool = this.melodicBuffers;
+        } else if (category === 'ORGANIC') {
+            samplePool = this.organicBuffers;
         } else {
+            // Умный выбор пула на основе жанра
             const melodicChance = (genre === 'ambient' || genre === 'psybient') ? 0.35 : 0.7;
             samplePool = Math.random() < melodicChance ? this.melodicBuffers : this.organicBuffers;
         }
@@ -109,15 +114,14 @@ export class SparklePlayer {
         source.connect(voiceGain).connect(this.preamp);
         
         const now = Math.max(time, this.audioContext.currentTime);
-        const duration = 4.0;
-        const stopTime = now + duration + 2.0;
+        const duration = Math.min(buffer.duration, 5.0); // Защита от слишком длинных файлов
 
         voiceGain.gain.setValueAtTime(0, now);
         voiceGain.gain.linearRampToValueAtTime(1.0, now + 0.05);
         voiceGain.gain.setTargetAtTime(0.0001, now + duration, 0.5);
 
         source.start(now);
-        source.stop(stopTime);
+        source.stop(now + duration + 1.0);
 
         this.activeSources.add(source);
         source.onended = () => {

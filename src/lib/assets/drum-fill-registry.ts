@@ -1,31 +1,20 @@
 /**
- * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.1
- * #ЗАЧЕМ: ПЛАН №2150 — "Call & Response" Protocol.
- * #ЧТО: 1. Добавлен Melody Guard: сбивка отменяется, если мелодия активна.
- *       2. Добавлены виртуозные паттерны на основе нотной транскрипции (Linear Six, Sync Accents).
- *       3. ПЛАН №1820: Интенсификация сбивок для Trance/Foundry (каждые 4 такта, без Melody Guard).
+ * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.2
+ * #ЗАЧЕМ: Устранение ложного срабатывания фильтра на SFX и Sparkles.
  */
 
 import type { FractalEvent, Technique } from '@/types/music';
 import { TICK_TO_BEAT } from '../music-theory';
 
-// ──────────────────────────────────────────────────────────────
-// ⚙️ ДЕКЛАРАТИВНАЯ КОНФИГУРАЦИЯ
-// ──────────────────────────────────────────────────────────────
-
 export const FILL_CONFIG = {
     triggerEveryNBars: 8,       
-    tranceTriggerEveryNBars: 4,  // #ЗАЧЕМ: ПЛАН №1820. Удвоенная частота для транса.
+    tranceTriggerEveryNBars: 4,  
     tensionThreshold: 0.85,     
     historyLimit: 6,            
     excludedGenres: ['ambient'], 
     defaultVelocity: 1.25,
-    melodyGuardThreshold: 6     // Тик, после которого наличие мелодии блокирует сбивку
+    melodyGuardThreshold: 6     
 };
-
-// ──────────────────────────────────────────────────────────────
-// 🥁 РЕЕСТР ПАТТЕРНОВ (ПО НОТАМ)
-// ──────────────────────────────────────────────────────────────
 
 type FillPattern = {
     id: string;
@@ -34,7 +23,7 @@ type FillPattern = {
 
 export const FILL_PATTERNS: { straight: FillPattern[], shuffle: FillPattern[] } = {
     straight: [
-        { id: 'S_LINEAR_SIX', events: [ // Линейная шестерка (Линия 1 в нотах)
+        { id: 'S_LINEAR_SIX', events: [ 
             { t: 6, d: 1, type: 'drum_snare', v: 1.1 },
             { t: 7, d: 1, type: 'drum_snare', v: 0.9 },
             { t: 8, d: 1, type: 'drum_Sonor_Classix_High_Tom', v: 1.0 },
@@ -42,7 +31,7 @@ export const FILL_PATTERNS: { straight: FillPattern[], shuffle: FillPattern[] } 
             { t: 10, d: 1, type: 'drum_Sonor_Classix_Mid_Tom', v: 1.2 },
             { t: 11, d: 1, type: 'drum_Sonor_Classix_Low_Tom', v: 1.3 }
         ]},
-        { id: 'S_SYNC_ACCENTS', events: [ // Синкопированные акценты (Линия 2)
+        { id: 'S_SYNC_ACCENTS', events: [ 
             { t: 6, d: 1.5, type: 'drum_kick_reso', v: 1.3 },
             { t: 6, d: 1.5, type: 'drum_ride_wetter', v: 1.4 },
             { t: 7.5, d: 1.5, type: 'drum_snare', v: 1.1 },
@@ -59,7 +48,7 @@ export const FILL_PATTERNS: { straight: FillPattern[], shuffle: FillPattern[] } 
         ]}
     ],
     shuffle: [
-        { id: 'T_RUDIMENT_FLOW', events: [ // Рудиментарный поток (Линия 3)
+        { id: 'T_RUDIMENT_FLOW', events: [ 
             { t: 6, d: 1, type: 'drum_25693__walter_odington__hackney-hat-1', v: 0.8 },
             { t: 7, d: 1, type: 'drum_snare', v: 1.1 },
             { t: 8, d: 1, type: 'drum_snare', v: 0.7 },
@@ -89,10 +78,6 @@ export const FILL_PATTERNS: { straight: FillPattern[], shuffle: FillPattern[] } 
     ]
 };
 
-// ──────────────────────────────────────────────────────────────
-// 🕵️ ТЕНЕВОЙ ДИРИЖЕР
-// ──────────────────────────────────────────────────────────────
-
 export class ShadowDrummer {
     private static history: string[] = [];
 
@@ -107,23 +92,17 @@ export class ShadowDrummer {
 
         const isTrance = genre === 'psybient' || genre === 'foundry';
 
-        // --- 1. MELODY GUARD (CALL & RESPONSE) ---
-        // #ЗАЧЕМ: Сбивка — это ОТВЕТ. Если мелодия активна в конце такта, барабанщик молчит.
-        // #ЧТО: ПЛАН №1820. Для транса отключаем заслон, так как там наслоение - норма.
         const melodyInFillZone = !isTrance && events.some(e => {
             const type = Array.isArray(e.type) ? e.type : [e.type];
             return type.includes('melody') && e.time >= (FILL_CONFIG.melodyGuardThreshold * TICK_TO_BEAT);
         });
 
-        if (melodyInFillZone) {
-            return events;
-        }
+        if (melodyInFillZone) return events;
 
         const interval = isTrance ? FILL_CONFIG.tranceTriggerEveryNBars : FILL_CONFIG.triggerEveryNBars;
         const isTimeForFill = (barCount + 1) % interval === 0;
         const isExtremeTension = tension >= FILL_CONFIG.tensionThreshold;
         
-        // --- 2. PICKUP LOGIC (Bar BEFORE Fill) ---
         const isPreFill = (barCount + 2) % interval === 0;
         if (isPreFill) {
             const pickup: FractalEvent = {
@@ -139,7 +118,6 @@ export class ShadowDrummer {
             return [...events, pickup];
         }
 
-        // --- 3. LANDING LOGIC (Bar AFTER Fill) ---
         const isPostFill = barCount % interval === 0 && barCount > 0;
         if (isPostFill) {
             const landing: FractalEvent = {
@@ -157,7 +135,6 @@ export class ShadowDrummer {
 
         if (!isTimeForFill && !isExtremeTension) return events;
 
-        // --- 4. PATTERN SELECTION ---
         const poolType = (feel === 'shuffle' || genre === 'blues' || genre === 'reggae') ? 'shuffle' : 'straight';
         const pool = FILL_PATTERNS[poolType];
 
@@ -169,10 +146,11 @@ export class ShadowDrummer {
         this.history.push(picked.id);
         if (this.history.length > FILL_CONFIG.historyLimit) this.history.shift();
 
-        // Удаляем старые ударные в зоне филла
+        // ПЛАН №3080: Уточненная фильтрация. Удаляем только ударные, сохраняя SFX/Sparkles.
         const nonDrumEvents = events.filter(e => {
             const type = Array.isArray(e.type) ? e.type[0] : e.type;
-            return !type.startsWith('drum') && !type.startsWith('perc');
+            const t = String(type).toLowerCase();
+            return !t.startsWith('drum') && !t.startsWith('perc');
         });
 
         const fillEvents: FractalEvent[] = picked.events.map(fe => ({

@@ -2,8 +2,8 @@ import type { FractalEvent, Mood, Genre } from '@/types/fractal';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Менеджер SFX V15.4 — "Voice Quota & Stop Integrity".
- * #ЗАЧЕМ: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
+ * @fileOverview Менеджер SFX V15.5 — "Global Accessibility Fix".
+ * #ЗАЧЕМ: Исправление маппинга категорий (voice/laser) и защита от пустых параметров.
  */
 
 export class SfxSynthManager {
@@ -18,11 +18,11 @@ export class SfxSynthManager {
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
         this.preamp = this.context.createGain();
-        this.preamp.gain.value = 0.325;
+        this.preamp.gain.value = 0.45; // Увеличен базовый преамп для лучшей слышимости
 
         this.hpf = this.context.createBiquadFilter();
         this.hpf.type = 'highpass';
-        this.hpf.frequency.value = 150;
+        this.hpf.frequency.value = 120;
 
         this.preamp.connect(this.hpf);
         this.hpf.connect(destination);
@@ -60,6 +60,7 @@ export class SfxSynthManager {
             }
             this.isReady = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
+            console.log('[SfxManager] Initialized categories:', Array.from(this.buffers.keys()));
         } catch (e) {
             console.warn('[SfxSynthManager] Init error:', e);
         }
@@ -90,10 +91,8 @@ export class SfxSynthManager {
         source.connect(manualGain).connect(this.preamp);
         
         const now = Math.max(time, this.context.currentTime);
-        const stopTime = now + 10.0; // Safe limit for manual trigger
-
         source.start(now);
-        source.stop(stopTime);
+        source.stop(now + buffer.duration + 0.1);
 
         this.activeSources.add(source);
         source.onended = () => { 
@@ -110,14 +109,21 @@ export class SfxSynthManager {
         if (!this.isReady) return;
         events.forEach(event => {
             if (event.type !== 'sfx') return;
-            const { mood, genre, rules } = event.params as { mood: Mood, genre: Genre, rules?: { categories: { name: string; weight: number }[] } };
+            
+            // Безопасное извлечение параметров
+            const p = event.params || {};
+            const mood = p.mood;
+            const genre = p.genre;
+            const rules = p.rules;
             
             const category = this.getCategoryForContext(mood, genre, rules);
             const samplePool = this.buffers.get(category);
+            
             if (!samplePool || samplePool.length === 0) {
-                const fallbackPool = this.buffers.get('voices') || this.buffers.get('sfx_other');
-                if (!fallbackPool || fallbackPool.length === 0) return;
-                this.playSample(fallbackPool, barStartTime + (event.time * (60 / tempo)));
+                // ПЛАН №3055: Умный поиск любого доступного пула при провале маппинга
+                const anyPool = Array.from(this.buffers.values()).find(p => p.length > 0);
+                if (!anyPool) return;
+                this.playSample(anyPool, barStartTime + (event.time * (60 / tempo)));
                 return;
             }
 
@@ -135,11 +141,9 @@ export class SfxSynthManager {
         source.connect(this.preamp);
         
         const startTime = Math.max(time, this.context.currentTime);
-        const stopTime = startTime + 10.0; // Safe limit for auto trigger
-
         if (isFinite(startTime)) {
             source.start(startTime);
-            source.stop(stopTime);
+            source.stop(startTime + buffer.duration + 0.1);
 
             this.activeSources.add(source);
             source.onended = () => { 
@@ -150,38 +154,33 @@ export class SfxSynthManager {
         }
     }
 
-    private getCategoryForContext(mood: Mood, genre: Genre, rules?: { categories: { name: string; weight: number }[] }): string {
-        if (rules && rules.categories && rules.categories.length > 0) {
-            const totalWeight = rules.categories.reduce((sum: number, cat: { weight: number }) => sum + cat.weight, 0);
+    private getCategoryForContext(mood?: Mood, genre?: Genre, rules?: any): string {
+        // 1. Приоритет правилам из события
+        if (rules?.categories?.length > 0) {
+            const totalWeight = rules.categories.reduce((sum: number, cat: any) => sum + (cat.weight || 1), 0);
             let rand = Math.random() * totalWeight;
             for (const category of rules.categories) {
-                rand -= category.weight;
+                rand -= (category.weight || 1);
                 if (rand <= 0) {
-                    const name = category.name;
-                    if (name.includes('voice')) return 'voices';
-                    if (name.includes('glitch')) return 'sfx_other';
+                    const name = String(category.name).toLowerCase();
+                    // Маппинг имен
+                    if (name.includes('voice')) return 'voice';
+                    if (name.includes('laser')) return 'laser';
+                    if (name.includes('bongo')) return 'bongo';
                     if (this.buffers.has(name)) return name;
-                    return 'sfx_other'; 
+                    return 'voice'; 
                 }
             }
         }
         
-        const rand = Math.random();
-        if ((genre as string) === 'reggae') return rand < 0.7 ? 'tube' : 'perc';
-        if ((genre as string) === 'foundry') return 'sfx_other';
-        if ((genre as string) === 'ambient') {
-            if (mood === 'dark' || mood === 'anxious' || mood === 'gloomy' || mood === 'melancholic') {
-                 if(rand < 0.6) return 'sfx_other';
-                 return 'perc';
-            }
-            if (rand < 0.5) return 'sfx_other';
-            return 'voices';
-        }
-        if ((genre as string) === 'blues') {
-            if (rand < 0.8) return 'perc';
-            return 'vinyl';
-        }
-        return 'sfx_other';
+        // 2. Жанровый маппинг
+        const g = String(genre).toLowerCase();
+        if (g === 'reggae') return Math.random() < 0.7 ? 'bongo' : 'voice';
+        if (g === 'foundry') return Math.random() < 0.6 ? 'laser' : 'voice';
+        if (g === 'psybient') return Math.random() < 0.5 ? 'laser' : 'voice';
+        
+        // 3. Фолбэк по умолчанию
+        return 'voice';
     }
     
     public allNotesOff() {

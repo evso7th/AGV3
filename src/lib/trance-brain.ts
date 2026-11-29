@@ -1,6 +1,6 @@
 /**
-@fileOverview Trance Brain V32.1 — "Neuro Smoothness & Atmosphere".
-#ЗАЧЕМ: ПЛАН №3035 + ПЛАН №3100. Вероятностное прореживание и возврат атмосферных слоев.
+@fileOverview Trance Brain V32.2 — "Full Atmosphere Restored".
+#ЗАЧЕМ: Гарантированная передача params для SFX и Sparkles.
 */
 import {
   FractalEvent,
@@ -199,7 +199,6 @@ export class TranceBrain {
 
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
     const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
-    // #ЗАЧЕМ: Защита сольных партий от дробления.
     if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
         return [e];
     }
@@ -683,7 +682,11 @@ export class TranceBrain {
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',
-                params: { category: this.random.next() < 0.5 ? 'ORGANIC' : 'MELODIC' }
+                params: { 
+                    category: this.random.next() < 0.5 ? 'ORGANIC' : 'MELODIC',
+                    genre: this.config.genre,
+                    mood: this.mood
+                }
             });
         }
     }
