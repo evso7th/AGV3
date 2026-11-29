@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V10.0 — "Industrial Atmosphere Restoration".
- * #ЗАЧЕМ: ПЛАН №3100. Глобальное восстановление SFX и Sparkles.
+ * @fileOverview Dark Foundry Brain V10.5 — "Anti-Hum Protocol".
+ * #ЗАЧЕМ: ПЛАН №3150. Бас в режиме пульсации. Ограничение длительности до 1 четверти.
  */
 
 import type {
@@ -269,7 +269,6 @@ export class DarkFoundryBrain {
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
-        // 1. First, render Accompaniment
         let allAccompEvents: FractalEvent[] = [];
         const usedTargetLayers = new Set<string>();
         
@@ -287,23 +286,21 @@ export class DarkFoundryBrain {
             allAccompEvents.push(...this.renderIndustrialPowerPad(epoch, resChord, tension)); 
         }
 
-        // 2. Render Bass (UNISON MONOLITH)
+        // ───── BASS: UNISON PULSE (PLAN №3150) ─────
         let bassEvents: FractalEvent[] = [];
         if (hints.bass) {
             if (allAccompEvents.length > 0) {
                 bassEvents = this.renderUnisonBass(allAccompEvents);
+            } else if (this.currentBassTheme && epoch < this.currentBassTheme.endBar) {
+                bassEvents = this.renderHeritageBass(epoch, resChord, tension, mosaicBar);
             } else {
-                bassEvents = (this.currentBassTheme && epoch < this.currentBassTheme.endBar)
-                    ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar)
-                    : this.renderRollingBass(epoch, resChord, tension);
+                bassEvents = this.renderRollingBass(epoch, resChord, tension);
             }
         }
 
-        // Add processed events
         events.push(...allAccompEvents.flatMap(e => this.rippleLongNote(e, resChord)));
         events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
 
-        // 3. Drums
         if (hints.drums) {
             events.push(...this.renderFoundryDrums(epoch, tension, kit));
             if (this.currentDrumAxioms.length > 0) {
@@ -321,7 +318,6 @@ export class DarkFoundryBrain {
             }
         }
 
-        // 4. Melody
         if (hints.melody) {
             let melodyEvents: FractalEvent[] = [];
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
@@ -333,7 +329,6 @@ export class DarkFoundryBrain {
             events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord))); 
         }
 
-        // 5. Atmospheric Events
         events.push(...this.renderAtmosphericEvents(epoch, tension, dna.baseTempo));
 
         return {
@@ -341,8 +336,34 @@ export class DarkFoundryBrain {
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
-            narrative: `Foundry V10.0 | Industrial Atmos: ACTIVE`
+            narrative: `Foundry V10.5 | Anti-Hum: ACTIVE`
         };
+    }
+
+    private splitIntoPulses(startTick: number, totalDurationTicks: number, midi: number, weight: number): FractalEvent[] {
+        const events: FractalEvent[] = [];
+        const MAX_BASS_DUR = 3; // 1 beat
+        
+        let remaining = totalDurationTicks;
+        let currentT = startTick;
+
+        while (remaining > 0) {
+            const pulseDur = Math.min(remaining, MAX_BASS_DUR);
+            events.push({
+                type: 'bass',
+                note: this.constrainBassOctave(midi),
+                time: currentT * TICK_TO_BEAT,
+                duration: Math.max(0.1, (pulseDur - 0.2)) * TICK_TO_BEAT,
+                weight: weight,
+                technique: 'pulse',
+                dynamics: 'f',
+                phrasing: 'staccato',
+                params: { drive: 0.75 }
+            });
+            currentT += MAX_BASS_DUR;
+            remaining -= MAX_BASS_DUR;
+        }
+        return events;
     }
 
     private renderUnisonBass(accompEvents: FractalEvent[]): FractalEvent[] {
@@ -353,14 +374,11 @@ export class DarkFoundryBrain {
         sorted.forEach(ae => {
             if (!seenTicks.has(ae.time)) {
                 seenTicks.add(ae.time);
-                bassEvents.push({
-                    ...ae,
-                    type: 'bass',
-                    note: this.constrainBassOctave(ae.note - 12),
-                    weight: Math.min(1.2, ae.weight * 1.15),
-                    technique: 'pulse',
-                    params: { ...ae.params, drive: 0.7 }
-                });
+                // #ЗАЧЕМ: ПЛАН №3150. Бас дублирует аккомпанемент импульсами.
+                const startTick = Math.round(ae.time / TICK_TO_BEAT);
+                const durTicks = Math.round(ae.duration / TICK_TO_BEAT);
+                const pulses = this.splitIntoPulses(startTick, durTicks, ae.note - 12, Math.min(1.2, ae.weight * 1.2));
+                bassEvents.push(...pulses);
             }
         });
         return bassEvents;
@@ -398,7 +416,7 @@ export class DarkFoundryBrain {
         const root = this.constrainBassOctave(chord.rootNote - 12);
         [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
             events.push({
-                type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.6 * TICK_TO_BEAT,
+                type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.8 * TICK_TO_BEAT,
                 weight: 0.75, technique: 'pulse', dynamics: 'f', phrasing: 'detached'
             });
         });
@@ -445,11 +463,14 @@ export class DarkFoundryBrain {
         phrase = this.applyMutationLogic(phrase, tension, this.seed + epoch);
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
         const barOffset = localBar * TICKS_PER_BAR;
-        return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
-            .map(n => ({
-                type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-                time: (n.t - barOffset) * TICK_TO_BEAT, duration: 1.2 * TICK_TO_BEAT, weight: 0.95, technique: 'pulse', dynamics: 'f', phrasing: 'detached'
-            }));
+        const bassEvents: FractalEvent[] = [];
+        phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
+            .forEach(n => {
+                const midi = chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition;
+                const pulses = this.splitIntoPulses(n.t - barOffset, n.d, midi, 0.95);
+                bassEvents.push(...pulses);
+            });
+        return bassEvents;
     }
 
     private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
@@ -484,9 +505,8 @@ export class DarkFoundryBrain {
         const barDuration = (60 / tempo) * 4;
         const currentTime = epoch * barDuration; 
         
-        // SFX Generation
         if (currentTime - this.lastTextureTime >= 4) { 
-            if (this.rng.chance(85)) { // High probability
+            if (this.rng.chance(85)) { 
                 this.lastTextureTime = currentTime;
                 events.push({
                     type: 'sfx', note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.1, technique: 'hit',
@@ -499,7 +519,6 @@ export class DarkFoundryBrain {
             }
         }
         
-        // Sparkles Generation
         if (currentTime - this.lastSparkleTime >= 7) { 
             if (this.rng.chance(45)) {
                 this.lastSparkleTime = currentTime;
@@ -518,5 +537,5 @@ export class DarkFoundryBrain {
     }
 
     private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (n < 48) n += 12; return v; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }

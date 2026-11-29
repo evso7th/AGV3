@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V2.1 — "Garage Atmosphere Amplified".
-#ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы и гарантированная плотность падов.
+@fileOverview Cyber Blues Brain V2.2 — "Anti-Hum Protocol".
+#ЗАЧЕМ: ПЛАН №3150. Бас больше не гудит. Длинные ноты дробятся на ритмичные пульсации.
 */
 import {
   FractalEvent,
@@ -380,9 +380,6 @@ export class CyberBluesBrain {
 
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension, isSoloistResting));
 
-    const bassEvents = hints.bass ? this.renderSymbioticBass(resChord, epoch, tension, dna) : [];
-    events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
-
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
@@ -401,6 +398,7 @@ export class CyberBluesBrain {
       events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     }
 
+    let allAccompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
       this.currentAccompAxioms.forEach((ax) => {
         const rawRole = ax.role.toLowerCase();
@@ -410,7 +408,7 @@ export class CyberBluesBrain {
           const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
           if (rendered.length > 0) {
             if (ax.preferredInstrument) (instrumentOverrides as any)[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, this.config.genre as Genre);
-            events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
+            allAccompEvents.push(...rendered);
             usedTargetLayers.add(target);
           }
         }
@@ -418,10 +416,35 @@ export class CyberBluesBrain {
 
       if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
         const adaptiveAcc = this.renderPowerChordAccompaniment(epoch, resChord, tension, melodyEvents);
-        adaptiveAcc.forEach(e => e.pan = 0.1);
-        events.push(...adaptiveAcc.flatMap(e => this.rippleLongNote(e, resChord)));
+        allAccompEvents.push(...adaptiveAcc);
         usedTargetLayers.add('accompaniment');
       }
+    }
+
+    // ───── BASS: ANTI-HUM PULSATION (PLAN №3150) ─────
+    if (hints.bass) {
+        let bassEvents: FractalEvent[] = [];
+        if (allAccompEvents.length > 0) {
+            // Бас дублирует аккомпанемент, но в режиме пульсации
+            bassEvents = this.renderUnisonBass(allAccompEvents);
+        } else if (this.currentBassAxiom.length > 0) {
+            const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
+            const startEpoch = this.soloistBusyUntilBar - totalBars;
+            const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
+            const barOffset = mosaicBar * TICKS_PER_BAR;
+            let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
+            notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
+            
+            notes.forEach(n => {
+                const rootMidi = resChord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
+                // #ЗАЧЕМ: Дробление длинных нот наследия.
+                const pulses = this.splitIntoPulses(n.t - barOffset, n.d, rootMidi, 0.9);
+                bassEvents.push(...pulses);
+            });
+        } else {
+            bassEvents = this.renderHeavyRiffBass(resChord, epoch, tension);
+        }
+        events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     }
 
     if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
@@ -433,7 +456,7 @@ export class CyberBluesBrain {
       }
     }
 
-    // #ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы.
+    events.push(...allAccompEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
@@ -442,24 +465,69 @@ export class CyberBluesBrain {
       activeAxioms: {
         melody: isSoloistResting ? 'Breath' : this.currentLickId,
         ensemble: `${this.ensembleStatus}`,
-        bass: this.currentBassAxiom.length > 0 ? 'Sibling DNA' : 'Heavy Riff'
+        bass: this.currentBassAxiom.length > 0 ? 'Sibling DNA' : 'Heavy Pulse'
       },
       narrative: `Cyber Blues: ${this.currentTrackName}`
     };
   }
 
+  // #ЗАЧЕМ: Универсальный помощник дробления "гудящих" нот.
+  private splitIntoPulses(startTick: number, totalDurationTicks: number, midi: number, weight: number): FractalEvent[] {
+    const events: FractalEvent[] = [];
+    const MAX_BASS_DUR = 3; // Лимит: 1 четверть (3 тика)
+    
+    let remaining = totalDurationTicks;
+    let currentT = startTick;
+
+    while (remaining > 0) {
+        const pulseDur = Math.min(remaining, MAX_BASS_DUR);
+        events.push({
+            type: 'bass',
+            note: this.constrainBassOctave(midi),
+            time: currentT * TICK_TO_BEAT,
+            duration: Math.max(0.1, (pulseDur - 0.2)) * TICK_TO_BEAT, // Небольшой зазор между ударами
+            weight: weight,
+            technique: 'pick',
+            dynamics: 'f',
+            phrasing: 'staccato',
+            params: { drive: 0.7 }
+        });
+        currentT += MAX_BASS_DUR;
+        remaining -= MAX_BASS_DUR;
+    }
+    return events;
+  }
+
+  private renderUnisonBass(accompEvents: FractalEvent[]): FractalEvent[] {
+    const bassEvents: FractalEvent[] = [];
+    const seenTicks = new Set<number>();
+    
+    // Сортируем для последовательной обработки
+    const sorted = [...accompEvents].sort((a, b) => a.time - b.time);
+
+    sorted.forEach(ae => {
+        if (!seenTicks.has(ae.time)) {
+            seenTicks.add(ae.time);
+            // #ЗАЧЕМ: ПЛАН №3150. Бас дублирует аккомпанемент импульсами.
+            const startTick = Math.round(ae.time / TICK_TO_BEAT);
+            const durTicks = Math.round(ae.duration / TICK_TO_BEAT);
+            const pulses = this.splitIntoPulses(startTick, durTicks, ae.note - 12, Math.min(1.2, ae.weight * 1.1));
+            bassEvents.push(...pulses);
+        }
+    });
+    return bassEvents;
+  }
+
   private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
     const root = chord.rootNote + 12;
-    // #ЗАЧЕМ: Блюзовая пентатоника с малой септимой и "блюзовой" терцией.
     const scale = [0, 3, 5, 6, 7, 10];
     const noteCount = calculateMusiNum(epoch, 3, this.seed, 3) + 1;
     const ticks = [0, 3, 6, 9].sort(() => this.random.next() - 0.5).slice(0, noteCount);
     ticks.forEach(t => {
       const degIdx = calculateMusiNum(epoch + t, 11, this.seed, scale.length);
       const rawNote = root + scale[degIdx] + this.currentTransposition + this.microTransposition;
-      // #ЗАЧЕМ: Приоритет бендам на "золотых" долях — фазз должен "выть".
-      const tech: Technique = tension > 0.4 ? 'bn' : 'pick';
+      const tech: Technique = tension > 0.4 ? 'vb' : 'pick';
       events.push({
         type: 'melody',
         note: this.wrapMelody(rawNote),
@@ -600,27 +668,6 @@ export class CyberBluesBrain {
     });
   }
 
-  private renderSymbioticBass(chord: GhostChord, epoch: number, tension: number, dna: SuiteDNA): FractalEvent[] {
-    if (this.currentBassAxiom.length > 0) {
-      const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
-      const startEpoch = this.soloistBusyUntilBar - totalBars;
-      const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
-      const barOffset = mosaicBar * TICKS_PER_BAR;
-      let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
-      notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
-      return notes.map(n => ({
-        type: 'bass',
-        note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
-        time: (n.t - barOffset) * TICK_TO_BEAT,
-        duration: n.d * TICK_TO_BEAT,
-        weight: 0.9,
-        technique: 'pick',
-        params: { drive: 0.6 }
-      }));
-    }
-    return this.renderHeavyRiffBass(chord, epoch, tension);
-  }
-
   private renderHeavyRiffBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
     const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
     const barInRiff = epoch % 4;
@@ -630,15 +677,8 @@ export class CyberBluesBrain {
       [{ t: 0, n: root + 7 }, { t: 3, n: root + 5 }, { t: 6, n: root }, { t: 9, n: root + 10 }],
       [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 3 }, { t: 9, n: root + 4 }]
     ];
-    return riff[barInRiff].map(p => ({
-      type: 'bass',
-      note: this.constrainBassOctave(p.n),
-      time: p.t * TICK_TO_BEAT,
-      duration: 2.5 * TICK_TO_BEAT,
-      weight: 0.95,
-      technique: 'pick',
-      params: { drive: 0.65 }
-    }));
+    // #ЗАЧЕМ: Ритмичное дробление риффа (каждый сегмент - отдельный пульс)
+    return riff[barInRiff].flatMap(p => this.splitIntoPulses(p.t, 3, p.n, 0.95));
   }
 
   private renderHeritageAccompaniment(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, dna: SuiteDNA, tension: number): FractalEvent[] {
@@ -688,8 +728,7 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
-    // SFX Generation
-    if (this.random.next() < 0.35) { // Increased from 0.15
+    if (this.random.next() < 0.35) {
       events.push({
         type: 'sfx', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.0, 
         technique: 'hit', dynamics: 'p', phrasing: 'legato',
@@ -699,7 +738,6 @@ export class CyberBluesBrain {
         }
       });
     }
-    // Sparkles
     const barDuration = (60 / (this.config.tempo || 82)) * 4;
     const currentTime = epoch * barDuration;
     if (currentTime - this.lastSparkleTime >= 8) {
