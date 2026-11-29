@@ -1,6 +1,6 @@
 /**
-@fileOverview Trance Brain V33.1 — "Atmosphere Amplification".
-#ЗАЧЕМ: ПЛАН №3100. Увеличение вероятности SFX и Sparkles до слышимых пределов.
+@fileOverview Trance Brain V34.0 — "Atmosphere & Pad Restoration".
+#ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы и гарантированная плотность падов.
 */
 import {
   FractalEvent,
@@ -90,6 +90,7 @@ export class TranceBrain {
   private activeAnchorId: string | null = null;
 
   private lastSparkleTime = -999;
+  private lastTextureTime = -999;
 
   private state: BluesCognitiveState & {
     lastMutationType: string,
@@ -149,8 +150,8 @@ export class TranceBrain {
   private createSeededRandom(seed: number) {
     let state = seed;
     const next = () => {
-      state = (state * 1664525 + 1013904223) % Math.pow(2, 32);
-      return state / Math.pow(2, 32);
+      state = (state * 1664525 + 1013904223) % 2 ** 32;
+      return state / 2 ** 32;
     };
     return { next, nextInt: (max: number) => Math.floor(next() * max) };
   }
@@ -649,13 +650,13 @@ export class TranceBrain {
     const events: FractalEvent[] = [];
     
     // SFX Generation
-    if (this.random.next() < 0.22) { // Increased probability
+    if (this.random.next() < 0.45) { // Increased from 0.22
       events.push({
         type: 'sfx',
         note: 60,
         time: this.random.next() * 3.5,
         duration: 4.0,
-        weight: 0.75,
+        weight: 0.95,
         technique: 'hit',
         dynamics: 'p',
         phrasing: 'legato',
@@ -671,8 +672,8 @@ export class TranceBrain {
     const currentTime = epoch * barDuration;
     
     // Sparkles Generation
-    if (currentTime - this.lastSparkleTime >= 12) { // More frequent checks
-        const sparkleChance = 0.25; 
+    if (currentTime - this.lastSparkleTime >= 6) { // More frequent checks (from 12)
+        const sparkleChance = 0.45; // Increased from 0.25
         if (this.random.next() < sparkleChance) {
             this.lastSparkleTime = currentTime;
             events.push({
@@ -680,7 +681,7 @@ export class TranceBrain {
                 note: 60 + this.random.nextInt(12),
                 time: this.random.next() * 3.8,
                 duration: 4.0,
-                weight: 0.85,
+                weight: 1.15, // Louder
                 technique: 'hit',
                 dynamics: 'p',
                 phrasing: 'legato',

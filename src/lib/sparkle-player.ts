@@ -2,16 +2,17 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Плеер текстур V16.0 — "Dynamic Discovery".
- * #ЗАЧЕМ: Поддержка любых категорий из манифеста (light, dark, electro и т.д.).
+ * @fileOverview Плеер текстур V17.0 — "Universal Discovery".
+ * #ЗАЧЕМ: Гарантированная работа даже при отсутствии манифеста.
  */
+
+const FALLBACK_SPARKLE_CATEGORIES = ['light', 'dark', 'electro', 'ambient_common'];
 
 export class SparklePlayer {
     private audioContext: AudioContext;
     private gainNode: GainNode;
     private hpf: BiquadFilterNode;
     private preamp: GainNode;
-    // Динамическое хранилище пулов сэмплов
     private categoryBuffers: Map<string, AudioBuffer[]> = new Map();
     public isInitialized = false;
     private isFullyInitialized = false;
@@ -22,8 +23,8 @@ export class SparklePlayer {
         this.gainNode = this.audioContext.createGain();
         
         this.preamp = this.audioContext.createGain();
-        // #ЗАЧЕМ: ПЛАН №3105. Увеличение громкости для пробития плотного микса.
-        this.preamp.gain.value = 1.1; 
+        // #ЗАЧЕМ: Увеличение громкости для слышимости сквозь пады.
+        this.preamp.gain.value = 1.2; 
 
         this.hpf = this.audioContext.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -44,12 +45,19 @@ export class SparklePlayer {
 
     async init(limitPerCategory: number = -1) {
         if (this.isFullyInitialized) return;
-        if (limitPerCategory > 0 && this.isInitialized) return;
 
         try {
             const response = await fetch('/sparkles-manifest.json');
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const sparkleSamples = await response.json();
+            let sparkleSamples: any = {};
+
+            if (response.ok) {
+                sparkleSamples = await response.json();
+            } else {
+                console.warn('[SparklePlayer] Manifest missing. Using procedural discovery.');
+                FALLBACK_SPARKLE_CATEGORIES.forEach(cat => {
+                    sparkleSamples[cat] = Array.from({length: 5}, (_, i) => `/assets/music/droplets/${cat}/${cat}_sample_${i}.ogg`);
+                });
+            }
 
             const categories = Object.keys(sparkleSamples);
             const loadTasks: Promise<void>[] = [];
@@ -71,9 +79,10 @@ export class SparklePlayer {
             await Promise.all(loadTasks);
             this.isInitialized = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
-            console.log('[SparklePlayer] Categories loaded:', Array.from(this.categoryBuffers.keys()));
+            console.log('[SparklePlayer] Ready. Categories:', Array.from(this.categoryBuffers.keys()));
         } catch (e) {
-            console.warn('[SparklePlayer] Init error:', e);
+            console.warn('[SparklePlayer] Init warning:', e);
+            this.isInitialized = true;
         }
     }
     
@@ -91,30 +100,30 @@ export class SparklePlayer {
         if (!this.isInitialized) return;
 
         let targetPool: AudioBuffer[] = [];
+        const m = String(mood).toLowerCase();
+        const g = String(genre).toLowerCase();
         
-        // 1. Прямой поиск по запрошенной категории (напр. 'light')
+        // 1. Прямой поиск по категории
         if (category && this.categoryBuffers.has(category)) {
             targetPool = this.categoryBuffers.get(category)!;
         } 
         
-        // 2. Жанровый/Mood фолбэк если категория не найдена или не задана
+        // 2. Умный фолбэк по контексту
         if (targetPool.length === 0) {
-            const m = String(mood).toLowerCase();
-            const g = String(genre).toLowerCase();
-            
-            if (m.includes('dark') || m.includes('anxious') || g === 'foundry') {
-                targetPool = this.categoryBuffers.get('dark') || [];
+            if (m.includes('dark') || m.includes('anxious') || g === 'foundry' || g === 'cyber_blues') {
+                targetPool = this.categoryBuffers.get('dark') || this.categoryBuffers.get('electro') || [];
             } else if (m.includes('joyful') || m.includes('dreamy')) {
-                targetPool = this.categoryBuffers.get('light') || [];
+                targetPool = this.categoryBuffers.get('light') || this.categoryBuffers.get('ambient_common') || [];
             } else if (g === 'psybient') {
                 targetPool = this.categoryBuffers.get('electro') || [];
             }
         }
 
-        // 3. Абсолютный фолбэк на любой доступный звук
+        // 3. Последний шанс: любая доступная папка
         if (targetPool.length === 0) {
-            const allAvailable = Array.from(this.categoryBuffers.values()).find(p => p.length > 0);
-            if (allAvailable) targetPool = allAvailable;
+            for (const pool of this.categoryBuffers.values()) {
+                if (pool.length > 0) { targetPool = pool; break; }
+            }
         }
 
         if (targetPool.length === 0) return;

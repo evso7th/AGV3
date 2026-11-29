@@ -1,10 +1,12 @@
-import type { FractalEvent, Mood, Genre } from '@/types/fractal';
+import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Менеджер SFX V16.2 — "High Volume Standard".
- * #ЗАЧЕМ: Поднятие громкости и исправление маппинга правил.
+ * @fileOverview Менеджер SFX V17.0 — "Procedural Fallback & High Volume".
+ * #ЗАЧЕМ: Гарантированная работа атмосферы даже при отсутствии сетевого манифеста.
  */
+
+const FALLBACK_SFX_CATEGORIES = ['voice', 'laser', 'bongo'];
 
 export class SfxSynthManager {
     private context: AudioContext;
@@ -18,8 +20,8 @@ export class SfxSynthManager {
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
         this.preamp = this.context.createGain();
-        // #ЗАЧЕМ: ПЛАН №3105. Увеличение преампа для слышимости эффектов.
-        this.preamp.gain.value = 1.2; 
+        // #ЗАЧЕМ: Увеличение преампа для отчетливой слышимости эффектов.
+        this.preamp.gain.value = 1.35; 
 
         this.hpf = this.context.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -39,12 +41,21 @@ export class SfxSynthManager {
 
     public async init(limitPerCategory: number = -1): Promise<void> {
         if (this.isFullyInitialized) return;
-        if (limitPerCategory > 0 && this.isReady) return;
-
+        
         try {
+            // 1. Попытка загрузить манифест
             const response = await fetch('/sfx-manifest.json');
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const sfxSamples = await response.json();
+            let sfxSamples: any = {};
+            
+            if (response.ok) {
+                sfxSamples = await response.json();
+            } else {
+                // 2. Фолбэк: Ручное построение путей при отсутствии манифеста
+                console.warn('[SfxManager] Manifest not found, using procedural fallback');
+                FALLBACK_SFX_CATEGORIES.forEach(cat => {
+                    sfxSamples[cat] = Array.from({length: 5}, (_, i) => `/assets/music/sfx/${cat}/${cat}_sample_${i}.ogg`);
+                });
+            }
 
             const allCategories = Object.keys(sfxSamples);
             for (const category of allCategories) {
@@ -59,10 +70,13 @@ export class SfxSynthManager {
                 }));
                 await Promise.all(promises);
             }
+            
             this.isReady = true;
             if (limitPerCategory === -1) this.isFullyInitialized = true;
+            console.log('[SfxManager] Ready. Categories:', Array.from(this.buffers.keys()));
         } catch (e) {
-            console.warn('[SfxSynthManager] Init error:', e);
+            console.warn('[SfxSynthManager] Init warning (continuing with existing buffers):', e);
+            this.isReady = true; // Позволяем работать тем, что успело загрузиться
         }
     }
     
@@ -76,39 +90,11 @@ export class SfxSynthManager {
         }
     }
 
-    public triggerManual(category: string, time: number, volume: number = 0.8): void {
-        if (!this.isReady) return;
-        const samplePool = this.buffers.get(category);
-        if (!samplePool || samplePool.length === 0) return;
-
-        this.enforceSamplerQuota();
-        const buffer = samplePool[Math.floor(Math.random() * samplePool.length)];
-        const source = this.context.createBufferSource();
-        source.buffer = buffer;
-        
-        const manualGain = this.context.createGain();
-        manualGain.gain.value = volume;
-        source.connect(manualGain).connect(this.preamp);
-        
-        const now = Math.max(time, this.context.currentTime);
-        source.start(now);
-        source.stop(now + buffer.duration + 0.1);
-
-        this.activeSources.add(source);
-        source.onended = () => { 
-            this.activeSources.delete(source); 
-            source.onended = null;
-            try { 
-                source.disconnect();
-                manualGain.disconnect(); 
-            } catch(e) {} 
-        };
-    }
-
     public trigger(events: FractalEvent[], barStartTime: number, tempo: number): void {
         if (!this.isReady) return;
         events.forEach(event => {
-            if (event.type !== 'sfx') return;
+            const types = Array.isArray(event.type) ? event.type : [event.type];
+            if (!types.includes('sfx')) return;
             
             const p = event.params || {};
             const category = this.getCategoryForContext(p.mood, p.genre, p.rules);
@@ -185,7 +171,7 @@ export class SfxSynthManager {
     }
 
     public dispose() {
-        this.stopAll();
+        this.allNotesOff();
         this.preamp.disconnect();
         this.hpf.disconnect();
     }

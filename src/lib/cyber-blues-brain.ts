@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V2.0 — "Garage Giant Standard".
-#ЗАЧЕМ: Реализация ПЛАНА №3165. Синхронизация с V2.8 Synthesis Specification.
+@fileOverview Cyber Blues Brain V2.1 — "Garage Atmosphere Amplified".
+#ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы и гарантированная плотность падов.
 */
 import {
   FractalEvent,
@@ -96,6 +96,8 @@ export class CyberBluesBrain {
   private microTransposition: number = 0;
   private lickHistory: string[] = [];
   private sessionAxiomHistory: string[] = [];
+  private lastSparkleTime = -999;
+  private lastTextureTime = -999;
 
   private readonly MELODY_CEILING = 71;
 
@@ -154,8 +156,8 @@ export class CyberBluesBrain {
   private createSeededRandom(seed: number) {
     let state = seed;
     const next = () => {
-      state = (state * 1664525 + 1013904223) % Math.pow(2, 32);
-      return state / Math.pow(2, 32);
+      state = (state * 1664525 + 1013904223) % 2 ** 32;
+      return state / 2 ** 32;
     };
     return { next, nextInt: (max: number) => Math.floor(next() * max) };
   }
@@ -351,15 +353,10 @@ export class CyberBluesBrain {
 
     if (epoch % 4 === 0) {
       const mutationRand = this.random.next();
-      const mutationThreshold = this.config.isImprovising ? 0.9 : 0.65;
-      if (mutationRand < mutationThreshold * 0.2) {
-        this.microTransposition = [-2, 0, 2, 5, -5][this.random.nextInt(5)];
-        this.state.lastMutationType = 'transpose';
-      }
-      else if (mutationRand < mutationThreshold * 0.4) this.state.lastMutationType = 'inversion';
-      else if (mutationRand < mutationThreshold * 0.6) this.state.lastMutationType = 'retrograde';
-      else if (mutationRand < mutationThreshold * 0.75) this.state.lastMutationType = 'jitter';
-      else this.state.lastMutationType = 'none';
+      if (mutationRand < 0.3) this.state.lastMutationType = 'none';
+      else if (mutationRand < 0.5) this.state.lastMutationType = 'inversion';
+      else if (mutationRand < 0.7) this.state.lastMutationType = 'retrograde';
+      else this.state.lastMutationType = 'jitter';
     }
 
     const isSoloistFree = epoch >= this.soloistBusyUntilBar;
@@ -378,7 +375,6 @@ export class CyberBluesBrain {
 
     if (isBridge) {
         const bridgeEvents = this.renderTranceBridge(epoch, resChord, tension, hints);
-        bridgeEvents.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
         return { events: bridgeEvents, lickId: 'Soft Bridge', trackName: this.currentTrackName };
     }
 
@@ -437,15 +433,8 @@ export class CyberBluesBrain {
       }
     }
 
-    if (hints.harmony && !usedTargetLayers.has('harmony')) {
-      if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
-        this.selectHarmonyInstrument(epoch, tension, false);
-        const harmonyEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
-        harmonyEvents.forEach(e => e.pan = 0.35);
-        events.push(...harmonyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
-        usedTargetLayers.add('harmony');
-      }
-    }
+    // #ЗАЧЕМ: ПЛАН №3100. Восстановление атмосферы.
+    events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
     return {
@@ -697,22 +686,32 @@ export class CyberBluesBrain {
     }];
   }
 
-  private renderDerivativeHarmony(currentChord: GhostChord, epoch: number, activeHarmonyInstrument: string): FractalEvent[] {
-    const rootMidi = currentChord.rootNote + this.currentTransposition + this.microTransposition;
-    const note = this.constrainAccompanimentOctave(rootMidi + 12);
-    return [{
-      type: 'harmony',
-      note: note,
-      time: 0,
-      duration: 4.0,
-      weight: 0.35,
-      technique: 'hit',
-      chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '')
-    }];
-  }
-
-  private selectHarmonyInstrument(epoch: number, tension: number, hasHeritage: boolean) {
-      this.activeHarmonyInstrument = 'guitarChords';
+  private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
+    const events: FractalEvent[] = [];
+    // SFX Generation
+    if (this.random.next() < 0.35) { // Increased from 0.15
+      events.push({
+        type: 'sfx', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.0, 
+        technique: 'hit', dynamics: 'p', phrasing: 'legato',
+        params: { 
+            mood: this.mood, genre: this.genre,
+            rules: { categories: [{ name: 'voice', weight: 0.5 }, { name: 'bongo', weight: 0.5 }] }
+        }
+      });
+    }
+    // Sparkles
+    const barDuration = (60 / (this.config.tempo || 82)) * 4;
+    const currentTime = epoch * barDuration;
+    if (currentTime - this.lastSparkleTime >= 8) {
+        if (this.random.next() < 0.3) {
+            this.lastSparkleTime = currentTime;
+            events.push({
+                type: 'sparkle', note: 72, time: this.random.next() * 3.0, duration: 4.0, weight: 1.0, 
+                technique: 'hit', params: { category: 'electro', genre: this.genre, mood: this.mood }
+            });
+        }
+    }
+    return events;
   }
 
   private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 28) n += 12; return n; }

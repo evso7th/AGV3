@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V9.5 — "Industrial Atmosphere Amplified".
- * #ЗАЧЕМ: ПЛАН №3100. Восстановление SFX и Sparkles для Foundry.
+ * @fileOverview Dark Foundry Brain V10.0 — "Industrial Atmosphere Restoration".
+ * #ЗАЧЕМ: ПЛАН №3100. Глобальное восстановление SFX и Sparkles.
  */
 
 import type {
@@ -341,7 +341,7 @@ export class DarkFoundryBrain {
             trackName: this.currentTrackName,
             mutationType: this.currentMutationType,
             activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Mincer Protocol', ensemble: 'Unison Monolith' },
-            narrative: `Foundry V9.5 | Industrial Atmos: ACTIVE`
+            narrative: `Foundry V10.0 | Industrial Atmos: ACTIVE`
         };
     }
 
@@ -486,26 +486,26 @@ export class DarkFoundryBrain {
         
         // SFX Generation
         if (currentTime - this.lastTextureTime >= 4) { 
-            if (this.rng.chance(75)) { // High probability
+            if (this.rng.chance(85)) { // High probability
                 this.lastTextureTime = currentTime;
                 events.push({
-                    type: 'sfx', note: 60, time: 0, duration: 3.5, weight: 0.95, technique: 'hit',
+                    type: 'sfx', note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.1, technique: 'hit',
                     params: { 
                         mood: this.mood, 
                         genre: this.genre, 
-                        rules: { categories: [{ name: 'laser', weight: 0.6 }, { name: 'voice', weight: 0.4 }] } 
+                        rules: { categories: [{ name: 'laser', weight: 0.7 }, { name: 'voice', weight: 0.3 }] } 
                     }
                 });
             }
         }
         
         // Sparkles Generation
-        if (currentTime - this.lastSparkleTime >= 8) { // Frequent checks
-            if (this.rng.chance(35)) {
+        if (currentTime - this.lastSparkleTime >= 7) { 
+            if (this.rng.chance(45)) {
                 this.lastSparkleTime = currentTime;
                 events.push({
                     type: 'sparkle', note: 72 + this.rng.nextInt(12), time: this.rng.next() * 3,
-                    duration: 3.0, weight: 0.75, technique: 'hit', 
+                    duration: 3.0, weight: 0.95, technique: 'hit', 
                     params: { 
                         category: 'electro', 
                         genre: 'foundry', 
@@ -518,5 +518,5 @@ export class DarkFoundryBrain {
     }
 
     private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (n < 48) n += 12; return v; }
 }

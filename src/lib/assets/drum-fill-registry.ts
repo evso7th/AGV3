@@ -1,6 +1,6 @@
 /**
- * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.2
- * #ЗАЧЕМ: Устранение ложного срабатывания фильтра на SFX и Sparkles.
+ * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.3
+ * #ЗАЧЕМ: Защита атмосферных слоев (SFX, Sparkles) от фильтрации.
  */
 
 import type { FractalEvent, Technique } from '@/types/music';
@@ -93,8 +93,8 @@ export class ShadowDrummer {
         const isTrance = genre === 'psybient' || genre === 'foundry';
 
         const melodyInFillZone = !isTrance && events.some(e => {
-            const type = Array.isArray(e.type) ? e.type : [e.type];
-            return type.includes('melody') && e.time >= (FILL_CONFIG.melodyGuardThreshold * TICK_TO_BEAT);
+            const types = Array.isArray(e.type) ? e.type : [e.type];
+            return types.includes('melody') && e.time >= (FILL_CONFIG.melodyGuardThreshold * TICK_TO_BEAT);
         });
 
         if (melodyInFillZone) return events;
@@ -146,11 +146,13 @@ export class ShadowDrummer {
         this.history.push(picked.id);
         if (this.history.length > FILL_CONFIG.historyLimit) this.history.shift();
 
-        // ПЛАН №3080: Уточненная фильтрация. Удаляем только ударные, сохраняя SFX/Sparkles.
+        // #ЗАЧЕМ: Уточненная фильтрация. Удаляем ТОЛЬКО ударные.
         const nonDrumEvents = events.filter(e => {
             const type = Array.isArray(e.type) ? e.type[0] : e.type;
             const t = String(type).toLowerCase();
-            return !t.startsWith('drum') && !t.startsWith('perc');
+            const isDrumOrPerc = t.startsWith('drum') || t.startsWith('perc') || t === 'drums';
+            // Сохраняем sfx и sparkle вопреки всему
+            return !isDrumOrPerc || t === 'sfx' || t === 'sparkle';
         });
 
         const fillEvents: FractalEvent[] = picked.events.map(fe => ({
