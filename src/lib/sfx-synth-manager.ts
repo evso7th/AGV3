@@ -2,18 +2,24 @@ import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview SFX Manager V18.0 — "Voice & Diversity Restoration".
- * #ЗАЧЕМ: Расширение ротации и исправление бага маппинга голосов.
+ * @fileOverview SFX Manager V19.0 — "Full Registry Sync".
+ * #ЗАЧЕМ: Исправлены пути к вокалу и эффектам согласно assets_registry.txt.
  */
 
 const REAL_SFX_FILES: Record<string, string[]> = {
     'voice': [
         '/assets/music/sfx/voice/953__vate__processed-vocoder-voice.ogg',
         '/assets/music/sfx/voice/137943__ionicsmusic__robot-voice-no-data.ogg',
+        '/assets/music/sfx/voice/187919__vasotelvi__deletion-completed.ogg.1296434.wav',
         '/assets/music/sfx/voice/196890__ionicsmusic__race-robot-finish-line.ogg',
         '/assets/music/sfx/voice/219567__qubodup__robot-shutdown-sequence-initiated.ogg',
+        '/assets/music/sfx/voice/220372__thehiddenvoice__robotic-voice.ogg',
+        '/assets/music/sfx/voice/234940__esseffe1__bot1.ogg',
+        '/assets/music/sfx/voice/273060__carmsie__helter-skelter.ogg',
         '/assets/music/sfx/voice/277403__landlucky__game-over-sfx-and-voice.ogg',
+        '/assets/music/sfx/voice/287974__deleted_user_4798915__sfx-robotic-transmission.ogg',
         '/assets/music/sfx/voice/316288__littlerobotsoundfactory__robot2_05.ogg',
+        '/assets/music/sfx/voice/332848__carmsie__never-let-you-go.ogg',
         '/assets/music/sfx/voice/339624__carmsie__know-more.ogg',
         '/assets/music/sfx/voice/339625__carmsie__just-a-dream.ogg',
         '/assets/music/sfx/voice/339631__carmsie__robot-statements.ogg',
@@ -28,7 +34,8 @@ const REAL_SFX_FILES: Record<string, string[]> = {
         '/assets/music/sfx/voice/I_m_afraid_of_nothin.ogg',
         '/assets/music/sfx/voice/Nothing_is_certain_b.ogg',
         '/assets/music/sfx/voice/wazzap_bro_relax.ogg',
-        '/assets/music/sfx/voice/you_are_just_another.ogg'
+        '/assets/music/sfx/voice/you_are_just_another.ogg',
+        '/assets/music/sfx/voice/Enjoy_every_moment_F.ogg.824252.wav'
     ],
     'laser': [
         '/assets/music/sfx/laser/01_SFX.ogg',
@@ -62,7 +69,6 @@ export class SfxSynthManager {
     private activeSources: Set<AudioBufferSourceNode> = new Set();
     private preamp: GainNode;
     private hpf: BiquadFilterNode;
-    private history: Map<string, string[]> = new Map();
 
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
@@ -92,20 +98,9 @@ export class SfxSynthManager {
     public async init(limitPerCategory: number = -1): Promise<void> {
         if (this.isFullyInitialized) return;
         
-        let sfxSamples: any = REAL_SFX_FILES;
-        try {
-            const response = await fetch('/sfx-manifest.json');
-            if (response.ok) {
-                const manifest = await response.json();
-                sfxSamples = { ...REAL_SFX_FILES, ...manifest };
-            }
-        } catch (e) {
-            console.warn('[SFX] Manifest load failed, using fallbacks');
-        }
-
-        const allCategories = Object.keys(sfxSamples);
-        for (const category of allCategories) {
-            const urls = sfxSamples[category];
+        const categories = Object.keys(REAL_SFX_FILES);
+        for (const category of categories) {
+            const urls = REAL_SFX_FILES[category];
             const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
             
             if (!this.buffers.has(category)) this.buffers.set(category, []);
@@ -147,7 +142,6 @@ export class SfxSynthManager {
         if (!this.isReady) return;
         let pool = this.buffers.get(category);
         
-        // Фолбэк если категория пуста
         if (!pool || pool.length === 0) {
             for (const [name, p] of this.buffers.entries()) {
                 if (p.length > 0) {

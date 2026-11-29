@@ -2,58 +2,61 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V18.0 — "Atmospheric Variety Protocol".
- * #ЗАЧЕМ: Тотальное расширение встроенных пулов и исправление ротации.
+ * @fileOverview Sparkle Player V19.0 — "Path Integrity & Variety".
+ * #ЗАЧЕМ: Тотальное обновление путей согласно assets_registry.txt.
+ * #ЧТО: Исправлены префиксы /droplets/ -> /sparkles/.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
     'light': [
-        '/assets/music/droplets/light/Bpm174_E_MixedFeelings_Pad.ogg',
-        '/assets/music/droplets/light/Bpm174_E_China_Pad.ogg',
-        '/assets/music/droplets/light/Bpm174_E_Love_Pad.ogg',
-        '/assets/music/droplets/light/Bpm174_E_Notes_Pad.ogg',
-        '/assets/music/droplets/light/Bpm174_E_BackgroundNotes_Pad.ogg',
-        '/assets/music/droplets/light/Bpm174_E_Vintage_Pad.ogg',
-        '/assets/music/droplets/light/Bpm174_E_Thiny_Synth.ogg',
-        '/assets/music/droplets/light/Bpm174_E_Lucky_Synth.ogg',
-        '/assets/music/droplets/light/ElectroKettle_SP_01.ogg',
-        '/assets/music/droplets/SweetHarpRev1.ogg',
-        '/assets/music/droplets/GlassBell.ogg'
+        '/assets/music/sparkles/light/Bpm174_E_MixedFeelings_Pad.ogg',
+        '/assets/music/sparkles/light/Bpm174_E_China_Pad.ogg',
+        '/assets/music/sparkles/light/Bpm174_E_Love_Pad.ogg',
+        '/assets/music/sparkles/light/Bpm174_E_Notes_Pad.ogg',
+        '/assets/music/sparkles/light/Bpm174_E_BackgroundNotes_Pad.ogg',
+        '/assets/music/sparkles/light/Bpm174_E_Vintage_Pad.ogg',
+        '/assets/music/sparkles/light/Bpm174_E_Thiny_Synth.ogg',
+        '/assets/music/sparkles/light/Bpm174_E_Lucky_Synth.ogg',
+        '/assets/music/sparkles/light/ElectroKettle_SP_01.ogg',
+        '/assets/music/sparkles/SweetHarpRev1.ogg',
+        '/assets/music/sparkles/GlassBell.ogg'
     ],
     'dark': [
-        '/assets/music/droplets/dark/01_Synth_2.ogg',
-        '/assets/music/droplets/dark/03Rain_On_Mars_Am.ogg',
-        '/assets/music/droplets/dark/07Space_Chimes_Am.ogg',
-        '/assets/music/droplets/dark/Fearsome.ogg',
-        '/assets/music/droplets/dark/Grounding.ogg',
-        '/assets/music/droplets/dark/Gulls.ogg',
-        '/assets/music/droplets/dark/09_SFX_Hit.ogg',
-        '/assets/music/droplets/dark/Analog_Stab_Cm_70Bpm.ogg',
-        '/assets/music/droplets/dark/Reverse_SynthAm_90Bpm.ogg',
-        '/assets/music/droplets/Fearsome.ogg'
+        '/assets/music/sparkles/dark/01_Synth_2.ogg',
+        '/assets/music/sparkles/dark/03Rain_On_Mars_Am.ogg',
+        '/assets/music/sparkles/dark/07Space_Chimes_Am.ogg',
+        '/assets/music/sparkles/dark/Fearsome.ogg',
+        '/assets/music/sparkles/dark/Grounding.ogg',
+        '/assets/music/sparkles/dark/Gulls.ogg',
+        '/assets/music/sparkles/dark/09_SFX_Hit.ogg',
+        '/assets/music/sparkles/dark/Analog_Stab_Cm_70Bpm.ogg',
+        '/assets/music/sparkles/dark/Reverse_SynthAm_90Bpm.ogg',
+        '/assets/music/sparkles/Fearsome.ogg',
+        '/assets/music/sparkles/528382__deleted_user_6725533__microfreak-pad-12_(1).ogg',
+        '/assets/music/sparkles/528384__deleted_user_6725533__microfreak-pad-10_(1).ogg'
     ],
     'electro': [
-        '/assets/music/droplets/electro/Tubator.ogg',
-        '/assets/music/droplets/electro/Coil.ogg',
-        '/assets/music/droplets/electro/Triologic.ogg',
-        '/assets/music/droplets/electro/Tekki.ogg',
-        '/assets/music/droplets/electro/Starter.ogg',
-        '/assets/music/droplets/electro/Electricity.ogg',
-        '/assets/music/droplets/electro/Deep Sea.ogg',
-        '/assets/music/droplets/electro/Collision.ogg',
-        '/assets/music/droplets/electro/New Rave.ogg',
-        '/assets/music/droplets/electro/WhooshB.ogg',
-        '/assets/music/droplets/BeepFreak.ogg'
+        '/assets/music/sparkles/electro/Tubator.ogg',
+        '/assets/music/sparkles/electro/Coil.ogg',
+        '/assets/music/sparkles/electro/Triologic.ogg',
+        '/assets/music/sparkles/electro/Tekki.ogg',
+        '/assets/music/sparkles/electro/Starter.ogg',
+        '/assets/music/sparkles/electro/Electricity.ogg',
+        '/assets/music/sparkles/electro/Deep Sea.ogg',
+        '/assets/music/sparkles/electro/Collision.ogg',
+        '/assets/music/sparkles/electro/New Rave.ogg',
+        '/assets/music/sparkles/electro/WhooshB.ogg',
+        '/assets/music/sparkles/BeepFreak.ogg'
     ],
     'ambient_common': [
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-001.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-005.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-010.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-015.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-020.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-025.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-030.ogg',
-        '/assets/music/droplets/ambient_common/Bluezone-Dbox-atm-034.ogg'
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-001.ogg',
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-005.ogg',
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-010.ogg',
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-015.ogg',
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-020.ogg',
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-025.ogg',
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-030.ogg',
+        '/assets/music/sparkles/ambient_common/Bluezone-Dbox-atm-034.ogg'
     ]
 };
 
@@ -66,7 +69,6 @@ export class SparklePlayer {
     public isInitialized = false;
     private isFullyInitialized = false;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
-    private history: string[] = [];
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
@@ -99,25 +101,14 @@ export class SparklePlayer {
     async init(limitPerCategory: number = -1) {
         if (this.isFullyInitialized) return;
 
-        let sparkleSamples: any = REAL_SPARKLE_FILES;
-        try {
-            const response = await fetch('/sparkles-manifest.json');
-            if (response.ok) {
-                const manifest = await response.json();
-                sparkleSamples = { ...REAL_SPARKLE_FILES, ...manifest };
-            }
-        } catch (e) {
-            console.warn('[Sparkles] Manifest load failed, using fallbacks');
-        }
-
-        const categories = Object.keys(sparkleSamples);
+        const categories = Object.keys(REAL_SPARKLE_FILES);
         const loadTasks: Promise<void>[] = [];
 
         for (const cat of categories) {
             if (!this.categoryBuffers.has(cat)) this.categoryBuffers.set(cat, []);
             const bufferTarget = this.categoryBuffers.get(cat)!;
             
-            const urls = sparkleSamples[cat];
+            const urls = REAL_SPARKLE_FILES[cat];
             const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
 
             targetUrls.forEach((url: string) => {

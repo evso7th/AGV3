@@ -6,8 +6,8 @@ type VelocitySample = {
 };
 
 /**
- * #ЗАЧЕМ: Очищенная библиотека сэмплов фортепиано.
- * #ЧТО: ПЛАН №631 — Окончательное удаление битого сэмпла A2 (404 Error).
+ * #ЗАЧЕМ: Библиотека сэмплов фортепиано.
+ * #ЧТО: ПЛАН №3500 — Восстановление ноты A2 согласно assets_registry.txt.
  */
 export const PIANO_SAMPLES: Record<string, string> = {
     'D6': '/assets/piano_samples/448604__piano_sust_pedal__d6.ogg',
@@ -24,6 +24,7 @@ export const PIANO_SAMPLES: Record<string, string> = {
     'G4': '/assets/piano_samples/448592__piano_sust_pedal__g4.ogg',
     'C5': '/assets/piano_samples/448532__piano_sust_pedal__c5.ogg',
     'A3': '/assets/piano_samples/448562__piano_sust_pedal__a3.ogg',
+    'A2': '/assets/piano_samples/448571__piano_sust_pedal__a2.ogg', // ВОССТАНОВЛЕНО
     'C2': '/assets/piano_samples/448547__piano_sust_pedal__c2.ogg',
     'F5': '/assets/piano_samples/448582__piano_sust_pedal__f5.ogg',
     'C3': '/assets/piano_samples/448538__piano_sust_pedal__c3.ogg',
@@ -66,10 +67,6 @@ export const PIANO_SAMPLES: Record<string, string> = {
 export const VIOLIN_SAMPLES: Record<string, VelocitySample[]> = {};
 export const FLUTE_SAMPLES: Record<string, VelocitySample[]> = {};
 
-/**
- * #ЗАЧЕМ: Реестр гитарных аккордов.
- * #ЧТО: Ссылки на корень папки удалены по запросу. Ожидается замена библиотеки.
- */
 export const ACOUSTIC_GUITAR_CHORD_SAMPLES: Record<string, string[]> = {};
 
 export type GuitarTechniqueSamples = {
