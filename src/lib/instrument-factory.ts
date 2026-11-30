@@ -1,6 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V20.1 — "Strict Type Quotas".
- * #ЗАЧЕМ: ПЛАН №3505. Лимит в 12 голосов для электрогитар глобально.
+ * @fileOverview Центральная фабрика инструментов V20.2 — "Absolute Purge Protocol".
+ * #ЗАЧЕМ: Гарантированная очистка всех узлов при нажатии STOP.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -81,9 +81,9 @@ export const hardKill = (v: VoiceRecord | any) => {
     });
   }
   if (v.nodes) {
-    v.nodes.forEach((n: AudioNode) => {
+    v.nodes.forEach((n: any) => {
       try {
-        if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
+        if (n.stop) { 
           n.onended = null; 
           n.stop(); 
         }
@@ -101,17 +101,27 @@ export const setGlobalVoiceLimit = (limit: number) => {
 };
 
 export const globalAllNotesOff = () => {
-  Array.from(globalActiveVoices).forEach(v => deepCleanup(v, true));
+  // #ЗАЧЕМ: ПЛАН №1285. Тотальная очистка.
+  Array.from(globalActiveVoices).forEach(v => hardKill(v));
   Array.from(fadingVoices).forEach(v => hardKill(v));
 };
 
 export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) => {
   if (!voiceRecord || voiceRecord.disposed) return;
+  
+  if (immediate) {
+      hardKill(voiceRecord);
+      return;
+  }
+
   voiceRecord.disposed = true;
   globalActiveVoices.delete(voiceRecord);
+  
   const gain: GainNode | null = voiceRecord.voiceState?.node ?? null;
   const ctx: AudioContext | null = voiceRecord.ctx ?? null;
-  if (immediate || !gain || !ctx) { hardKill(voiceRecord); return; }
+  
+  if (!gain || !ctx) { hardKill(voiceRecord); return; }
+  
   const t = ctx.currentTime;
   const stopAt = t + STEAL_FADE_SEC;
   try {
@@ -121,14 +131,16 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
     g.setValueAtTime(cur, t);
     g.linearRampToValueAtTime(0.0001, stopAt);
   } catch (e) { hardKill(voiceRecord); return; }
-  voiceRecord.nodes?.forEach((n: AudioNode) => {
+  
+  voiceRecord.nodes?.forEach((n: any) => {
     try {
-      if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
+      if (n.stop) { 
         n.onended = null; 
         n.stop(stopAt + 0.002); 
       }
     } catch (e) {}
   });
+  
   voiceRecord.hardStopTime = stopAt + 0.02;
   fadingVoices.add(voiceRecord);
 };
@@ -140,9 +152,6 @@ export const collectExpiredVoices = (audioCtxTime: number) => {
   }
 };
 
-/**
- * #ЗАЧЕМ: ПЛАН №3505. Лимит голосов по типу.
- */
 const enforceTypeLimit = (type: string, max: number) => {
   const typedVoices = Array.from(globalActiveVoices).filter(v => v.type === type && !v.disposed);
   if (typedVoices.length <= max) return;
@@ -314,7 +323,6 @@ const createIndependentVoice = (
   role: string | null = null,
   extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
-  // #ЗАЧЕМ: ПЛАН №3505. Лимит 12 голосов для электрогитар.
   if (type === 'guitar') enforceTypeLimit('guitar', 12);
   enforceVoiceLimit();
 
@@ -480,8 +488,8 @@ const createIndependentVoice = (
   nodes.push(filter);
 
   const trAmount = preset.attackTransient ?? 0;
-  const overQuota = globalActiveVoices.size > 0.8 * globalVoiceLimit;
-  if (trAmount > 0.01 && !overQuota) {
+  const overQuotaValue = globalActiveVoices.size > 0.8 * globalVoiceLimit;
+  if (trAmount > 0.01 && !overQuotaValue) {
       const name = type === 'organ' ? 'key_click' : 'pick_strike';
       const variant = Math.floor(rand() * 3);
       const ts = ctx.createBufferSource();
@@ -666,7 +674,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     } else if (lfoOsc) {
       lfoOsc.type = l.type || 'sine';
       lfoOsc.frequency.setTargetAtTime(l.rate ?? 0.4, ctx.currentTime, 0.05);
-      lfoBus.setTargetAtTime(l.amount, ctx.currentTime, 0.05);
+      lfoBus.gain.setTargetAtTime(l.amount, ctx.currentTime, 0.05);
     }
     return lfoBus;
   };

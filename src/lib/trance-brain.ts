@@ -1,7 +1,7 @@
 /**
-@fileOverview Trance Brain V35.0 — "Vocal Integration Protocol".
-#ЗАЧЕМ: Принудительное включение категории 'voice' для кибернетической атмосферы.
-*/
+ * @fileOverview Trance Brain V36.0 — "Absolute Continuity".
+ * #ЗАЧЕМ: ПЛАН №1282. Исключение пустых Hole в MIDI-доноре через Density-Aware Selection.
+ */
 import {
   FractalEvent,
   GhostChord,
@@ -252,47 +252,52 @@ export class TranceBrain {
           }
         }
         if (basePool.length > 0) {
-          const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
-          const tension = dna.tensionMap?.[epoch] ?? 0.5;
-          const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
-          const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
+          // #ЗАЧЕМ: ПЛАН №1282. Исключение пустых Hole в MIDI-доноре.
+          const availableOffsets = Array.from(new Set(basePool.map(ax => ax.barOffset || 0))).sort((a,b) => a-b);
           
-          const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-          
-          let selected = null;
-          if (freshLicks.length > 0) {
-            selected = freshLicks[this.random.nextInt(freshLicks.length)];
-          } else if (sameOffsetPool.length > 0) {
-            selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
-          } else {
-            const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-            selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[0];
-          }
-          if (selected) {
-            this.lickHistory.push(selected.id);
-            this.currentTrackName = selected.compositionId;
-            this.currentLickId = selected.id || 'DNA-Lick';
-            this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-            this.currentPreferredInstrument = selected.preferredInstrument || null;
-            let rawPhrase = decompressCompactPhrase(selected.phrase);
-            if (selected.role === 'melody') rawPhrase = mergeIdenticalNotes(rawPhrase);
-            const cid = normalizeStr(selected.compositionId);
-            const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-            if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
-            const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-            this.currentAccompAxioms = accompSiblings.map(ax => ({
-              phrase: decompressCompactPhrase(ax.phrase),
-              role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
-            }));
-            const drumSiblings = poolToUse.filter(ax => ax.role.toLowerCase().includes('drum') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-            this.currentDrumAxioms = drumSiblings.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
+          if (availableOffsets.length > 0) {
+              const tension = dna.tensionMap?.[epoch] ?? 0.5;
+              const mosaicIdx = this.getMosaicIndex(epoch, 0, availableOffsets.length, tension);
+              const targetOffset = availableOffsets[mosaicIdx];
+              
+              const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
+              const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+              
+              let selected = null;
+              if (freshLicks.length > 0) {
+                selected = freshLicks[this.random.nextInt(freshLicks.length)];
+              } else if (sameOffsetPool.length > 0) {
+                selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
+              } else {
+                const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[0];
+              }
+              if (selected) {
+                this.lickHistory.push(selected.id);
+                this.currentTrackName = selected.compositionId;
+                this.currentLickId = selected.id || 'DNA-Lick';
+                this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                this.currentPreferredInstrument = selected.preferredInstrument || null;
+                let rawPhrase = decompressCompactPhrase(selected.phrase);
+                if (selected.role === 'melody') rawPhrase = mergeIdenticalNotes(rawPhrase);
+                const cid = normalizeStr(selected.compositionId);
+                const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                if (bassSibling) this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + (selected.bars || 4), id: bassSibling.id };
+                const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                this.currentAccompAxioms = accompSiblings.map(ax => ({
+                  phrase: decompressCompactPhrase(ax.phrase),
+                  role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
+                }));
+                const drumSiblings = poolToUse.filter(ax => ax.role.toLowerCase().includes('drum') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                this.currentDrumAxioms = drumSiblings.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
 
-            const baseBars = selected.bars || 4;
-            this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-            this.currentAxiom = rawPhrase;
-            this.soloistBusyUntilBar = epoch + baseBars;
-            this.ensembleStatus = 'SIBLING';
-            return selected.nativeBpm || undefined;
+                const baseBars = selected.bars || 4;
+                this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                this.currentAxiom = rawPhrase;
+                this.soloistBusyUntilBar = epoch + baseBars;
+                this.ensembleStatus = 'SIBLING';
+                return selected.nativeBpm || undefined;
+              }
           }
         }
       }
@@ -344,9 +349,7 @@ export class TranceBrain {
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
 
-    const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
     const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
-    const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
     if (isBridge) {
       const bridgeEvents = this.renderTranceBridge(epoch, resChord, tension, hints);
@@ -357,8 +360,11 @@ export class TranceBrain {
         events.push(...this.renderFoundryTranceDrums(epoch, tension));
         if (this.currentDrumAxioms.length > 0) {
             const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
-                const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
-                const barOffset = localBar * TICKS_PER_BAR;
+                const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length === 0) return [];
+                const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                const barOffset = availableOffsets[mosaicIdx] * TICKS_PER_BAR;
+                
                 return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
                     .map(n => ({
                         type: 'perc-002', note: 60, time: (n.t - barOffset) * TICK_TO_BEAT,
@@ -382,8 +388,14 @@ export class TranceBrain {
     let melodyEvents: FractalEvent[] = [];
     if (hints.melody && !isSoloistResting) {
       if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) {
-        let activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
-        melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', activeAxiom, this.currentAxiomMaxTick, this.currentTimeScale, tension);
+        const availableOffsets = Array.from(new Set(this.currentAxiom.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+        if (availableOffsets.length > 0) {
+            const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+            const barOffset = availableOffsets[mosaicIdx] * TICKS_PER_BAR;
+            let barNotes = this.currentAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
+            let activeAxiom = this.applyMutationLogic(barNotes.map(n => ({...n, t: n.t - barOffset})), tension, this.seed + epoch);
+            melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', activeAxiom, TICKS_PER_BAR, this.currentTimeScale, tension, 0);
+        }
       }
       if (melodyEvents.length === 0 && this.random.next() < 0.4) {
           melodyEvents = this.renderGapArp(epoch, resChord, tension);
@@ -396,12 +408,18 @@ export class TranceBrain {
         const rawRole = ax.role.toLowerCase();
         let target: InstrumentPart | null = rawRole.includes('piano') ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
         if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
-          let p = this.applyMutationLogic(ax.phrase, tension, this.seed + epoch + 1);
-          const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
-          if (rendered.length > 0) {
-            if (ax.preferredInstrument) (instrumentOverrides as any)[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, this.config.genre as Genre);
-            events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
-            usedTargetLayers.add(target);
+          const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+          if (availableOffsets.length > 0) {
+              const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+              const barOffset = availableOffsets[mosaicIdx] * TICKS_PER_BAR;
+              let barNotes = ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({...n, t: n.t - barOffset}));
+              let p = this.applyMutationLogic(barNotes, tension, this.seed + epoch + 1);
+              const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension, 0);
+              if (rendered.length > 0) {
+                if (ax.preferredInstrument) (instrumentOverrides as any)[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, this.config.genre as Genre);
+                events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
+                usedTargetLayers.add(target);
+              }
           }
         }
       });
@@ -473,13 +491,8 @@ export class TranceBrain {
     return events;
   }
 
-  private renderMelodicSegment(epoch: number, chord: GhostChord, dna: SuiteDNA, type: string, phrase: any[], maxTick: number, timeScale: number, tension: number): FractalEvent[] {
-    const totalBarsInPhrase = Math.ceil((maxTick * timeScale) / TICKS_PER_BAR);
-    const startEpoch = this.soloistBusyUntilBar - totalBarsInPhrase;
-    const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBarsInPhrase, tension);
-    const barOffset = mosaicBar * (TICKS_PER_BAR / timeScale);
+  private renderMelodicSegment(epoch: number, chord: GhostChord, dna: SuiteDNA, type: string, phrase: any[], maxTick: number, timeScale: number, tension: number, barOffset: number): FractalEvent[] {
     const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + (TICKS_PER_BAR / timeScale));
-    
     return barNotes.map((n) => {
       const relativeTick = n.t - barOffset;
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
@@ -501,11 +514,7 @@ export class TranceBrain {
     }));
   }
 
-  private renderHeritageAccompaniment(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, dna: SuiteDNA, tension: number): FractalEvent[] {
-    const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
-    const startEpoch = this.soloistBusyUntilBar - totalBars;
-    const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
-    const barOffset = mosaicBar * TICKS_PER_BAR;
+  private renderHeritageAccompaniment(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, dna: SuiteDNA, tension: number, barOffset: number): FractalEvent[] {
     return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => {
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
       return {
@@ -529,7 +538,6 @@ export class TranceBrain {
     const barDuration = (60 / (this.config.tempo || 124)) * 4;
     const currentTime = epoch * barDuration;
 
-    // #ЗАЧЕМ: Снижение вероятности SFX в 2 раза (0.50 -> 0.25)
     if (this.random.next() < 0.25) { 
       events.push({
         type: 'sfx', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.1,
@@ -542,7 +550,6 @@ export class TranceBrain {
     }
 
     if (currentTime - this.lastSparkleTime >= 6) {
-        // #ЗАЧЕМ: Снижение вероятности Sparkles в 2 раза (0.55 -> 0.275)
         if (this.random.next() < 0.275) {
             this.lastSparkleTime = currentTime;
             events.push({
@@ -556,5 +563,5 @@ export class TranceBrain {
   }
 
   private constrainBassOctave(note: number): number { let n = note; if(!isFinite(n)) return 36; while (n > 47) n -= 12; while (n < 28) n += 12; return n; }
-  private constrainAccompanimentOctave(note: number): number { let n = note; if(!isFinite(v)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
+  private constrainAccompanimentOctave(note: number): number { let n = note; if(!isFinite(n)) return 60; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }

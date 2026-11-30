@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V10.7 — "Vocal Industrial Restoration".
- * #ЗАЧЕМ: Принудительное включение категории 'voice' и 'laser' для тяжелого индустриала.
+ * @fileOverview Dark Foundry Brain V10.8 — "Absolute Continuity".
+ * #ЗАЧЕМ: ПЛАН №1282. Исключение тишины в наследии через Density-Aware Offset Mapping.
  */
 
 import type {
@@ -237,13 +237,13 @@ export class DarkFoundryBrain {
                         this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
                         this.currentTheme = { phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)), startBar: epoch, endBar: epoch + baseBars, id: selected.id };
                         this.soloistBusyUntilBar = epoch + baseBars;
-                        return;
                     }
                 }
             }
+        } else {
+            this.currentTrackName = 'Algorithmic';
+            this.soloistBusyUntilBar = epoch + 4;
         }
-        this.currentTrackName = 'Algorithmic';
-        this.soloistBusyUntilBar = epoch + 4;
     }
 
     public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
@@ -264,8 +264,6 @@ export class DarkFoundryBrain {
         
         const events: FractalEvent[] = [];
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
-        const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
         let allAccompEvents: FractalEvent[] = [];
         const usedTargetLayers = new Set<string>();
@@ -274,9 +272,13 @@ export class DarkFoundryBrain {
             const role = ax.role.toLowerCase();
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('harmony') ? 'harmony' : (role.includes('accomp') ? 'accompaniment' : null));
             if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
-                let renders = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
-                allAccompEvents.push(...renders);
-                usedTargetLayers.add(target);
+                const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    let renders = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, availableOffsets[mosaicIdx]);
+                    allAccompEvents.push(...renders);
+                    usedTargetLayers.add(target);
+                }
             }
         });
         
@@ -289,7 +291,11 @@ export class DarkFoundryBrain {
             if (allAccompEvents.length > 0) {
                 bassEvents = this.renderUnisonBass(allAccompEvents);
             } else if (this.currentBassTheme && epoch < this.currentBassTheme.endBar) {
-                bassEvents = this.renderHeritageBass(epoch, resChord, tension, mosaicBar);
+                const availableOffsets = Array.from(new Set(this.currentBassTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    bassEvents = this.renderHeritageBass(epoch, resChord, tension, availableOffsets[mosaicIdx]);
+                }
             } else {
                 bassEvents = this.renderRollingBass(epoch, resChord, tension);
             }
@@ -302,8 +308,11 @@ export class DarkFoundryBrain {
             events.push(...this.renderFoundryDrums(epoch, tension, kit));
             if (this.currentDrumAxioms.length > 0) {
                 const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
-                    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
-                    const barOffset = localBar * TICKS_PER_BAR;
+                    const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                    if (availableOffsets.length === 0) return [];
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    const barOffset = availableOffsets[mosaicIdx] * TICKS_PER_BAR;
+                    
                     return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
                         .filter(n => n.deg !== 0 && n.deg !== 2) 
                         .map(n => ({
@@ -318,7 +327,11 @@ export class DarkFoundryBrain {
         if (hints.melody) {
             let melodyEvents: FractalEvent[] = [];
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
-                melodyEvents = this.renderHeritageMelody(epoch, resChord, tension, mosaicBar);
+                const availableOffsets = Array.from(new Set(this.currentTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    melodyEvents = this.renderHeritageMelody(epoch, resChord, tension, availableOffsets[mosaicIdx]);
+                }
             }
             if (melodyEvents.length <= 1) {
                 melodyEvents.push(...this.renderGapFiller(epoch, resChord, tension));
@@ -437,11 +450,10 @@ export class DarkFoundryBrain {
         return events;
     }
 
-    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, targetOffsetBar: number): FractalEvent[] {
         if (!this.currentBassTheme) return [];
         let phrase = this.applyMutationLogic(this.currentBassTheme.phrase, tension, this.seed + epoch);
-        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
-        const barOffset = localBar * TICKS_PER_BAR;
+        const barOffset = targetOffsetBar * TICKS_PER_BAR;
         const bassEvents: FractalEvent[] = [];
         phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
             .forEach(n => {
@@ -451,11 +463,10 @@ export class DarkFoundryBrain {
         return bassEvents;
     }
 
-    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, targetOffsetBar: number): FractalEvent[] {
         if (!this.currentTheme) return [];
         let phrase = this.applyMutationLogic(this.currentTheme.phrase, tension, this.seed + epoch);
-        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
-        const offset = localBar * TICKS_PER_BAR;
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
             const isG = this.isGolden(n.t - offset);
             return {
@@ -466,10 +477,9 @@ export class DarkFoundryBrain {
         });
     }
 
-    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, targetOffsetBar: number): FractalEvent[] {
         let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch + 1);
-        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
-        const offset = localBar * TICKS_PER_BAR;
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'swell', dynamics: 'mf', phrasing: 'legato'
@@ -482,7 +492,6 @@ export class DarkFoundryBrain {
         const currentTime = epoch * barDuration; 
         
         if (currentTime - this.lastTextureTime >= 4) { 
-            // #ЗАЧЕМ: Снижение шанса SFX в 2 раза (90% -> 45%)
             if (this.rng.chance(45)) { 
                 this.lastTextureTime = currentTime;
                 events.push({
@@ -496,7 +505,6 @@ export class DarkFoundryBrain {
         }
         
         if (currentTime - this.lastSparkleTime >= 6) { 
-            // #ЗАЧЕМ: Снижение шанса Sparkles в 2 раза (60% -> 30%)
             if (this.rng.chance(30)) {
                 this.lastSparkleTime = currentTime;
                 events.push({
@@ -509,6 +517,6 @@ export class DarkFoundryBrain {
         return events;
     }
 
-    private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) n -= 12; while (v < 28) n += 12; return n; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) n -= 12; while (v < 48) n += 12; return n; }
+    private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
+    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }

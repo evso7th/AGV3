@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.1.1 — "Component Restoration".
- * #ЗАЧЕМ: Исправление ReferenceError: MultiSelector is not defined.
+ * @fileOverview DNA Auditor V7.2.0 — "Absolute Continuity Update".
+ * #ЗАЧЕМ: ПЛАН №1280. Внедрение Relative Tick Normalization для устранения пауз.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -348,6 +348,7 @@ function AuditorContent() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [stagedAxioms, setStagedAxioms] = useState<any[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [processedFiles, setProcessedFiles] = useState<string[]>([]);
   const [currentFileName, setCurrentFileName] = useState<string>('');
   const [selectedGenre, setSelectedGenre] = useState<Genre[]>(['blues']);
   const [playingAxiomId, setPlayingAxiomId] = useState<string | null>(null);
@@ -473,6 +474,17 @@ function AuditorContent() {
             const role = (ax.role || 'melody').toLowerCase();
             const phrase = repairLegacyPhrase(ax.phrase || []);
             
+            // #ЗАЧЕМ: ПЛАН №1280. Relative Tick Normalization.
+            // Приводим любую аксиому к t=0, перенося задержку в barOffset.
+            let minT = Infinity;
+            for(let i=0; i<phrase.length; i+=4) if(phrase[i] < minT) minT = phrase[i];
+            
+            if(minT !== Infinity && minT > 0) {
+                const barShift = Math.floor(minT / TICKS_PER_BAR);
+                for(let i=0; i<phrase.length; i+=4) phrase[i] -= minT;
+                ax.barOffset = (ax.barOffset || 0) + barShift;
+            }
+
             let maxTick = 0;
             for(let i=0; i<phrase.length; i+=4) {
                 const end = (phrase[i] || 0) + (phrase[i+1] || 0);
@@ -785,7 +797,7 @@ function AuditorContent() {
                             <ResponsiveContainer width="100%" height="100%">
                                 <AreaChart data={pulseLineData}>
                                     <defs>
-                                        <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+                                        <linearGradient id="colorTotal" x1="0" x2="0" x2="0" y2="1">
                                             <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.3}/>
                                             <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0}/>
                                         </linearGradient>

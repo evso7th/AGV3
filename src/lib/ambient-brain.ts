@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V121.0 — "High Fidelity Atmosphere".
- * #ЗАЧЕМ: Увеличение частоты и разнообразия фоновых событий.
+ * @fileOverview Ambient Brain V122.0 — "Absolute Continuity".
+ * #ЗАЧЕМ: ПЛАН №1282. Исключение пауз в наследии через Density-Aware Offset Mapping.
  */
 
 import type {
@@ -54,7 +54,6 @@ export class AmbientBrain {
     private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
     private currentAxiomMaxTick: number = 0;
     private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
-    private currentAxiomMaxTickBass: number = 0;
     private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
     
     private currentTrackName: string = 'Algorithmic';
@@ -116,6 +115,13 @@ export class AmbientBrain {
         }
         const barsElapsed = epoch - startEpoch;
         return Math.abs(barsElapsed + startOffset) % totalBars;
+    }
+
+    private phraseBarCount(phrase: any[]): number {
+        if (!phrase || phrase.length === 0) return 1;
+        let maxT = 0;
+        for (const n of phrase) if (n.t > maxT) maxT = n.t;
+        return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1);
     }
 
     private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
@@ -195,12 +201,17 @@ export class AmbientBrain {
         // 1. Bass
         if (hints.bass) {
             const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
-            const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-            const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
-
-            let b = (this.currentBassTheme && epoch < this.currentBassTheme.endBar)
-                ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar)
-                : this.renderPulsatingBass(resChord, epoch, tension);
+            let b: FractalEvent[] = [];
+            
+            if (this.currentBassTheme && epoch < this.currentBassTheme.endBar) {
+                const availableOffsets = Array.from(new Set(this.currentBassTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    b = this.renderHeritageBass(epoch, resChord, tension, availableOffsets[mosaicIdx]);
+                }
+            }
+            
+            if (b.length === 0) b = this.renderPulsatingBass(resChord, epoch, tension);
             
             events.push(...b.flatMap(e => this.rippleLongNote(e, resChord)));
             layerAxioms.bass = this.currentBassTheme ? this.currentBassTheme.id : 'Algorithm Pulse';
@@ -210,11 +221,13 @@ export class AmbientBrain {
         let m: FractalEvent[] = []; 
         if (hints.melody) {
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
-                const totalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-                const startEpoch = this.currentTheme.startBar;
-                const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
-                m = this.renderHeritageMelody(epoch, resChord, tension, mosaicBar);
-                if (m.length > 0) layerAxioms.melody = this.currentTheme.id;
+                const availableOffsets = Array.from(new Set(this.currentTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const startEpoch = this.currentTheme.startBar;
+                    const mosaicIdx = this.getMosaicIndex(epoch, startEpoch, availableOffsets.length, tension);
+                    m = this.renderHeritageMelody(epoch, resChord, tension, availableOffsets[mosaicIdx]);
+                    if (m.length > 0) layerAxioms.melody = this.currentTheme.id;
+                }
             }
             if (m.length === 0) m = this.renderGapFiller(epoch, resChord, tension);
             
@@ -227,13 +240,15 @@ export class AmbientBrain {
         this.currentAccompAxioms.forEach(ax => {
             const role = ax.role.toLowerCase();
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
-            if (target && hints[target] && !usedTargetLayers.has(target)) {
-                const totalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-                const mosaicBar = this.getMosaicIndex(epoch, epoch - (epoch % totalBars), totalBars, tension);
-                let rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
-                events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
-                usedTargetLayers.add(target);
-                layerAxioms[target === 'pianoAccompaniment' ? 'piano' : (target === 'harmony' ? 'harmony' : 'accompaniment')] = ax.id;
+            if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
+                const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, epoch - (epoch % 16), availableOffsets.length, tension);
+                    let rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, availableOffsets[mosaicIdx]);
+                    events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
+                    usedTargetLayers.add(target);
+                    layerAxioms[target === 'pianoAccompaniment' ? 'piano' : (target === 'harmony' ? 'harmony' : 'accompaniment')] = ax.id;
+                }
             }
         });
 
@@ -257,7 +272,7 @@ export class AmbientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const commonProb = 0.25 + (tension * 0.15); // Increased probability
+        const commonProb = 0.25 + (tension * 0.15); 
 
         if (this.random.next() < commonProb) {
             const category = this.random.next() < 0.6 ? (tension < 0.5 ? 'light' : 'ambient_common') : 'electro';
@@ -344,44 +359,47 @@ export class AmbientBrain {
                 }
 
                 if (basePool.length > 0) {
-                    const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
-                    const tension = dna.tensionMap?.[epoch] ?? 0.5;
-                    const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
+                    // #ЗАЧЕМ: ПЛАН №1282. " swiss cheese" fix.
+                    const availableOffsets = Array.from(new Set(basePool.map(ax => ax.barOffset || 0))).sort((a,b) => a-b);
                     
-                    const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
-                    const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                    
-                    let selected = null;
-                    if (freshLicks.length > 0) {
-                        selected = freshLicks[this.random.nextInt(freshLicks.length)];
-                    } else if (sameOffsetPool.length > 0) {
-                        selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
-                    } else {
-                        const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                        selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[this.random.nextInt(basePool.length)];
-                    }
-
-                    if (selected) {
-                        this.currentTrackName = selected.compositionId;
-                        this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-                        this.currentPreferredInstrument = selected.preferredInstrument || null;
-                        const cid = normalizeStr(selected.compositionId);
+                    if (availableOffsets.length > 0) {
+                        const tension = dna.tensionMap?.[epoch] ?? 0.5;
+                        const mosaicIdx = this.getMosaicIndex(epoch, 0, availableOffsets.length, tension);
+                        const targetOffset = availableOffsets[mosaicIdx];
                         
-                        const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                        if (bassSibling) {
-                            this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + (selected.bars || 4), id: bassSibling.id };
-                            this.currentAxiomMaxTickBass = (selected.bars || 4) * TICKS_PER_BAR;
+                        const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
+                        const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                        
+                        let selected = null;
+                        if (freshLicks.length > 0) {
+                            selected = freshLicks[this.random.nextInt(freshLicks.length)];
+                        } else if (sameOffsetPool.length > 0) {
+                            selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
+                        } else {
+                            const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                            selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[this.random.nextInt(basePool.length)];
                         }
 
-                        const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano') || ax.role.toLowerCase().includes('harmony')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                        this.currentAccompAxioms = accompSiblings.map(ax => ({ 
-                            phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument 
-                        }));
+                        if (selected) {
+                            this.currentTrackName = selected.compositionId;
+                            this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                            this.currentPreferredInstrument = selected.preferredInstrument || null;
+                            const cid = normalizeStr(selected.compositionId);
+                            
+                            const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                            if (bassSibling) {
+                                this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + (selected.bars || 4), id: bassSibling.id };
+                            }
 
-                        const baseBars = selected.bars || 4;
-                        this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                        this.currentTheme = { phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)), startBar: epoch, endBar: epoch + baseBars, id: selected.id };
-                        this.soloistBusyUntilBar = epoch + baseBars;
+                            this.currentAccompAxioms = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano') || ax.role.toLowerCase().includes('harmony')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({ 
+                                phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument 
+                            }));
+
+                            const baseBars = selected.bars || 4;
+                            this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                            this.currentTheme = { phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)), startBar: epoch, endBar: epoch + baseBars, id: selected.id };
+                            this.soloistBusyUntilBar = epoch + baseBars;
+                        }
                     }
                 }
             }
@@ -391,9 +409,9 @@ export class AmbientBrain {
         }
     }
 
-    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, targetOffsetBar: number): FractalEvent[] {
         if (!this.currentTheme) return [];
-        const offset = mosaicBar * TICKS_PER_BAR;
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         const rawBarNotes = this.currentTheme.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
         const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch);
         return barNotes.map(n => ({
@@ -403,9 +421,9 @@ export class AmbientBrain {
         }));
     }
 
-    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, targetOffsetBar: number): FractalEvent[] {
         if (!this.currentBassTheme) return [];
-        const offset = mosaicBar * TICKS_PER_BAR;
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         const rawBarNotes = this.currentBassTheme.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
         const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 1);
         return barNotes.map(n => ({
@@ -415,8 +433,8 @@ export class AmbientBrain {
         }));
     }
 
-    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        const offset = mosaicBar * TICKS_PER_BAR;
+    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, targetOffsetBar: number): FractalEvent[] {
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         const rawBarNotes = phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({ ...n, t: n.t - offset }));
         const barNotes = this.applyMutationLogic(rawBarNotes, tension, this.seed + epoch + 2);
         return barNotes.map(n => ({

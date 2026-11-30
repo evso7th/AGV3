@@ -1,6 +1,6 @@
 /**
- * @fileOverview Reggae Brain V28.2 — "Authentic Dub Atmosphere".
- * #ЗАЧЕМ: Увеличение вероятности возникновения эффектов и расширение ротации.
+ * @fileOverview Reggae Brain V29.0 — "Absolute Continuity".
+ * #ЗАЧЕМ: ПЛАН №1282. Исключение тишины через Density-Aware Offset Mapping.
  */
 
 import type {
@@ -132,15 +132,16 @@ export class ReggaeBrain {
         const resChord = { ...currentChord, rootNote: resRoot };
         const kit = DRUM_KITS.reggae.standard;
 
-        const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
-        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
         if (hints.drums) {
             if (this.currentDrumAxioms.length > 0) {
                 const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
-                    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
-                    const barOffset = localBar * TICKS_PER_BAR;
+                    const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                    if (availableOffsets.length === 0) return [];
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    const barOffset = availableOffsets[mosaicIdx] * TICKS_PER_BAR;
+                    
                     return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
                         .map(n => ({
                             type: n.role.includes('kick') ? kit.kick[0] : (n.role.includes('snare') ? kit.snare[0] : kit.hihat[0]), 
@@ -155,24 +156,38 @@ export class ReggaeBrain {
         }
 
         if (hints.bass) {
-            const b = (this.currentBassTheme && epoch < this.currentBassTheme.endBar)
-                ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar)
-                : this.renderGenerativeBass(epoch, resChord, tension);
+            let b: FractalEvent[] = [];
+            if (this.currentBassTheme && epoch < this.currentBassTheme.endBar) {
+                const availableOffsets = Array.from(new Set(this.currentBassTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    b = this.renderHeritageBass(epoch, resChord, tension, availableOffsets[mosaicIdx]);
+                }
+            }
+            if (b.length === 0) b = this.renderGenerativeBass(epoch, resChord, tension);
             events.push(...b);
         }
 
         this.currentAccompAxioms.forEach(ax => {
             const role = ax.role.toLowerCase();
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
-            if (target && hints[target]) {
-                events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+            if (target && (hints as any)[target]) {
+                const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, availableOffsets[mosaicIdx]));
+                }
             }
         });
 
         if (hints.melody) {
             let m: FractalEvent[] = [];
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
-                m = this.renderHeritageMelody(epoch, resChord, tension, this.currentTimeScale, mosaicBar);
+                const availableOffsets = Array.from(new Set(this.currentTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+                if (availableOffsets.length > 0) {
+                    const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
+                    m = this.renderHeritageMelody(epoch, resChord, tension, this.currentTimeScale, availableOffsets[mosaicIdx]);
+                }
             }
             if (m.length === 0) m = this.renderGapFiller(epoch, resChord, tension);
             events.push(...m);
@@ -191,7 +206,7 @@ export class ReggaeBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const prob = 0.22 + (tension * 0.15); // Increased probability
+        const prob = 0.22 + (tension * 0.15); 
 
         if (this.random.next() < prob) {
             events.push({
@@ -245,8 +260,8 @@ export class ReggaeBrain {
         return events;
     }
 
-    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-        const offset = (mosaicBar % this.phraseBarCount(this.currentBassTheme!.phrase)) * TICKS_PER_BAR;
+    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, targetOffsetBar: number): FractalEvent[] {
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         return this.currentBassTheme!.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pulse'
@@ -257,16 +272,16 @@ export class ReggaeBrain {
         return [{ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12), time: 6 * TICK_TO_BEAT, duration: 2.0 * TICK_TO_BEAT, weight: 1.1, technique: 'pulse' }];
     }
 
-    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, timeScale: number, mosaicBar: number): FractalEvent[] {
-        const offset = (mosaicBar % this.phraseBarCount(this.currentTheme!.phrase)) * TICKS_PER_BAR;
+    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, timeScale: number, targetOffsetBar: number): FractalEvent[] {
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         return this.currentTheme!.phrase.filter(n => n.t >= offset && n.t < offset + (TICKS_PER_BAR / timeScale)).map(n => ({
             type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT * timeScale, duration: n.d * TICK_TO_BEAT * timeScale, weight: 0.85, technique: 'pick'
         }));
     }
 
-    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        const offset = (mosaicBar % this.phraseBarCount(phrase)) * TICKS_PER_BAR;
+    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, targetOffsetBar: number): FractalEvent[] {
+        const offset = targetOffsetBar * TICKS_PER_BAR;
         return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45, technique: 'swell'
