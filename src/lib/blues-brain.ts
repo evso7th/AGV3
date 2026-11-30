@@ -286,12 +286,10 @@ export class BluesBrain {
 
               if (basePool.length > 0) {
                   // #ЗАЧЕМ: ПЛАН №1282. Исключение "швейцарского сыра" (пустот в MIDI).
-                  // Создаем карту реально существующих смещений (Offsets).
                   const availableOffsets = Array.from(new Set(basePool.map(ax => ax.barOffset || 0))).sort((a,b) => a-b);
                   
                   if (availableOffsets.length > 0) {
                       const tension = dna.tensionMap?.[epoch] ?? 0.5;
-                      // Вычисляем индекс внутри ДОСТУПНЫХ тактов, а не абсолютных.
                       const mosaicIdx = this.getMosaicIndex(epoch, 0, availableOffsets.length, tension);
                       const targetOffset = availableOffsets[mosaicIdx];
                       

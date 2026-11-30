@@ -343,6 +343,8 @@ export class AmbientBrain {
                 return genres.includes(this.genre) || genres.includes('rock') || genres.includes('blues');
             });
 
+        if (filteredPool.length === 0 && !effectiveAnchor) filteredPool = poolToUse;
+
         if (filteredPool.length > 0) {
             let basePool = filteredPool.filter(ax => ax.role === 'melody');
             if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role.toLowerCase().includes('accomp'));

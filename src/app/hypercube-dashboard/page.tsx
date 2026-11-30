@@ -474,7 +474,7 @@ function AuditorContent() {
             const role = (ax.role || 'melody').toLowerCase();
             const phrase = repairLegacyPhrase(ax.phrase || []);
             
-            // #ЗАЧЕМ: ПЛАН №1280. Relative Tick Normalization.
+            // #ЗАЧЕМ: ПЛАН №1282. Relative Tick Normalization.
             // Приводим любую аксиому к t=0, перенося задержку в barOffset.
             let minT = Infinity;
             for(let i=0; i<phrase.length; i+=4) if(phrase[i] < minT) minT = phrase[i];

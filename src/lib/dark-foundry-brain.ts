@@ -517,6 +517,6 @@ export class DarkFoundryBrain {
         return events;
     }
 
-    private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
+    private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) n -= 12; while (v < 28) v += 12; return v; }
     private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }
