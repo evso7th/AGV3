@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V89.0 — "Background Resiliency Edition".
- * #ЗАЧЕМ: Реализация фонового воспроизведения и адаптивного планирования.
+ * @fileOverview Audio Engine Context V90.0 — "Stabilized Playback Edition".
+ * #ЗАЧЕМ: Реализация устойчивого планирования (1.2с) и системного буфера playback.
  */
 'use client';
 
@@ -265,7 +265,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           setIsPlayingState(true); 
           isPlayingRef.current = true;
           
-          // #ЗАЧЕМ: Активация фонового сервиса.
           await backgroundMediaService.enableSilentPlayback();
           await backgroundMediaService.requestWakeLock();
           
@@ -288,7 +287,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           setIsPlayingState(false); 
           isPlayingRef.current = false;
           
-          // #ЗАЧЕМ: Остановка фонового сервиса.
           backgroundMediaService.disable();
           backgroundMediaService.releaseWakeLock();
 
@@ -307,7 +305,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       }
   }, [stopAllSounds, triggerStreamPulse]);
 
-  // #ЗАЧЕМ: Слушатели для внешнего управления (экран блокировки).
   useEffect(() => {
     const onRemotePlay = () => handleTogglePlay(true);
     const onRemotePause = () => handleTogglePlay(false);
@@ -453,14 +450,21 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     initializationInFlightRef.current = true; setIsInitializing(true);
     try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        audioContextRef.current = new AudioCtx({ sampleRate: 44100 });
+        // #ЗАЧЕМ: Оптимизация для Bluetooth и фона. Убираем хардкод и ставим буфер 'playback'.
+        audioContextRef.current = new AudioCtx({ 
+            latencyHint: 'playback' 
+        });
         const context = audioContextRef.current!; 
         
         if (context.state === 'suspended') await context.resume();
 
-        // 🛡️ СТОРОЖЕВОЙ КОНТРОЛЛЕР ФОНОВОГО СОСТОЯНИЯ:
         context.onstatechange = () => {
             console.log(`[AudioEngine] Context state changed to: ${context.state}`);
+            if (context.state === 'running') {
+                // #ЗАЧЕМ: Сброс планировщика при смене режима/Bluetooth.
+                const now = context.currentTime;
+                nextBarTimeRef.current = now + 0.2; 
+            }
             if ((context.state === 'suspended' || (context.state as string) === 'interrupted') && isPlayingRef.current) {
                 console.warn('[AudioEngine] Auto-resuming suspended AudioContext in background...');
                 context.resume().catch((err) => {
@@ -571,13 +575,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
 
-                // 1. Проверяем, находится ли приложение в фоновом режиме
-                const isBackground = typeof document !== 'undefined' && document.hidden;
-
-                // 2. Адаптивный выбор окна планирования (Lookahead)
-                const isHighLoad = tempo > 120 || payload.events.length > 25;
-                const lookahead = isBackground ? 1.80 : (isHighLoad ? 0.55 : 0.35);
-                const minTolerance = isBackground ? 0.25 : 0.05;
+                // #ЗАЧЕМ: Ультимативный буфер 1.2с для всех условий.
+                const lookahead = 1.2;
+                const minTolerance = 0.15;
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) {
                     scheduleTime = now + lookahead;
