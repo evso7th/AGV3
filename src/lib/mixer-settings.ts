@@ -28,7 +28,7 @@ export const MIXER_SETTINGS = {
    */
   roleBalance: {
     bass: 0.60,
-    melody: 1.75,
+    melody: 1.05,
     accompaniment: 1.25,
     drums: 1.50,       
     sparkles: 0.80,

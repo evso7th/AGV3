@@ -1,9 +1,9 @@
-'use client';
-
 /**
- * @fileOverview DNA Auditor V7.2.0 — "Absolute Continuity Update".
- * #ЗАЧЕМ: ПЛАН №1280. Внедрение Relative Tick Normalization для устранения пауз.
+ * @fileOverview DNA Auditor V7.2.1 — "Relative Import Protocol".
+ * #ЗАЧЕМ: ПЛАН №1280. Исправление пауз через Relative Tick Normalization при импорте.
  */
+
+'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
@@ -168,142 +168,28 @@ const DYNASTY_CONFIG: Record<string, { color: string, label: string }> = {
 };
 
 const INSTRUMENT_GROUPS = [
-  {
-    label: 'Acoustic Guitars',
-    color: 'bg-orange-500/10 text-orange-400',
-    options: ['blackAcoustic', 'guitarChords']
-  },
-  {
-    label: 'Electric Guitars',
-    color: 'bg-blue-500/10 text-blue-400',
-    options: ['telecaster', 'darkTelecaster', 'guitar_shineOn', 'guitar_muffLead', 'reggae_guitar', 'cs80']
-  },
-  {
-    label: 'Dynamic Leads & Hybrids',
-    color: 'bg-cyan-500/10 text-cyan-400',
-    options: ['dynamic_lead', 'dynamic_hybrid_1', 'dynamic_hybrid_2', 'dynamic_black_shine']
-  },
-  {
-    label: '⚡ Dynamic Basses',
-    color: 'bg-indigo-500/10 text-indigo-400',
-    options: [
-      'dyn_bass_jazz_standard', 
-      'dyn_bass_blues_power', 
-      'dyn_bass_sub_morph', 
-      'dyn_bass_reggaedeep', 
-      'dyn_bass_acidspiral',
-      'dyn_bass_blueswarm',
-      'dyn_bass_blueswarmslap',
-      'dyn_bass_808ambient'
-    ]
-  },
-  {
-    label: 'Bass Section',
-    color: 'bg-red-500/10 text-red-400',
-    options: ['bass_jazz_warm', 'bass_jazz_fretless', 'bass_blues', 'bass_ambient', 'bass_ambient_dark', 'bass_trance_acid', 'bass_reggae', 'bass_dub', 'bass_house', 'bass_808', 'bass_deep_house', 'bass_rock_pick', 'bass_slap', 'bass_cs80']
-  },
-  {
-    label: 'Organs',
-    color: 'bg-yellow-500/10 text-yellow-500',
-    options: ['dynamicOrgan', 'organ', 'organ_soft_jazz', 'organ_jimmy_smith', 'organ_prog', 'reggae_organ']
-  },
-  {
-    label: 'Atmospheric Pads',
-    color: 'bg-purple-500/10 text-purple-400',
-    options: ['dynamicPad', 'synth', 'synth_ambient_pad_lush', 'synth_cave_pad', 'mellotron']
-  },
-  {
-    label: 'Piano & Keys',
-    color: 'bg-emerald-500/10 text-emerald-400',
-    options: ['piano', 'ep_rhodes_warm', 'dynamic_piano_dual']
-  },
-  {
-    label: 'Others',
-    color: 'bg-gray-500/10 text-gray-400',
-    options: ['theremin', 'violin', 'flute', 'none']
-  }
+  { label: 'Acoustic Guitars', color: 'bg-orange-500/10 text-orange-400', options: ['blackAcoustic', 'guitarChords'] },
+  { label: 'Electric Guitars', color: 'bg-blue-500/10 text-blue-400', options: ['telecaster', 'darkTelecaster', 'guitar_shineOn', 'guitar_muffLead', 'reggae_guitar', 'cs80'] },
+  { label: 'Dynamic Leads & Hybrids', color: 'bg-cyan-500/10 text-cyan-400', options: ['dynamic_lead', 'dynamic_hybrid_1', 'dynamic_hybrid_2', 'dynamic_black_shine'] },
+  { label: 'Bass Section', color: 'bg-red-500/10 text-red-400', options: ['bass_jazz_warm', 'bass_jazz_fretless', 'bass_blues', 'bass_ambient', 'bass_ambient_dark', 'bass_trance_acid', 'bass_reggae', 'bass_dub', 'bass_house', 'bass_808', 'bass_deep_house', 'bass_rock_pick', 'bass_slap', 'bass_cs80'] },
+  { label: 'Organs', color: 'bg-yellow-500/10 text-yellow-500', options: ['dynamicOrgan', 'organ', 'organ_soft_jazz', 'organ_jimmy_smith', 'organ_prog', 'reggae_organ'] },
+  { label: 'Atmospheric Pads', color: 'bg-purple-500/10 text-purple-400', options: ['dynamicPad', 'synth', 'synth_ambient_pad_lush', 'synth_cave_pad', 'mellotron'] },
+  { label: 'Piano & Keys', color: 'bg-emerald-500/10 text-emerald-400', options: ['piano', 'ep_rhodes_warm', 'dynamic_piano_dual'] },
+  { label: 'Others', color: 'bg-gray-500/10 text-gray-400', options: ['theremin', 'violin', 'flute', 'none'] }
 ];
 
 const DISPLAY_NAMES: Record<string, string> = {
-    'guitar': 'Dynamic Guitar',
-    'telecaster': 'Telecaster Clean',
-    'blackAcoustic': 'Black Acoustic',
-    'darkTelecaster': 'Dark Telecaster',
-    'cs80': 'CS-80 / Vangelis',
-    'guitar_shineOn': 'Shine On Lead',
-    'guitar_muffLead': 'Muff Lead',
-    'reggae_guitar': 'Roots Skank Guitar',
-    'organ': 'Cathedral Organ',
-    'organ_soft_jazz': 'Soft Jazz Organ',
-    'organ_jimmy_smith': 'Jimmy Smith B3',
-    'organ_prog': 'Prog Rock B3',
-    'reggae_organ': 'Roots Bubbler B3',
-    'dynamicOrgan': '⚡ DYNAMIC ORGAN',
-    'synth': 'Emerald Pad',
-    'synth_ambient_pad_lush': 'Lush Pad',
-    'synth_cave_pad': 'Cave Pad (Dark)',
-    'dynamicPad': '⚡ DYNAMIC PAD',
-    'theremin': 'Vocal Theremin',
-    'mellotron': 'Majestic Strings',
-    'mellotron_flute_intimate': 'Intimate Flute',
-    'piano': 'Rhodes EPiano',
-    'violin': 'Solo Violin',
-    'flute': 'Silver Flute',
-    'bass_jazz_warm': 'Warm Jazz Bass',
-    'psybient': 'Psy-Ambient',
-    'cyber_blues': 'CYBER BLUES',
-    'guitarChords': 'Telecaster Chords',
-    'yamahaChords': 'Yamaha Acoustic Chords',
-    'dyn_tele_dark': '⚡ Tele → Dark Tele',
-    'dyn_black_tele_dark': '⚡ Black → Tele → Dark',
-    'dyn_tele_cs80_black': '⚡ Tele → CS80 → Black',
-    'dyn_black_cs80_tele': '⚡ Black → CS80 → Tele',
-    'dyn_tele_cs80_shine': '⚡ Tele → CS80 → Shine',
-    'dyn_tele_cs80_muff': '⚡ Tele → CS80 → Muff',
-    'dyn_black_cs80_shine': '⚡ Black → CS80 → Shine',
-    'dyn_black_cs80_muff': '⚡ Black → CS80 → Muff',
-    'dyn_shine_muff': '⚡ Shine ↔ Muff (Dist)',
-    'dyn_bass_warm_blues': '⚡ Warm Jazz → Blues',
-    'dyn_bass_warm_blues_slap': '⚡ Warm → Blues → Slap',
-    'dyn_bass_fretless_jazz': '⚡ Fretless → Jazz',
-    'dyn_bass_fretless_jazz_slap': '⚡ Fretless → Jazz → Slap',
-    'dyn_bass_ambient_cs80': '⚡ Ambient → CS80 Sub',
-    'dyn_rhodes_piano': '⚡ Rhodes → Piano',
-    'dyn_pianorhodes': '⚡ Piano → Rhodes',
-    'dyn_bass_jazz_standard': '⚡ Jazz: Warm → Fretless',
-    'dyn_bass_blues_power': '⚡ Blues: Warm → Blues → Slap',
-    'dyn_bass_sub_morph': '⚡ Electro: Ambient → 808',
-    'dyn_bass_reggaedeep': '⚡ Reggae: Warm → Dub',
-    'dyn_bass_acidspiral': '⚡ Trance: 808 → Acid',
-    'dyn_bass_blueswarm': '⚡ Blues → Warm',
-    'dyn_bass_blueswarmslap': '⚡ Blues → Warm → Slap',
-    'dyn_bass_808ambient': '⚡ 808 → Ambient'
+    'guitar': 'Dynamic Guitar', 'telecaster': 'Telecaster Clean', 'blackAcoustic': 'Black Acoustic', 'darkTelecaster': 'Dark Telecaster', 'cs80': 'CS-80 / Vangelis', 'guitar_shineOn': 'Shine On Lead', 'guitar_muffLead': 'Muff Lead', 'reggae_guitar': 'Roots Skank Guitar', 'organ': 'Cathedral Organ', 'organ_soft_jazz': 'Soft Jazz Organ', 'organ_jimmy_smith': 'Jimmy Smith B3', 'organ_prog': 'Prog Rock B3', 'reggae_organ': 'Roots Bubbler B3', 'dynamicOrgan': '⚡ DYNAMIC ORGAN', 'synth': 'Emerald Pad', 'synth_ambient_pad_lush': 'Lush Pad', 'synth_cave_pad': 'Cave Pad (Dark)', 'dynamicPad': '⚡ DYNAMIC PAD', 'theremin': 'Vocal Theremin', 'mellotron': 'Majestic Strings', 'violin': 'Solo Violin', 'flute': 'Silver Flute', 'piano': 'Rhodes EPiano', 'bass_jazz_warm': 'Warm Jazz Bass', 'cyber_blues': 'CYBER BLUES', 'guitarChords': 'Telecaster Chords', 'yamahaChords': 'Yamaha Acoustic Chords'
 };
 
 const CHART_COLORS = ['#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE'];
 
-// ───── HELPER COMPONENTS ─────
-
-function MultiSelector<T extends string>({ 
-  options, 
-  values, 
-  onValuesChange, 
-  placeholder,
-  className 
-}: { 
-  options: T[], 
-  values: T[], 
-  onValuesChange: (vals: T[]) => void, 
-  placeholder: string,
-  className?: string
-}) {
+function MultiSelector<T extends string>({ options, values, onValuesChange, placeholder, className }: { options: T[], values: T[], onValuesChange: (vals: T[]) => void, placeholder: string, className?: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className={cn("h-8 text-xs bg-background justify-between font-normal", className)}>
-          <span className="truncate pr-4">
-            {values.length > 0 ? values.join(", ") : placeholder}
-          </span>
+          <span className="truncate pr-4">{values.length > 0 ? values.join(", ") : placeholder}</span>
           <LayoutGrid className="ml-2 h-3 w-3 opacity-50 shrink-0" />
         </Button>
       </PopoverTrigger>
@@ -324,8 +210,6 @@ function MultiSelector<T extends string>({
     </Popover>
   );
 }
-
-// ───── ROOT AUDITOR CONTENT ─────
 
 function AuditorContent() {
   const db = useFirestore();
@@ -348,7 +232,6 @@ function AuditorContent() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [stagedAxioms, setStagedAxioms] = useState<any[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [processedFiles, setProcessedFiles] = useState<string[]>([]);
   const [currentFileName, setCurrentFileName] = useState<string>('');
   const [selectedGenre, setSelectedGenre] = useState<Genre[]>(['blues']);
   const [playingAxiomId, setPlayingAxiomId] = useState<string | null>(null);
@@ -386,17 +269,11 @@ function AuditorContent() {
       const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
       const moods = Array.isArray(ax.mood) ? ax.mood : [ax.mood];
       const commons = Array.isArray(ax.commonMood) ? ax.commonMood : [ax.commonMood];
-      
       genres.forEach(g => { acc.genres[g] = (acc.genres[g] || 0) + 1; });
       moods.forEach(m => { acc.moods[m] = (acc.moods[m] || 0) + 1; });
       commons.forEach(cm => { acc.commonMoods[cm] = (acc.commonMoods[cm] || 0) + 1; });
       return acc;
-    }, { 
-        total: 0, 
-        genres: {} as Record<string, number>, 
-        moods: {} as Record<string, number>, 
-        commonMoods: {} as Record<string, number> 
-    });
+    }, { total: 0, genres: {} as Record<string, number>, moods: {} as Record<string, number>, commonMoods: {} as Record<string, number> });
   }, [globalAxioms]);
 
   const groupedAxioms = useMemo(() => {
@@ -407,39 +284,23 @@ function AuditorContent() {
       acc[id].push(ax);
       return acc;
     }, {} as Record<string, any[]>);
-    
-    return Object.entries(groups)
-      .filter(([id, licks]) => {
+    return Object.entries(groups).filter(([id, licks]) => {
         const searchLower = explorerSearch.toLowerCase();
         const matchesTrackName = id.toLowerCase().includes(searchLower);
         const matchesAnyAxiomId = licks.some(ax => ax.id.toLowerCase().includes(searchLower));
         const matchesSearch = matchesTrackName || matchesAnyAxiomId;
-        
         const firstLick = licks[0];
         const lickGenres = Array.isArray(firstLick.genre) ? firstLick.genre : [firstLick.genre];
         const lickMoods = Array.isArray(firstLick.mood) ? firstLick.mood : [firstLick.mood];
         const matchesGenre = selectedFilterGenres.length === 0 || selectedFilterGenres.some(g => lickGenres.includes(g));
         const matchesMood = selectedFilterMoods.length === 0 || selectedFilterMoods.some(m => lickMoods.includes(m));
         return matchesSearch && matchesGenre && matchesMood;
-      })
-      .sort(([a], [b]) => a.localeCompare(b));
+    }).sort(([a], [b]) => a.localeCompare(b));
   }, [globalAxioms, explorerSearch, selectedFilterGenres, selectedFilterMoods]);
 
   const pulseLineData = useMemo(() => {
       if (!telemetryData) return [];
-      return [...telemetryData].reverse().map(d => ({
-          date: d.id.split('-').slice(1).join('.'), 
-          total: d.total_hits || 0,
-          new: d.new_users || 0,
-          returning: d.returning_users || 0
-      }));
-  }, [telemetryData]);
-
-  const pulseLocaleData = useMemo(() => {
-      if (!telemetryData || telemetryData.length === 0) return [];
-      const latest = telemetryData[0];
-      if (!latest.locales) return [];
-      return Object.entries(latest.locales).map(([label, value]) => ({ name: label, value })).sort((a,b) => (b.value as number) - (a.value as number));
+      return [...telemetryData].reverse().map(d => ({ date: d.id.split('-').slice(1).join('.'), total: d.total_hits || 0, new: d.new_users || 0, returning: d.returning_users || 0 }));
   }, [telemetryData]);
 
   const radarData = useMemo(() => {
@@ -457,148 +318,71 @@ function AuditorContent() {
   }, [globalAxioms]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setStagedAxioms([]);
-    setSelectedIds(new Set());
+    const file = e.target.files?.[0]; if (!file) return;
+    setStagedAxioms([]); setSelectedIds(new Set());
     const cleanFileName = file.name.replace(/\.[^/.]+$/, "").replace(/-axiom.*$/, "").trim();
-
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
         let flattened: any[] = [];
-
         const processAxiom = (ax: any, idx: number, compId: string) => {
             const role = (ax.role || 'melody').toLowerCase();
             const phrase = repairLegacyPhrase(ax.phrase || []);
-            
-            // #ЗАЧЕМ: ПЛАН №1282. Relative Tick Normalization.
-            // Приводим любую аксиому к t=0, перенося задержку в barOffset.
             let minT = Infinity;
             for(let i=0; i<phrase.length; i+=4) if(phrase[i] < minT) minT = phrase[i];
-            
             if(minT !== Infinity && minT > 0) {
                 const barShift = Math.floor(minT / TICKS_PER_BAR);
                 for(let i=0; i<phrase.length; i+=4) phrase[i] -= minT;
                 ax.barOffset = (ax.barOffset || 0) + barShift;
             }
-
             let maxTick = 0;
-            for(let i=0; i<phrase.length; i+=4) {
-                const end = (phrase[i] || 0) + (phrase[i+1] || 0);
-                if(end > maxTick) maxTick = end;
-            }
+            for(let i=0; i<phrase.length; i+=4) { const end = (phrase[i] || 0) + (phrase[i+1] || 0); if (end > maxTick) maxTick = end; }
             const calculatedBars = Math.max(1, Math.ceil(maxTick / TICKS_PER_BAR));
             const calculatedNoteCount = Math.floor(phrase.length / 4);
-
             const moods = Array.isArray(ax.mood) ? ax.mood : (ax.mood ? [ax.mood] : []);
             const defaultMood = moods.length > 0 ? moods[0] : 'melancholic';
-
             return {
-                ...ax, 
-                phrase, 
-                role: role, 
-                id: `${compId}_${role}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
-                compositionId: compId, 
-                genre: Array.isArray(ax.genre) ? ax.genre : (ax.genre ? [ax.genre] : []),
-                mood: moods, 
-                commonMood: Array.isArray(ax.commonMood) ? ax.commonMood : (ax.commonMood ? [ax.commonMood] : [MOOD_TO_COMMON[defaultMood as Mood] || 'neutral']),
-                vector: ax.vector || { t: 0.5, b: 0.5, e: 0.5, h: 0.5 }, 
-                tags: ax.tags || [], 
-                narrative: ax.narrative || "Heritage component.",
-                nativeBpm: ax.nativeBpm || ax.bpm || null, 
-                nativeKey: ax.nativeKey || ax.key || 'C', 
-                timeSignature: ax.timeSignature || ax.ts || '4/4',
-                barOffset: ax.barOffset ?? 0, 
-                bars: ax.bars || calculatedBars, 
-                noteCount: ax.noteCount || calculatedNoteCount,
-                ignored: ax.ignored ?? false,
-                preferredInstrument: ax.preferredInstrument || null
+                ...ax, phrase, role: role, id: `${compId}_${role}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
+                compositionId: compId, genre: Array.isArray(ax.genre) ? ax.genre : (ax.genre ? [ax.genre] : []),
+                mood: moods, commonMood: Array.isArray(ax.commonMood) ? ax.commonMood : (ax.commonMood ? [ax.commonMood] : [MOOD_TO_COMMON[defaultMood as Mood] || 'neutral']),
+                vector: ax.vector || { t: 0.5, b: 0.5, e: 0.5, h: 0.5 }, tags: ax.tags || [], narrative: ax.narrative || "Heritage component.",
+                nativeBpm: ax.nativeBpm || ax.bpm || null, nativeKey: ax.nativeKey || ax.key || 'C', timeSignature: ax.timeSignature || ax.ts || '4/4',
+                barOffset: ax.barOffset ?? 0, bars: ax.bars || calculatedBars, noteCount: ax.noteCount || calculatedNoteCount,
+                ignored: ax.ignored ?? false, preferredInstrument: ax.preferredInstrument || null
             };
         };
-
         if (json.header && json.tracks && Array.isArray(json.tracks)) {
             const targetId = json.header.name || cleanFileName;
             const bpm = Math.round(json.header.tempos?.[0]?.bpm || 120);
-            
             json.tracks.forEach((track: any, tIdx: number) => {
                 if (!track.notes || track.notes.length === 0) return;
-                
                 const phrase: number[] = [];
                 track.notes.forEach((note: any) => {
-                    const beat = note.time * (bpm / 60);
-                    const durBeat = note.duration * (bpm / 60);
-                    const tick = Math.round(beat * 3);
-                    const duration = Math.max(1, Math.round(durBeat * 3));
-                    
+                    const tick = Math.round(note.time * (bpm / 60) * 3);
+                    const duration = Math.max(1, Math.round(note.duration * (bpm / 60) * 3));
                     const semitone = note.midi % 12;
                     const degIdx = DEGREE_KEYS.indexOf(SEMITONE_TO_DEGREE[semitone] || 'R');
                     phrase.push(tick, duration, degIdx, TECHNIQUE_KEYS.indexOf('pick'));
                 });
-
                 const name = (track.name || "").toLowerCase();
                 let role = 'melody';
                 if (name.includes('bass')) role = 'bass';
                 else if (name.includes('drum') || tIdx === 9) role = 'drums';
                 else if (name.includes('piano') || phrase.length > 100) role = 'accomp';
-
-                flattened.push(processAxiom({ 
-                    phrase, role, nativeBpm: bpm, narrative: `Imported from MIDI: ${track.name || 'Unnamed'}` 
-                }, tIdx, targetId));
+                flattened.push(processAxiom({ phrase, role, nativeBpm: bpm, narrative: `Imported: ${track.name || 'Unnamed'}` }, tIdx, targetId));
             });
-        } 
-        else if (Array.isArray(json)) {
+        } else if (Array.isArray(json)) {
             json.forEach((ax, idx) => flattened.push(processAxiom(ax, idx, ax.compositionId || cleanFileName)));
-        } 
-        else {
+        } else {
             Object.entries(json).forEach(([compId, licks]: [string, any]) => {
-                if (Array.isArray(licks)) {
-                    licks.forEach((l, i) => flattened.push(processAxiom(l, i, compId)));
-                } else if (licks && licks.phrase) {
-                    flattened.push(processAxiom(licks, 0, compId));
-                }
+                if (Array.isArray(licks)) licks.forEach((l, i) => flattened.push(processAxiom(l, i, compId)));
+                else if (licks && licks.phrase) flattened.push(processAxiom(licks, 0, compId));
             });
         }
-
-        const compGroups = new Map<string, any[]>();
-        flattened.forEach(ax => {
-            if (!compGroups.has(ax.compositionId)) compGroups.set(ax.compositionId, []);
-            compGroups.get(ax.compositionId)!.push(ax);
-        });
-
-        compGroups.forEach((licks) => {
-            let minT = Infinity;
-            licks.forEach(l => {
-                for (let i = 0; i < l.phrase.length; i += 4) {
-                    if (l.phrase[i] < minT) minT = l.phrase[i];
-                }
-            });
-
-            if (minT !== Infinity && minT > 0) {
-                const barShift = Math.floor(minT / TICKS_PER_BAR);
-                licks.forEach(l => {
-                    for (let i = 0; i < l.phrase.length; i += 4) l.phrase[i] -= minT;
-                    l.barOffset = Math.max(0, (l.barOffset || 0) - barShift);
-                });
-            }
-        });
-
-        if (flattened.length === 0) {
-            toast({ variant: "destructive", title: "Empty Payload", description: "No valid music data detected." });
-            return;
-        }
-
-        setStagedAxioms(flattened);
-        setSelectedIds(new Set(flattened.map(a => a.id)));
-        setCurrentFileName(file.name);
-        toast({ title: "DNA Buffer Loaded", description: `Detected ${flattened.length} components.` });
-
-      } catch (err) {
-        console.error("[DNA Parser] Critical error:", err);
-        toast({ variant: "destructive", title: "Parse Failed", description: "JSON format is not recognized as AuraGroove DNA." });
-      }
+        if (flattened.length === 0) { toast({ variant: "destructive", title: "Empty Payload" }); return; }
+        setStagedAxioms(flattened); setSelectedIds(new Set(flattened.map(a => a.id))); setCurrentFileName(file.name);
+      } catch (err) { toast({ variant: "destructive", title: "Parse Failed" }); }
     };
     reader.readAsText(file);
   };
@@ -606,390 +390,126 @@ function AuditorContent() {
   const handleUpdateTrackMetadata = async (oldId: string, newId: string, newG: Genre[], newM: Mood[], newBpm: number, newKey: string, newScale: string, newTs: string, licks: any[]) => {
     setIsProcessing(true);
     try {
-        const batch = writeBatch(db);
-        const newCommonMoods = Array.from(new Set(newM.map(m => MOOD_TO_COMMON[m])));
-        licks.forEach(ax => { 
-            batch.update(doc(db, 'heritage_axioms', ax.id), { 
-                compositionId: newId, genre: newG, mood: newM, commonMood: newCommonMoods,
-                nativeBpm: newBpm, nativeKey: newKey, nativeScale: newScale, timeSignature: newTs 
-            }); 
-        });
-        await batch.commit();
-        toast({ title: "Track Updated" });
+        const batch = writeBatch(db); const newCommonMoods = Array.from(new Set(newM.map(m => MOOD_TO_COMMON[m])));
+        licks.forEach(ax => { batch.update(doc(db, 'heritage_axioms', ax.id), { compositionId: newId, genre: newG, mood: newM, commonMood: newCommonMoods, nativeBpm: newBpm, nativeKey: newKey, nativeScale: newScale, timeSignature: newTs }); });
+        await batch.commit(); toast({ title: "Track Updated" });
     } finally { setIsProcessing(false); setEditingGroupId(null); }
   };
 
-  const handleDeleteAxiom = (id: string) => {
-    setConfirmAction({ title: "Delete Axiom", desc: "Permanently delete this specific axiom?", action: () => { deleteDocumentNonBlocking(doc(db, 'heritage_axioms', id)); toast({ title: "Purge Initiated" }); } });
-    setConfirmOpen(true);
-  };
-
   const handleDeleteTrack = (compId: string, licks: any[]) => {
-    setConfirmAction({ title: `Purge Track: ${compId}`, desc: `Delete entire track and all ${licks.length} axioms?`, action: async () => {
-            setIsProcessing(true);
-            try {
-                const batch = writeBatch(db);
-                licks.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
-                await batch.commit();
-                toast({ title: "Track Purged" });
-            } finally { setIsProcessing(false); }
-        }
-    });
+    setConfirmAction({ title: `Purge Track: ${compId}`, desc: `Delete all ${licks.length} axioms?`, action: async () => {
+        setIsProcessing(true);
+        try { const batch = writeBatch(db); licks.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id))); await batch.commit(); toast({ title: "Track Purged" }); } finally { setIsProcessing(false); }
+    }});
     setConfirmOpen(true);
   };
 
   const handleWipeSelected = async () => {
-    setConfirmAction({
-        title: `WIPE SELECTED (${selectedTrackGroups.size} tracks)`,
-        desc: "Permanently delete all selected axioms?",
-        action: async () => {
-            setIsProcessing(true);
-            try {
-                const batch = writeBatch(db);
-                const selected = groupedAxioms.filter(([id]) => selectedTrackGroups.has(id)).flatMap(([, l]) => l);
-                selected.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
-                await batch.commit();
-                setSelectedTrackGroups(new Set());
-                toast({ title: "Batch Purged" });
-            } finally { setIsProcessing(false); }
-        }
-    });
+    setConfirmAction({ title: `WIPE SELECTED (${selectedTrackGroups.size} tracks)`, desc: "Permanently delete?", action: async () => {
+        setIsProcessing(true);
+        try { const batch = writeBatch(db); groupedAxioms.filter(([id]) => selectedTrackGroups.has(id)).flatMap(([, l]) => l).forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id))); await batch.commit(); setSelectedTrackGroups(new Set()); toast({ title: "Purged" }); } finally { setIsProcessing(false); }
+    }});
     setConfirmOpen(true);
   };
 
-  const handlePushRootToCloud = async () => {
-    toast({
-        title: "Feature Disabled",
-        description: "This function was temporarily disabled to allow for static export.",
-        variant: "destructive"
-    });
-  };
-
   const handleSaveAxiomEdits = async () => {
-    if (!editAxiomData) return;
-    setIsProcessing(true);
-    try {
-        await updateDoc(doc(db, 'heritage_axioms', editAxiomData.id), { 
-            role: editAxiomData.role, 
-            narrative: editAxiomData.narrative, 
-            vector: editAxiomData.vector,
-            nativeBpm: parseInt(editAxiomData.nativeBpm) || null, 
-            nativeKey: editAxiomData.nativeKey,
-            noteCount: parseInt(editAxiomData.noteCount) || 0,
-            barOffset: parseInt(editAxiomData.barOffset) || 0,
-            preferredInstrument: editAxiomData.preferredInstrument || null
-        });
-        toast({ title: "Axiom Updated" }); setEditingAxiomId(null);
-    } finally { setIsProcessing(false); }
+    if (!editAxiomData) return; setIsProcessing(true);
+    try { await updateDoc(doc(db, 'heritage_axioms', editAxiomData.id), { role: editAxiomData.role, narrative: editAxiomData.narrative, vector: editAxiomData.vector, nativeBpm: parseInt(editAxiomData.nativeBpm) || null, nativeKey: editAxiomData.nativeKey, preferredInstrument: editAxiomData.preferredInstrument || null }); toast({ title: "Updated" }); setEditingAxiomId(null); } finally { setIsProcessing(false); }
   };
 
   const handleCommitSelection = async () => {
     setIsProcessing(true);
     try {
       const toInject = stagedAxioms.filter(a => selectedIds.has(a.id));
-      for (const ax of toInject) {
-        await saveHeritageAxiom(db, { ...ax, genre: selectedGenre });
-      }
+      for (const ax of toInject) await saveHeritageAxiom(db, { ...ax, genre: selectedGenre });
       toast({ title: "DNA Injected" }); setStagedAxioms([]);
     } finally { setIsProcessing(false); }
   };
 
-  const getSortedLicks = (licks: any[]) => {
-      return [...licks].sort((a, b) => (a.barOffset || 0) - (b.barOffset || 0));
-  };
-
-  const handleExportTrack = (compId: string, licks: any[]) => {
-    const cleanLicks = licks.map(({ id, timestamp, ...rest }) => ({ ...rest }));
-    const blob = new Blob([JSON.stringify(cleanLicks, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `${compId.replace(/\s+/g, '_')}-axiom.json`;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-    toast({ title: "DNA Exported" });
-  };
+  const getSortedLicks = (licks: any[]) => [...licks].sort((a, b) => (a.barOffset || 0) - (b.barOffset || 0));
 
   const handlePlayAxiom = async (axiom: any) => {
     if (playingAxiomId === axiom.id) { stopAllSounds(); setPlayingAxiomId(null); return; }
-    if (!isInitialized) await initialize();
-    stopAllSounds();
-    const phrase = decompressCompactPhrase(axiom.phrase);
-    if (phrase.length === 0) return;
+    if (!isInitialized) await initialize(); stopAllSounds();
+    const phrase = decompressCompactPhrase(axiom.phrase); if (phrase.length === 0) return;
     const minTick = Math.min(...phrase.map(n => n.t));
-    const channelType = 'melody'; 
-    const events: FractalEvent[] = phrase.map((n: any) => ({ 
-        type: channelType, 
-        note: 60 + (DEGREE_TO_SEMITONE[n.deg] || 0), 
-        time: (n.t - minTick) / 3, 
-        duration: n.d / 3, 
-        weight: 0.8, 
-        technique: n.tech as any, 
-        dynamics: 'p', 
-        phrasing: 'legato'
-    }));
-    playRawEvents(events, { melody: 'synth' }, axiom.nativeBpm || 72);
-    setPlayingAxiomId(axiom.id);
-    const maxDuration = Math.max(...events.map(e => e.time + e.duration));
-    setTimeout(() => { setPlayingAxiomId(prev => prev === axiom.id ? null : prev); }, (maxDuration + 1) * 1000);
-  };
-
-  const handleToggleIgnore = async (axiom: any) => {
-    setIsProcessing(true);
-    try {
-        await updateDoc(doc(db, 'heritage_axioms', axiom.id), { ignored: !axiom.ignored });
-        toast({ title: axiom.ignored ? "Axiom Restored" : "Axiom Ignored" });
-    } finally { setIsProcessing(false); }
-  };
-
-  const handleUpdateDocContent = async () => {
-      if (!viewingDocId || !editingDocContent) return;
-      setIsProcessing(true);
-      try {
-          const docRef = doc(db, 'project_documents', viewingDocId);
-          await updateDoc(docRef, { content: editingDocContent, timestamp: serverTimestamp() });
-          toast({ title: "Manifest Updated" }); setViewingDocId(null);
-      } finally { setIsProcessing(false); }
+    const events: FractalEvent[] = phrase.map((n: any) => ({ type: 'melody', note: 60 + (DEGREE_TO_SEMITONE[n.deg] || 0), time: (n.t - minTick) / 3, duration: n.d / 3, weight: 0.8, technique: n.tech as any, dynamics: 'p', phrasing: 'legato' }));
+    playRawEvents(events, { melody: 'synth' }, axiom.nativeBpm || 72); setPlayingAxiomId(axiom.id);
+    setTimeout(() => { setPlayingAxiomId(prev => prev === axiom.id ? null : prev); }, (Math.max(...events.map(e => e.time + e.duration)) + 1) * 1000);
   };
 
   return (
     <div className="max-w-6xl mx-auto w-full flex-grow flex flex-col">
       <header className="flex items-center justify-between shrink-0">
         <div className="space-y-1">
-          <div className="flex items-center gap-3">
-             <h1 className="text-4xl font-bold tracking-tight text-primary flex items-center gap-3"><Database className="h-10 w-10" /> DNA Auditor</h1>
-             <Badge className="bg-green-500/10 text-green-500 border-green-500/20 uppercase font-black px-2 py-1 flex items-center gap-1.5 shadow-sm">
-                <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
-             </Badge>
-          </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.1.0</p>
+          <div className="flex items-center gap-3"><h1 className="text-4xl font-bold tracking-tight text-primary flex items-center gap-3"><Database className="h-10 w-10" /> DNA Auditor</h1><Badge className="bg-green-500/10 text-green-500 border-green-500/20 uppercase font-black px-2 py-1 flex items-center gap-1.5 shadow-sm"><ShieldCheck className="h-3.5 w-3.5" /> Root Access</Badge></div>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Terminal v7.2.1</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handlePushRootToCloud} disabled={isProcessing} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Push Manifests</Button>
-          <Button variant="outline" size="sm" onClick={() => { stopAllSounds(); setPlayingAxiomId(null); }} className="gap-2 text-destructive border-destructive/50"><Square className="h-4 w-4" /> Stop Audition</Button>
-          <Button variant="ghost" onClick={() => router.push('/home')} className="gap-2"><ArrowLeft className="h-4 w-4" /> Return</Button>
-        </div>
+        <div className="flex gap-2"><Button variant="ghost" onClick={() => router.push('/home')} className="gap-2"><ArrowLeft className="h-4 w-4" /> Return</Button></div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-8">
-          <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Cloud DNA Pool</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isDbLoading ? '---' : globalStats.total}</div></CardContent></Card>
-          <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Masterpieces</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isMpiecesLoading ? '---' : globalMasterpieces?.length || 0}</div></CardContent></Card>
-          <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Total Hits (Today)</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isTelLoading ? '---' : (telemetryData?.[0]?.total_hits || 0)}</div></CardContent></Card>
-          <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">System Health</CardTitle></CardHeader><CardContent><div className="flex items-center gap-2 text-[10px] font-black uppercase text-green-500">Nominal <Activity className="h-3 w-3" /></div></CardContent></Card>
-      </div>
-
       <Tabs defaultValue="explore" className="flex-grow flex flex-col space-y-6 mt-6">
-        <TabsList className="grid grid-cols-6 h-12 bg-muted/30 p-1 border border-border/50 shrink-0">
+        <TabsList className="grid grid-cols-5 h-12 bg-muted/30 p-1 border border-border/50 shrink-0">
           <TabsTrigger value="explore" className="text-xs font-bold uppercase tracking-wider">Explore DNA</TabsTrigger>
-          <TabsTrigger value="pulse" className="text-xs font-bold uppercase tracking-wider text-green-500"><Zap className="h-3.5 w-3.5 mr-1.5" /> System Pulse</TabsTrigger>
           <TabsTrigger value="genetic" className="text-xs font-bold uppercase tracking-wider">Genetic Map</TabsTrigger>
           <TabsTrigger value="masterpieces" className="text-xs font-bold uppercase tracking-wider">Masterpieces</TabsTrigger>
           <TabsTrigger value="documents" className="text-xs font-bold uppercase tracking-wider">Manifest</TabsTrigger>
           <TabsTrigger value="inject" className="text-xs font-bold uppercase tracking-wider">Inject DNA</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="pulse" className="flex-grow space-y-6 m-0 flex flex-col overflow-hidden">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-grow overflow-hidden">
-                <Card className="lg:col-span-2 border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
-                    <CardHeader className="pb-2 shrink-0">
-                        <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><BarChart3 className="h-5 w-5" /> Visit Dynamics</CardTitle>
-                        <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Traffic flow over the last 30 days</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex-grow p-6 pt-0">
-                        {isTelLoading ? <div className="h-full flex items-center justify-center animate-pulse opacity-40">Scanning Pulse...</div> : (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <AreaChart data={pulseLineData}>
-                                    <defs>
-                                        <linearGradient id="colorTotal" x1="0" x2="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.3}/>
-                                            <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0}/>
-                                        </linearGradient>
-                                    </defs>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ffffff10" />
-                                    <XAxis dataKey="date" stroke="#ffffff40" fontSize={10} axisLine={false} tickLine={false} />
-                                    <YAxis stroke="#ffffff40" fontSize={10} axisLine={false} tickLine={false} />
-                                    <RechartsTooltip contentStyle={{ backgroundColor: "#000", border: "1px solid #ffffff20", borderRadius: "8px", fontSize: "10px" }} />
-                                    <Area type="monotone" dataKey="total" stroke="#8B5CF6" fillOpacity={1} fill="url(#colorTotal)" strokeWidth={3} />
-                                    <Area type="monotone" dataKey="new" stroke="#10B981" fillOpacity={0} strokeWidth={2} strokeDasharray="5 5" />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                        )}
-                    </CardContent>
-                </Card>
-                <Card className="border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
-                    <CardHeader className="pb-2 shrink-0">
-                        <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><PieChartIcon className="h-5 w-5" /> Regional Spread</CardTitle>
-                        <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Top Locales (Last 24h)</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex-grow overflow-hidden flex flex-col">
-                        <div className="h-48 shrink-0">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie data={pulseLocaleData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={60} paddingAngle={5}>
-                                        {pulseLocaleData.map((entry, index) => <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
-                                    </Pie>
-                                    <RechartsTooltip />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        </div>
-                        <ScrollArea className="flex-grow px-4 mt-4">
-                            <div className="space-y-2 pb-4">
-                                {pulseLocaleData.map((loc, idx) => (
-                                    <div key={loc.name} className="flex items-center justify-between py-1.5 border-b border-white/5 last:border-0">
-                                        <div className="flex items-center gap-2">
-                                            <div className="h-2 w-2 rounded-full" style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }} />
-                                            <span className="text-[10px] font-black uppercase">{loc.name}</span>
-                                        </div>
-                                        <span className="text-[10px] font-mono font-bold text-primary">{loc.value} hits</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </ScrollArea>
-                    </CardContent>
-                </Card>
-            </div>
-        </TabsContent>
-
-        <TabsContent value="explore" className="flex-grow flex flex-col overflow-hidden space-y-4 m-0">
+        <TabsContent value="explore" className="flex-grow flex flex-col overflow-hidden m-0">
           <Card className="border-border/50 shadow-xl bg-card/50 flex-grow flex flex-col overflow-hidden">
             <CardHeader className="pb-4 shrink-0">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="flex flex-col gap-1">
-                    <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><Search className="h-5 w-5" /> Cloud Inventory</CardTitle>
-                    <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Axiom Search: Track Name or UID Match</CardDescription>
-                </div>
-                <div className="flex wrap items-center gap-2">
-                  <Input placeholder="Search tracks or UIDs..." className="h-9 w-[240px] text-xs" value={explorerSearch} onChange={(e) => setFilterSearchText(e.target.value)} />
+              <div className="flex items-center justify-between gap-4">
+                <Input placeholder="Search tracks or UIDs..." className="h-9 w-[240px] text-xs" value={explorerSearch} onChange={(e) => setFilterSearchText(e.target.value)} />
+                <div className="flex gap-2">
                   <MultiSelector options={AVAILABLE_GENRES} values={selectedFilterGenres} onValuesChange={setSelectedFilterGenres} placeholder="Genre" className="w-[120px]" />
                   <MultiSelector options={AVAILABLE_MOODS} values={selectedFilterMoods} onValuesChange={setSelectedFilterMoods} placeholder="Mood" className="w-[120px]" />
-                  {selectedTrackGroups.size > 0 && (
-                      <div className="flex gap-1 animate-in slide-in-from-right-2">
-                        <Button variant="destructive" size="sm" onClick={handleWipeSelected} className="h-9 text-[10px] font-black uppercase"><Trash2 className="h-4 w-4 mr-1" /> Wipe ({selectedTrackGroups.size})</Button>
-                      </div>
-                  )}
+                  {selectedTrackGroups.size > 0 && <Button variant="destructive" size="sm" onClick={handleWipeSelected} className="h-9 font-black uppercase"><Trash2 className="h-4 w-4 mr-1" /> Wipe ({selectedTrackGroups.size})</Button>}
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="p-0 border-t flex-grow overflow-hidden relative">
+            <CardContent className="p-0 border-t flex-grow overflow-hidden">
               <ScrollArea className="h-full px-4 py-2">
-                {isDbLoading ? <div className="py-20 text-center animate-pulse text-xs font-black uppercase tracking-widest">Scanning Repository...</div> : groupedAxioms.length === 0 ? <div className="py-20 text-center opacity-40 uppercase text-xs font-black">No matching DNA records found</div> : (
-                  <Accordion type="multiple" value={explorerSearch.length >= 4 ? groupedAxioms.map(([id]) => id) : undefined} className="space-y-2 pb-24">
+                {isDbLoading ? <div className="py-20 text-center animate-pulse text-xs font-black uppercase">Scanning...</div> : (
+                  <Accordion type="multiple" className="space-y-2 pb-24">
                     {groupedAxioms.map(([compId, licks]) => (
-                      <AccordionItem key={compId} value={compId} className="border border-border/50 rounded-lg overflow-hidden bg-background/30">
+                      <AccordionItem key={compId} value={compId} className="border border-border/50 rounded-lg bg-background/30 overflow-hidden">
                         <div className="flex items-center justify-between py-3 px-4 bg-card/95 hover:bg-primary/5 transition-colors group">
                           <div className="flex items-center gap-4 flex-grow">
                             <Checkbox checked={selectedTrackGroups.has(compId)} onCheckedChange={() => { const n = new Set(selectedTrackGroups); n.has(compId) ? n.delete(compId) : n.add(compId); setSelectedTrackGroups(n); }} />
-                            <AccordionTrigger className="hover:no-underline p-0 border-none bg-transparent">
-                              <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 px-2 py-0.5 text-[10px] font-black">{licks.length}</Badge>
-                            </AccordionTrigger>
+                            <AccordionTrigger className="p-0 border-none bg-transparent"><Badge variant="secondary" className="px-2 py-0.5 text-[10px] font-black">{licks.length}</Badge></AccordionTrigger>
                             {editingGroupId === compId ? (
-                                <div className="flex flex-col gap-3 w-full max-w-2xl bg-background/80 p-4 rounded-lg border border-primary/20" onClick={(e) => e.stopPropagation()}>
-                                    <div className="space-y-1.5"><Label className="text-[10px] uppercase font-black opacity-70">Track Name</Label><Input value={editNameValue} onChange={(e) => setEditNameValue(e.target.value)} className="h-8 text-sm" autoFocus /></div>
-                                    <div className="grid grid-cols-2 gap-4"><div className="space-y-1.5"><Label className="text-[10px] uppercase font-black opacity-70">Genre</Label><MultiSelector options={AVAILABLE_GENRES} values={editGenreValue} onValuesChange={setEditGenreValue} placeholder="Select genres..." className="w-full" /></div><div className="space-y-1.5"><Label className="text-[10px] uppercase font-black opacity-70">Mood</Label><MultiSelector options={AVAILABLE_MOODS} values={editMoodValue} onValuesChange={setEditMoodValue} placeholder="Select moods..." className="w-full" /></div></div>
-                                    <div className="grid grid-cols-3 gap-4"><div className="space-y-1.5"><Label className="text-[10px] uppercase font-black opacity-70">BPM</Label><Input value={editBpmValue} onChange={(e) => setEditBpmValue(e.target.value)} className="h-8 text-xs bg-background" /></div><div className="space-y-1.5"><Label className="text-[10px] uppercase font-black opacity-70">Key</Label><Select value={editKeyValue} onValueChange={setEditKeyValue}><SelectTrigger className="h-8 text-xs bg-background"><SelectValue /></SelectTrigger><SelectContent>{AVAILABLE_KEYS.map(k => <SelectItem key={k} value={k} className="text-xs">{k}</SelectItem>)}</SelectContent></Select></div><div className="space-y-1.5"><Label className="text-[10px] uppercase font-black opacity-70">Scale</Label><Select value={editScaleValue} onValueChange={setEditScaleValue}><SelectTrigger className="h-8 text-xs bg-background"><SelectValue /></SelectTrigger><SelectContent>{AVAILABLE_SCALES.map(s => <SelectItem key={s} value={s} className="text-xs uppercase">{s}</SelectItem>)}</SelectContent></Select></div></div>
-                                    <div className="flex items-center gap-2 pt-2"><Button size="sm" className="gap-2 font-black uppercase text-[10px]" onClick={() => handleUpdateTrackMetadata(compId, editNameValue, editGenreValue, editMoodValue, parseInt(editBpmValue) || 72, editKeyValue, editScaleValue, editTsValue, licks)}><Check className="h-3.5 w-3.5" /> Save Changes</Button><Button size="sm" variant="ghost" className="gap-2 font-black uppercase text-[10px]" onClick={() => setEditingGroupId(null)}><X className="h-3.5 w-3.5" /> Cancel</Button></div>
+                                <div className="flex flex-col gap-3 w-full max-w-2xl bg-background/80 p-4 rounded-lg border border-primary/20" onClick={e => e.stopPropagation()}>
+                                    <Input value={editNameValue} onChange={e => setEditNameValue(e.target.value)} className="h-8 text-sm" autoFocus />
+                                    <div className="flex gap-2 pt-2"><Button size="sm" className="gap-2 font-black uppercase text-[10px]" onClick={() => handleUpdateTrackMetadata(compId, editNameValue, editGenreValue, editMoodValue, parseInt(editBpmValue) || 72, editKeyValue, editScaleValue, editTsValue, licks)}><Check className="h-3.5 w-3.5" /> Save</Button><Button size="sm" variant="ghost" className="text-[10px]" onClick={() => setEditingGroupId(null)}>Cancel</Button></div>
                                 </div>
                             ) : (
                                 <div className="flex-grow cursor-pointer" onClick={() => { setEditingGroupId(compId); setEditNameValue(compId); setEditGenreValue(licks[0].genre || []); setEditMoodValue(licks[0].mood || []); setEditBpmValue(String(licks[0].nativeBpm || 72)); setEditKeyValue(licks[0].nativeKey || "E"); setEditScaleValue(licks[0].nativeScale || "dorian"); setEditTsValue(licks[0].timeSignature || "4/4"); }}>
-                                    <div className="text-sm font-black text-foreground group-hover:text-primary transition-colors flex items-center gap-2">{compId.replace(/_/g, ' ')} <Edit2 className="h-3 w-3" /></div>
-                                    <div className="text-[9px] uppercase font-bold opacity-50">{(licks[0].genre || []).join(', ')} | {(licks[0].mood || []).join(', ')} | {licks[0].nativeKey} {licks[0].nativeScale}</div>
+                                    <div className="text-sm font-black flex items-center gap-2">{compId.replace(/_/g, ' ')} <Edit2 className="h-3 w-3" /></div>
+                                    <div className="text-[9px] uppercase font-bold opacity-50">{(licks[0].genre || []).join(', ')} | {licks[0].nativeKey} {licks[0].nativeScale}</div>
                                 </div>
                             )}
                           </div>
-                          <div className="flex gap-1 pr-2">
-                             <Button variant="ghost" size="icon" onClick={() => handleExportTrack(compId, licks)} className="h-8 w-8"><Download className="h-4 w-4" /></Button>
-                             <Button variant="ghost" size="icon" onClick={() => handleDeleteTrack(compId, licks)} className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
-                          </div>
+                          <div className="flex gap-1 pr-2"><Button variant="ghost" size="icon" onClick={() => handleExportTrack(compId, licks)} className="h-8 w-8"><Download className="h-4 w-4" /></Button><Button variant="ghost" size="icon" onClick={() => handleDeleteTrack(compId, licks)} className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></div>
                         </div>
-                        <AccordionContent className="p-0 bg-muted/10 border-t overflow-visible bg-background/20">
+                        <AccordionContent className="p-0 border-t bg-background/20">
                             <table className="w-full text-left text-sm border-collapse min-w-[1000px]">
-                                <thead className="bg-muted/50 border-b border-border/10">
-                                    <tr className="text-[10px] uppercase font-black opacity-60">
-                                        <th className="p-3 pl-12 w-32">UID (Hash)</th>
-                                        <th className="p-3 w-32">Role</th>
-                                        <th className="p-3 w-56">Preferred Instrument</th>
-                                        <th className="p-3 w-32">Struct (O/B/N)</th>
-                                        <th className="p-3">Narrative</th>
-                                        <th className="p-3 text-right w-40">Actions</th>
-                                    </tr>
-                                </thead>
+                                <thead className="bg-muted/50 border-b border-border/10"><tr className="text-[10px] uppercase font-black opacity-60"><th className="p-3 pl-12 w-32">UID</th><th className="p-3 w-32">Role</th><th className="p-3 w-32">Struct</th><th className="p-3">Narrative</th><th className="p-3 text-right w-40">Actions</th></tr></thead>
                                 <tbody className="divide-y divide-border/10">
-                                  {licks.map((ax: any) => {
-                                    const isSearchMatch = explorerSearch.length >= 4 && ax.id.toLowerCase().includes(explorerSearch.toLowerCase());
-                                    return (
-                                    <tr key={ax.id} className={cn(
-                                        "hover:bg-primary/5 transition-colors group/row", 
-                                        ax.ignored && "opacity-40",
-                                        isSearchMatch && "bg-primary/20 ring-1 ring-primary/50"
-                                    )}>
-                                      <td className={cn("p-3 pl-12 font-mono text-[10px] font-bold", isSearchMatch ? "text-primary" : "opacity-70")}>
-                                          {ax.id.split('_').pop()}
-                                      </td>
-                                      <td className="p-3">
-                                        {editingAxiomId === ax.id ? (
-                                            <Select value={editAxiomData.role} onValueChange={(v) => setEditAxiomData({...editAxiomData, role: v})}><SelectTrigger className="h-7 text-[10px] uppercase font-black px-2 bg-background"><SelectValue /></SelectTrigger><SelectContent>{ROLE_OPTIONS.map(r => <SelectItem key={r} value={r} className="text-[10px] uppercase font-black">{r}</SelectItem>)}</SelectContent></Select>
-                                        ) : <Badge variant="outline" className="text-[9px] uppercase font-black px-1.5">{ax.role}</Badge>}
-                                      </td>
-                                      <td className="p-3">
-                                        {editingAxiomId === ax.id ? (
-                                            <Select value={editAxiomData.preferredInstrument || "none"} onValueChange={(v) => setEditAxiomData({...editAxiomData, preferredInstrument: v === "none" ? null : v})}>
-                                              <SelectTrigger className="h-7 text-[10px] uppercase font-black px-2 bg-background w-full"><SelectValue /></SelectTrigger>
-                                              <SelectContent className="max-h-[300px]">
-                                                {INSTRUMENT_GROUPS.map((group) => (
-                                                    <SelectGroup key={group.label}>
-                                                        <SelectLabel className={cn("text-[9px] uppercase font-black px-2 py-1 mb-1 rounded-sm", group.color)}>
-                                                            {group.label}
-                                                        </SelectLabel>
-                                                        {group.options.map(opt => (
-                                                            <SelectItem key={opt} value={opt} className="text-[10px] font-black pl-4 uppercase">
-                                                                {DISPLAY_NAMES[opt] || opt}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectGroup>
-                                                ))}
-                                              </SelectContent>
-                                            </Select>
-                                        ) : (
-                                            ax.preferredInstrument ? (
-                                                <Badge variant="secondary" className="bg-cyan-500/10 text-cyan-500 border-cyan-500/20 text-[9px] font-black uppercase px-2">
-                                                    {DISPLAY_NAMES[ax.preferredInstrument] || ax.preferredInstrument.toUpperCase()}
-                                                </Badge>
-                                            ) : <span className="text-[9px] font-black uppercase opacity-30">Blueprint Default</span>
-                                        )}
-                                      </td>
-                                      <td className="p-3 font-mono text-[10px] opacity-60">
-                                         {editingAxiomId === ax.id ? (
-                                            <div className="flex gap-1">
-                                                <Input type="number" value={editAxiomData.barOffset || 0} onChange={e => setEditAxiomData({...editAxiomData, barOffset: parseInt(e.target.value)})} className="h-7 w-10 text-[9px] p-1" title="Offset" />
-                                                <Input type="number" value={editAxiomData.bars || 1} onChange={e => setEditAxiomData({...editAxiomData, bars: parseInt(e.target.value)})} className="h-7 w-10 text-[9px] p-1" title="Bars" />
-                                                <Input type="number" value={editAxiomData.noteCount || 0} onChange={e => setEditAxiomData({...editAxiomData, noteCount: parseInt(e.target.value)})} className="h-7 w-10 text-[9px] p-1" title="Note Count" />
-                                            </div>
-                                         ) : (
-                                            <div className="flex flex-col gap-0.5">
-                                                <span>O:{ax.barOffset || 0} / B:{ax.bars || 1}</span>
-                                                <span className="font-bold text-primary/70">N:{ax.noteCount || 0}</span>
-                                            </div>
-                                         )}
-                                      </td>
-                                      <td className="p-3 text-xs italic text-muted-foreground">
-                                         {editingAxiomId === ax.id ? <Input value={editAxiomData.narrative} onChange={e => setEditAxiomData({...editAxiomData, narrative: e.target.value})} className="h-7 text-xs w-full" /> : <div className="line-clamp-1">{ax.narrative}</div>}
-                                      </td>
+                                  {licks.map((ax: any) => (
+                                    <tr key={ax.id} className="hover:bg-primary/5 transition-colors group/row">
+                                      <td className="p-3 pl-12 font-mono text-[10px] opacity-70">{ax.id.split('_').pop()}</td>
+                                      <td className="p-3">{editingAxiomId === ax.id ? <Select value={editAxiomData.role} onValueChange={v => setEditAxiomData({...editAxiomData, role: v})}><SelectTrigger className="h-7 text-[10px] bg-background"><SelectValue /></SelectTrigger><SelectContent>{ROLE_OPTIONS.map(r => <SelectItem key={r} value={r} className="text-[10px] uppercase">{r}</SelectItem>)}</SelectContent></Select> : <Badge variant="outline" className="text-[9px] uppercase font-black">{ax.role}</Badge>}</td>
+                                      <td className="p-3 font-mono text-[10px] opacity-60">O:{ax.barOffset} / B:{ax.bars} / N:{ax.noteCount}</td>
+                                      <td className="p-3 text-xs italic text-muted-foreground">{editingAxiomId === ax.id ? <Input value={editAxiomData.narrative} onChange={e => setEditAxiomData({...editAxiomData, narrative: e.target.value})} className="h-7 text-xs w-full" /> : <div className="line-clamp-1">{ax.narrative}</div>}</td>
                                       <td className="p-3 text-right">
                                         <div className="flex justify-end gap-1">
-                                          {editingAxiomId === ax.id ? (
-                                              <>
-                                                <Button size="icon" variant="ghost" onClick={handleSaveAxiomEdits} className="h-7 w-7 text-primary" disabled={isProcessing}><Check className="h-4 w-4" /></Button>
-                                                <Button size="icon" variant="ghost" onClick={() => { setEditingAxiomId(null); setEditAxiomData(null); }} className="h-7 w-7 text-muted-foreground"><X className="h-4 w-4" /></Button>
-                                              </>
-                                          ) : (
-                                              <>
-                                                <Button size="icon" variant="ghost" className="h-7 w-7 text-primary" onClick={() => { setEditingAxiomId(ax.id); setEditAxiomData({...ax}); }}><Edit2 className="h-3.5 w-3.5" /></Button>
-                                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handlePlayAxiom(ax)}>{playingAxiomId === ax.id ? <Square className="h-3.5 w-3.5 fill-current text-destructive animate-pulse" /> : <Play className="h-3.5 w-3.5 fill-current" />}</Button>
-                                                <Button size="icon" variant="ghost" onClick={() => handleToggleIgnore(ax)} className={cn("h-7 w-7", ax.ignored ? "text-destructive" : "text-muted-foreground")}>{ax.ignored ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button>
-                                                <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteAxiom(ax.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
-                                              </>
-                                          )}
+                                          {editingAxiomId === ax.id ? (<><Button size="icon" variant="ghost" onClick={handleSaveAxiomEdits} className="h-7 w-7 text-primary"><Check className="h-4 w-4" /></Button><Button size="icon" variant="ghost" onClick={() => setEditingAxiomId(null)} className="h-7 w-7"><X className="h-4 w-4" /></Button></>) : (<><Button size="icon" variant="ghost" className="h-7 w-7 opacity-0 group-hover/row:opacity-100" onClick={() => { setEditingAxiomId(ax.id); setEditAxiomData({...ax}); }}><Edit2 className="h-3.5 w-3.5" /></Button><Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handlePlayAxiom(ax)}>{playingAxiomId === ax.id ? <Square className="h-3.5 w-3.5 fill-current text-destructive animate-pulse" /> : <Play className="h-3.5 w-3.5 fill-current" />}</Button><Button size="icon" variant="ghost" onClick={() => handleToggleIgnore(ax)} className={cn("h-7 w-7", ax.ignored ? "text-destructive" : "text-muted-foreground")}>{ax.ignored ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button></>)}
                                         </div>
                                       </td>
                                     </tr>
-                                  )})}
+                                  ))}
                                 </tbody>
                             </table>
                         </AccordionContent>
@@ -1002,252 +522,26 @@ function AuditorContent() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="genetic" className="flex-grow space-y-6 m-0 overflow-hidden flex flex-col">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-grow overflow-hidden">
-                <Card className="lg:col-span-2 border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
-                    <CardHeader className="pb-2 shrink-0">
-                        <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><TrendingUp className="h-5 w-5" /> Genetic Spectrum</CardTitle>
-                        <CardDescription className="sr-only">Multi-dimensional radar chart of heritage dynasties.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex-grow p-4 pt-0">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <RadarChart cx="50%" cy="50%" outerRadius="80%" data={radarData}>
-                                <PolarGrid stroke="hsl(var(--muted-foreground))" opacity={0.3} />
-                                <PolarAngleAxis dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10, fontWeight: 900 }} />
-                                <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
-                                {radarData.map(dyn => (dyn.count > 0 && (<Radar key={dyn.id} name={dyn.label} dataKey="vector.t" stroke={dyn.color} fill={dyn.color} fillOpacity={0.15} strokeWidth={2} />)))}
-                                <RechartsTooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px", fontSize: "10px" }} />
-                                <RechartsLegend iconType="circle" wrapperStyle={{ fontSize: '10px', fontWeight: 900, textTransform: 'uppercase' }} />
-                            </RadarChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-                <Card className="border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
-                    <CardHeader className="pb-2 shrink-0">
-                        <CardTitle className="text-xs font-black uppercase tracking-tighter text-muted-foreground">Genotype Distribution</CardTitle>
-                        <CardDescription className="sr-only">Bar progress chart of dynasty presence in pool.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex-grow overflow-hidden"><ScrollArea className="h-full px-4"><div className="space-y-3 pb-4">{radarData.map(dyn => (<div key={dyn.id} className="space-y-1"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full" style={{ backgroundColor: dyn.color }} /><span className="text-[10px] font-black uppercase">{dyn.label}</span></div><span className="text-[10px] font-mono opacity-60">{dyn.count}</span></div><Progress value={(dyn.count / (globalStats.total || 1)) * 100} className="h-1 bg-muted" style={{ "--progress-color": dyn.color } as any} /></div>))}</div></ScrollArea></CardContent>
-                </Card>
-            </div>
-        </TabsContent>
-
-        <TabsContent value="masterpieces" className="flex-grow m-0 overflow-hidden flex flex-col">
-          <Card className="border-border/50 shadow-xl bg-card/50 flex-grow overflow-hidden flex flex-col">
-              <CardHeader className="shrink-0">
-                  <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><Heart className="h-5 w-5" /> Masterpieces Collection</CardTitle>
-                  <CardDescription className="sr-only">Gallery of user-saved and arbiter-found musical states.</CardDescription>
-              </CardHeader>
-              <CardContent className="flex-grow overflow-hidden p-6"><ScrollArea className="h-full">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-1">
-                  {globalMasterpieces?.map((m: any) => (
-                    <Card key={m.id} className="bg-background/40 border-border/50 p-4 space-y-2 group relative hover:border-primary/40 transition-all">
-                      <Badge variant="outline" className="text-[9px] font-black uppercase text-primary border-primary/20">{m.genre}</Badge>
-                      <div className="text-xs font-black uppercase truncate">{m.mood}</div>
-                      <div className="text-[10px] font-mono opacity-50">Seed: {m.seed} | BPM: {m.bpm}</div>
-                      <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6 text-destructive" onClick={() => deleteDocumentNonBlocking(doc(db, 'masterpieces', m.id))}><Trash2 className="h-3.5 w-3.5" /></Button>
-                    </Card>
-                  ))}</div>
-              </ScrollArea></CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="documents" className="flex-grow flex flex-col overflow-hidden space-y-4 m-0">
-          <Card className="border-border/50 shadow-xl bg-card/50 flex-grow flex flex-col overflow-hidden">
-            <CardHeader className="pb-4 shrink-0">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="flex flex-col gap-1">
-                  <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><FileText className="h-5 w-5" /> Project Root Manifests</CardTitle>
-                  <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Synchronize key documents from your project root directly with the Cloud context.</CardDescription>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button onClick={handlePushRootToCloud} disabled={isProcessing} className="bg-primary hover:bg-primary/90 font-black h-10 px-6 shadow-lg uppercase tracking-wider gap-2">
-                    <CloudLightning className={cn("h-4 w-4", isProcessing && "animate-pulse")} /> 
-                    {isProcessing ? "Syncing..." : "Push Root to Cloud"}
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0 border-t flex-grow overflow-hidden">
-              <ScrollArea className="h-full">
-                <table className="w-full text-left text-sm border-collapse">
-                  <thead className="bg-muted/50 text-[10px] uppercase font-black opacity-60 sticky top-0 z-10 border-b">
-                    <tr>
-                      <th className="p-4 pl-8">Manifest File</th>
-                      <th className="p-4">Category</th>
-                      <th className="p-4 text-center">Version</th>
-                      <th className="p-4 text-right pr-8">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/20">
-                    {[...(projectDocs || [])].sort((a,b) => a.filename.localeCompare(b.filename)).map((d: any) => (
-                      <tr key={d.id} className="hover:bg-primary/5 transition-colors group">
-                        <td className="p-4 pl-8"><div className="flex items-center gap-3"><FileText className="h-4 w-4 text-primary opacity-70" /><span className="font-bold">{d.filename}</span></div></td>
-                        <td className="p-4"><Badge variant="outline" className="text-[9px] uppercase font-black">{d.category || 'general'}</Badge></td>
-                        <td className="p-4 text-center font-mono text-[10px] opacity-60">v{d.version || '1.0'}</td>
-                        <td className="p-4 text-right pr-8">
-                          <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => { setViewingDocId(d.id); setEditingDocContent(d.content); }}><Edit2 className="h-4 w-4" /></Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-accent" onClick={() => { const blob = new Blob([d.content], { type: 'text/markdown' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = d.filename; a.click(); }}><Download className="h-4 w-4" /></Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => deleteDocumentNonBlocking(doc(db, 'project_documents', d.id))}><Trash2 className="h-4 w-4" /></Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </ScrollArea>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="inject" className="flex-grow flex flex-col overflow-hidden space-y-6 m-0">
+        <TabsContent value="inject" className="flex-grow flex flex-col space-y-6 m-0">
           <div className="flex wrap items-center gap-4 bg-muted/20 p-6 rounded-xl border border-border/50 shrink-0">
             <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
-            <Button onClick={() => fileInputRef.current?.click()} disabled={isProcessing} className="bg-primary hover:bg-primary/90 font-black h-12 px-8 shadow-lg uppercase tracking-wider"><Upload className="mr-3 h-5 w-5" /> Load Local DNA</Button>
-            <div className="flex items-center gap-3 pl-6 border-l border-border/50"><Label htmlFor="genre-inject" className="text-[10px] uppercase font-black text-muted-foreground tracking-widest">Target Genres:</Label><MultiSelector options={AVAILABLE_GENRES} values={selectedGenre} onValuesChange={setSelectedGenre} placeholder="Select genres..." className="w-[240px] h-10 font-bold" /></div>
+            <Button onClick={() => fileInputRef.current?.click()} disabled={isProcessing} className="bg-primary hover:bg-primary/90 font-black h-12 px-8 uppercase tracking-wider"><Upload className="mr-3 h-5 w-5" /> Load Local DNA</Button>
+            <div className="flex items-center gap-3 pl-6 border-l border-border/50"><Label className="text-[10px] uppercase font-black opacity-50 tracking-widest">Target Genre:</Label><MultiSelector options={AVAILABLE_GENRES} values={selectedGenre} onValuesChange={setSelectedGenre} placeholder="Select genres..." className="w-[240px] h-10 font-bold" /></div>
           </div>
           {stagedAxioms.length > 0 && (
             <Card className="border-primary/30 shadow-2xl overflow-hidden flex-grow flex flex-col m-0">
               <CardHeader className="bg-primary/5 border-b flex flex-row items-center justify-between py-4 shrink-0">
-                <div><CardTitle className="text-xl font-bold flex items-center gap-2"><Wind className="h-6 w-6 text-primary" /> Staging Buffer: {currentFileName}</CardTitle><CardDescription className="text-[10px] uppercase font-bold text-primary/70">Heritage Ready for Injection</CardDescription></div>
-                <div className="flex gap-3"><Button variant="ghost" size="sm" onClick={() => setStagedAxioms([])} className="text-muted-foreground uppercase text-[10px] font-bold">Clear Buffer</Button><Button onClick={handleCommitSelection} disabled={isProcessing || selectedIds.size === 0} className="gap-3 font-black uppercase tracking-widest px-8 h-11"><Check className={cn("h-5 w-5", isProcessing && "animate-spin")} />Inject {selectedIds.size} Axioms</Button></div>
+                <div><CardTitle className="text-xl font-bold flex items-center gap-2"><Wind className="h-6 w-6 text-primary" /> Staging Buffer: {currentFileName}</CardTitle><CardDescription className="text-[10px] uppercase font-bold text-primary/70">Axioms Ready for Injection</CardDescription></div>
+                <div className="flex gap-3"><Button variant="ghost" size="sm" onClick={() => setStagedAxioms([])} className="text-muted-foreground uppercase text-[10px] font-bold">Clear</Button><Button onClick={handleCommitSelection} disabled={isProcessing || selectedIds.size === 0} className="gap-3 font-black uppercase tracking-widest px-8 h-11"><Check className={cn("h-5 w-5", isProcessing && "animate-spin")} />Inject {selectedIds.size}</Button></div>
               </CardHeader>
-              <CardContent className="p-0 flex-grow overflow-hidden">
-                  <ScrollArea className="h-full">
-                      <table className="w-full text-left text-sm border-collapse">
-                          <thead className="bg-muted sticky top-0 z-10 text-[10px] uppercase font-black border-b border-border/20">
-                              <tr><th className="p-4 w-12 text-center"><Checkbox checked={selectedIds.size === stagedAxioms.length} onCheckedChange={c => { if(c) setSelectedIds(new Set(stagedAxioms.map(a => a.id))); else setSelectedIds(new Set()); }} /></th><th className="p-4">Source</th><th className="p-4">Role</th><th className="p-4">Struct</th><th className="p-4 text-right w-24">Preview</th></tr>
-                          </thead>
-                          <tbody className="divide-y divide-border/10">
-                              {getSortedLicks(stagedAxioms).map(ax => (
-                                  <tr key={ax.id} className="hover:bg-primary/5 transition-colors group">
-                                      <td className="p-4 text-center"><Checkbox checked={selectedIds.has(ax.id)} onCheckedChange={() => { const n = new Set(selectedIds); n.has(ax.id) ? n.delete(ax.id) : n.add(ax.id); setSelectedIds(n); }} /></td>
-                                      <td className="p-4 font-bold text-primary text-[11px] uppercase tracking-tight">{ax.compositionId}</td>
-                                      <td className="p-4"><Badge variant="outline" className="text-[9px] uppercase font-black uppercase">{ax.role}</Badge></td>
-                                      <td className="p-4 text-[10px] font-mono opacity-60">O:{ax.barOffset} / B:{ax.bars} / N:{ax.noteCount}</td>
-                                      <td className="p-4 text-right"><Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handlePlayAxiom(ax)}>{playingAxiomId === ax.id ? <Square className="h-4 w-4 fill-current text-destructive" /> : <Play className="h-4 w-4 fill-current" />}</Button></td>
-                                  </tr>
-                              ))}
-                          </tbody>
-                      </table>
-                  </ScrollArea>
-              </CardContent>
+              <CardContent className="p-0 flex-grow overflow-hidden"><ScrollArea className="h-full"><table className="w-full text-left text-sm border-collapse"><thead className="bg-muted sticky top-0 z-10 text-[10px] uppercase font-black border-b border-border/20"><tr><th className="p-4 w-12 text-center"><Checkbox checked={selectedIds.size === stagedAxioms.length} onCheckedChange={c => { if(c) setSelectedIds(new Set(stagedAxioms.map(a => a.id))); else setSelectedIds(new Set()); }} /></th><th className="p-4">Source</th><th className="p-4">Role</th><th className="p-4">Struct</th><th className="p-4 text-right w-24">Preview</th></tr></thead><tbody className="divide-y divide-border/10">{getSortedLicks(stagedAxioms).map(ax => (<tr key={ax.id} className="hover:bg-primary/5 transition-colors group"><td className="p-4 text-center"><Checkbox checked={selectedIds.has(ax.id)} onCheckedChange={() => { const n = new Set(selectedIds); n.has(ax.id) ? n.delete(ax.id) : n.add(ax.id); setSelectedIds(n); }} /></td><td className="p-4 font-bold text-primary text-[11px] uppercase">{ax.compositionId}</td><td className="p-4"><Badge variant="outline" className="text-[9px] uppercase font-black">{ax.role}</Badge></td><td className="p-4 text-[10px] font-mono opacity-60">O:{ax.barOffset} / B:{ax.bars} / N:{ax.noteCount}</td><td className="p-4 text-right"><Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handlePlayAxiom(ax)}>{playingAxiomId === ax.id ? <Square className="h-4 w-4 fill-current text-destructive" /> : <Play className="h-4 w-4 fill-current" />}</Button></td></tr>))}</tbody></table></ScrollArea></CardContent>
             </Card>
           )}
         </TabsContent>
       </Tabs>
-
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent className="border-primary/20 bg-card">
-          <AlertDialogHeader>
-              <AlertDialogTitle className="text-primary font-black uppercase tracking-tight">{confirmConfig?.title || "Confirm Execution"}</AlertDialogTitle>
-              <AlertDialogDescription className="text-muted-foreground font-bold">{confirmConfig?.desc || "This action is critical and permanent."}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel className="uppercase text-[10px] font-black">Abort</AlertDialogCancel><AlertDialogAction onClick={() => { confirmConfig?.action(); setConfirmOpen(false); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 uppercase text-[10px] font-black">Execute Purge</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <Dialog open={!!viewingDocId} onOpenChange={(open) => !open && setViewingDocId(null)}>
-          <DialogContent className="max-w-4xl h-[80vh] flex flex-col border-primary/20 bg-card shadow-2xl">
-              <DialogHeader>
-                  <DialogTitle className="flex items-center gap-2 text-primary font-black uppercase tracking-tight text-xl"><FileText className="h-6 w-6" /> Manifest Editor</DialogTitle>
-                  <DialogDescription className="sr-only">Edit and save project root documents to Firestore.</DialogDescription>
-              </DialogHeader>
-              <div className="flex-grow overflow-hidden mt-4 bg-background/30 rounded-lg p-1"><Textarea value={editingDocContent} onChange={(e) => setEditingDocContent(e.target.value)} className="h-full font-mono text-[13px] leading-relaxed bg-transparent resize-none p-4" /></div>
-              <DialogFooter className="pt-4 border-t border-primary/10 flex flex-row justify-between items-center w-full"><div className="text-[10px] uppercase font-black opacity-40">Sync: Firestore Overwrite</div><div className="flex gap-2"><Button variant="ghost" onClick={() => setViewingDocId(null)} className="uppercase text-[10px] font-black h-10 px-6">Cancel</Button><Button onClick={handleUpdateDocContent} disabled={isProcessing} className="gap-2 uppercase text-[10px] font-black h-10 px-8 shadow-xl bg-primary hover:bg-primary/90"><Check className="h-4 w-4" /> Push Changes to Cloud</Button></div></DialogFooter>
-          </DialogContent>
-      </Dialog>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}><AlertDialogContent className="border-primary/20 bg-card"><AlertDialogHeader><AlertDialogTitle className="text-primary font-black uppercase">{confirmConfig?.title || "Confirm"}</AlertDialogTitle><AlertDialogDescription className="text-muted-foreground font-bold">{confirmConfig?.desc || "Are you sure?"}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel className="uppercase text-[10px] font-black">Abort</AlertDialogCancel><AlertDialogAction onClick={() => { confirmConfig?.action(); setConfirmOpen(false); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 uppercase text-[10px] font-black">Execute</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </div>
   );
 }
 
-function Gatekeeper({ children }: { children: React.ReactNode }) {
-  const auth = useAuth();
-  const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
-  const [idInput, setIdInput] = useState("");
-  const [keyInput, setKeyInput] = useState("");
-  const [error, setError] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_ACCESS_KEY);
-    if (saved === "true") {
-        setIsAuthorized(true);
-        if (auth && !auth.currentUser) initiateAnonymousSignIn(auth);
-    } else {
-        setIsAuthorized(false);
-    }
-  }, [auth]);
-
-  const handleLogin = async () => {
-    if (idInput === ROOT_OPERATOR_ID && keyInput === ROOT_MASTER_KEY) {
-      setLoading(true);
-      try {
-          if (auth && !auth.currentUser) {
-              await initiateAnonymousSignIn(auth);
-          }
-          localStorage.setItem(STORAGE_ACCESS_KEY, "true");
-          setIsAuthorized(true);
-          setError(false);
-      } finally { setLoading(false); }
-    } else {
-      setError(true);
-      setKeyInput("");
-    }
-  };
-
-  if (isAuthorized === null) return null;
-
-  if (!isAuthorized) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 font-body overflow-hidden">
-        <Card className="w-full max-w-sm border-primary/20 bg-card shadow-2xl overflow-hidden relative">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-accent animate-pulse" />
-          <CardHeader className="bg-primary/5 border-b border-primary/10 text-center space-y-2 py-8">
-            <div className="mx-auto bg-primary/10 h-16 w-16 rounded-full flex items-center justify-center text-primary mb-2 shadow-inner"><Lock className="h-8 w-8" /></div>
-            <CardTitle className="text-2xl font-black uppercase tracking-tighter">DNA Auditor</CardTitle>
-            <CardDescription className="text-[10px] uppercase font-black opacity-60 tracking-[0.3em]">Masterforge Root Terminal</CardDescription>
-          </CardHeader>
-          <CardContent className="p-8 space-y-6">
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label className="text-[9px] font-black uppercase opacity-40 ml-1 tracking-widest">Operator ID</Label>
-                <Input 
-                  value={idInput} onChange={(e) => setIdInput(e.target.value)}
-                  placeholder="ID..." className="h-10 bg-background/50 text-xs border-primary/10"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-[9px] font-black uppercase opacity-40 ml-1 tracking-widest">Master Key</Label>
-                <Input 
-                  type="password" value={keyInput} onChange={(e) => setKeyInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-                  placeholder="••••••••" className={cn("h-10 bg-background/50 text-sm border-primary/10 text-center tracking-[0.4em]", error && "border-destructive")}
-                />
-              </div>
-              {error && <p className="text-[9px] text-destructive font-black uppercase text-center mt-3 animate-bounce">Access Denied: Terminal Locked</p>}
-            </div>
-          </CardContent>
-          <CardFooter className="p-8 pt-0">
-            <Button onClick={handleLogin} disabled={loading} className="w-full h-12 font-black uppercase tracking-[0.2em] shadow-xl">
-               {loading ? "Establishing Link..." : "Establish Link"} <UserCheck className="ml-2 h-4 w-4" />
-            </Button>
-          </CardFooter>
-        </Card>
-      </div>
-    );
-  }
-
-  return <>{children}</>;
-}
-
-export default function HypercubeDashboard() {
-    return (
-        <div className="min-h-screen bg-background p-4 sm:p-8 font-body overflow-x-hidden flex flex-col selection:bg-primary/30">
-            <Gatekeeper>
-                <AuditorContent />
-            </Gatekeeper>
-        </div>
-    );
-}
+export default function HypercubeDashboard() { return (<div className="min-h-screen bg-background p-4 sm:p-8 font-body flex flex-col"><AuditorContent /></div>); }

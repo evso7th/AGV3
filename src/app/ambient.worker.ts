@@ -1,6 +1,6 @@
 /**
- * @file AuraGroove Music Worker V8.1 — "Global Axiom History".
- * #ЗАЧЕМ: ПЛАН №3205. Внедрение реестра сыгранных фраз для подавления повторов.
+ * @file AuraGroove Music Worker V8.2 — "Unified Signature Protocol".
+ * #ЗАЧЕМ: Устранение рассинхрона аргументов при обновлении мозгов.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -84,7 +84,7 @@ const Scheduler = {
                 
                 let allowedGenres = [uiGenre];
                 if (uiGenre === 'cyber_blues') {
-                    allowedGenres = ['blues', 'trance', 'psybient', 'foundry'];
+                    allowedGenres = ['blues', 'trance', 'psybient', 'foundry', 'cyber_blues'];
                 }
                 
                 const genreMatch = genres.some(g => allowedGenres.includes(g));

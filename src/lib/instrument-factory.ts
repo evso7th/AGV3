@@ -1,5 +1,5 @@
 /**
- * @fileOverview Центральная фабрика инструментов V20.2 — "Absolute Purge Protocol".
+ * @fileOverview Центральная фабрика инструментов V20.3 — "Absolute Purge Protocol".
  * #ЗАЧЕМ: Гарантированная очистка всех узлов при нажатии STOP.
  */
 
@@ -53,7 +53,7 @@ export let globalActiveVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 128;
 const fadingVoices = new Set<VoiceRecord>();
 
-const STEAL_FADE_SEC = 0.005; 
+const STEAL_FADE_SEC = 0.015; 
 
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
@@ -101,7 +101,7 @@ export const setGlobalVoiceLimit = (limit: number) => {
 };
 
 export const globalAllNotesOff = () => {
-  // #ЗАЧЕМ: ПЛАН №1285. Тотальная очистка.
+  // #ЗАЧЕМ: ПЛАН №1285. Тотальная очистка активных и затухающих голосов.
   Array.from(globalActiveVoices).forEach(v => hardKill(v));
   Array.from(fadingVoices).forEach(v => hardKill(v));
 };
@@ -136,7 +136,7 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
     try {
       if (n.stop) { 
         n.onended = null; 
-        n.stop(stopAt + 0.002); 
+        n.stop(stopAt + 0.005); 
       }
     } catch (e) {}
   });
@@ -290,22 +290,6 @@ const getTransient = (ctx: AudioContext, name: string, variant: number): AudioBu
 
 const BASS_PURITY_CHAIN = true;
 const SUB_MIN_HZ = 35;
-
-const readCutoff = (v: any): number | null => {
-  if (typeof v === 'number' && isFinite(v) && v > 0) return v;
-  if (v && typeof v === 'object' && isFinite(v.cutoff) && v.cutoff > 0) return v.cutoff;
-  return null;
-};
-const resolveBaseCutoff = (p: any): number =>
-  readCutoff(p?.post?.lpf) ?? readCutoff(p?.lpf) ?? readCutoff(p?.filter) ?? 2000;
-
-const resolveQ = (p: any): number => {
-  const q = (typeof p?.lpf === 'object' ? p.lpf.q : undefined) ?? p?.filter?.q ?? p?.post?.q;
-  return isFinite(q) ? clamp(q, 0.0001, 12) : 0.7;
-};
-
-const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 1.6, organ: 0.35, synth: 2.6, bass: 1.2 };
-const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 0.9, organ: 0.25, synth: 1.6, bass: 0.8 };
 
 const createIndependentVoice = (
   ctx: AudioContext,
@@ -488,7 +472,6 @@ const createIndependentVoice = (
   nodes.push(filter);
 
   const trAmount = preset.attackTransient ?? 0;
-  const overQuotaValue = globalActiveVoices.size > 0.8 * globalVoiceLimit;
   if (trAmount > 0.01 && !overQuotaValue) {
       const name = type === 'organ' ? 'key_click' : 'pick_strike';
       const variant = Math.floor(rand() * 3);
