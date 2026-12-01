@@ -1,6 +1,6 @@
 /**
- * @fileOverview Blues Brain V86.0 — "Absolute Continuity".
- * #ЗАЧЕМ: ПЛАН №1282. Внедрение Density-Aware Offset Mapping для исключения пауз.
+ * @fileOverview Blues Brain V87.0 — "Signature Synchronization".
+ * #ЗАЧЕМ: Унификация сигнатуры updateCloudAxioms для предотвращения смещения аргументов.
  */
 
 import {
@@ -65,6 +65,7 @@ export class BluesBrain {
   private config: BluesBrainConfig;
   private seed: number;
   private mood: Mood;
+  private genre: Genre;
   private random: any;
 
   private currentAxiom: any[] = [];
@@ -91,6 +92,9 @@ export class BluesBrain {
   private activeHarmonyInstrument: 'violin' | 'guitarChords' = 'guitarChords';
   private lickHistory: string[] = [];
   private sessionAxiomHistory: string[] = [];
+  private selectedCompositionIds: string[] = [];
+
+  private readonly MELODY_CEILING = 71;
 
   private state: BluesCognitiveState & {
       lastMutationType: string,
@@ -99,31 +103,26 @@ export class BluesBrain {
       lastPlayedOffset: number
   };
 
-  private readonly MELODY_CEILING = 71;
-
   constructor(
       seed: number,
       mood: Mood,
-      sessionLickHistory?: string[],
-      cloudAxioms?: any[],
-      selectedCompositionIds?: string[],
-      activeAnchorId?: string | null,
-      genre?: string,
+      genre: Genre = 'blues',
       useHeritage: boolean = true
   ) {
     this.seed = seed;
     this.mood = mood;
+    this.genre = genre;
     this.random = this.createSeededRandom(seed);
 
     this.config = {
       ...DEFAULT_CONFIG,
-      sessionLickHistory: sessionLickHistory || [],
-      cloudAxioms: cloudAxioms || [],
-      selectedCompositionIds: selectedCompositionIds || [],
-      activeAnchorId: activeAnchorId || null,
+      sessionLickHistory: [],
+      cloudAxioms: [],
+      selectedCompositionIds: [],
+      activeAnchorId: null,
       genre: genre || 'blues',
       useHeritage: useHeritage,
-      isImprovising: (selectedCompositionIds || []).length === 0,
+      isImprovising: true,
       emotion: {
         melancholy: ['melancholic', 'dark', 'anxious'].includes(mood) ? 0.85 : 0.4,
         darkness: ['dark', 'gloomy'].includes(mood) ? 0.35 : 0.2
@@ -145,7 +144,7 @@ export class BluesBrain {
       stagnationStrikes: { micro: 0, meso: 0, macro: 0 },
       lastMutationType: 'none',
       lastTension: 0.5,
-      recentLicks: [...(sessionLickHistory || [])],
+      recentLicks: [],
       lastPlayedOffset: -1
     };
   }
@@ -165,24 +164,24 @@ export class BluesBrain {
     return v;
   }
 
+  /**
+   * #ЗАЧЕМ: Унифицированная сигнатура (PLAN №1283).
+   */
   public updateCloudAxioms(
     axioms: any[], 
-    selectedCompositionIds?: string[], 
-    activeAnchorId?: string | null, 
-    activeAnchorRoot?: number | null, 
-    useHeritage?: boolean, 
-    isImprovising?: boolean, 
-    axiomHistory?: string[]
+    activeAnchorId: string | null, 
+    useHeritage: boolean, 
+    axiomHistory: string[],
+    selectedCompositionIds?: string[]
   ) {
-      const wasEmpty = !this.config.cloudAxioms || this.config.cloudAxioms.length === 0;
-      this.config.cloudAxioms = axioms;
-      this.config.selectedCompositionIds = selectedCompositionIds || [];
-      if (activeAnchorId !== undefined) this.config.activeAnchorId = activeAnchorId;
-      if (useHeritage !== undefined) this.config.useHeritage = useHeritage;
-      if (isImprovising !== undefined) this.config.isImprovising = isImprovising;
-      if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
+      this.config.cloudAxioms = axioms || [];
+      this.config.activeAnchorId = activeAnchorId ?? null;
+      this.config.useHeritage = useHeritage ?? true;
+      this.sessionAxiomHistory = axiomHistory || [];
+      this.selectedCompositionIds = selectedCompositionIds || [];
+      this.config.isImprovising = this.selectedCompositionIds.length === 0;
 
-      if (wasEmpty && this.config.cloudAxioms.length > 0 && this.config.useHeritage) {
+      if (this.config.cloudAxioms.length > 0 && this.config.useHeritage) {
           this.soloistBusyUntilBar = -1;
       }
   }
@@ -217,7 +216,9 @@ export class BluesBrain {
       } else {
           filteredPool = poolToUse.filter(ax => {
               const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-              return axGenres.includes('blues') && (ax.mood?.length === 0 || ax.mood?.includes(this.mood));
+              const genreMatch = axGenres.includes('blues');
+              const manualMatch = this.selectedCompositionIds.length === 0 || this.selectedCompositionIds.includes(ax.compositionId);
+              return genreMatch && manualMatch && (ax.mood?.length === 0 || ax.mood?.includes(this.mood));
           });
       }
 
@@ -252,7 +253,7 @@ export class BluesBrain {
                       } else if (sameOffsetPool.length > 0) {
                           selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
                       } else {
-                          selected = basePool[0];
+                          selected = basePool[this.random.nextInt(basePool.length)];
                       }
 
                       if (selected) {
@@ -354,7 +355,7 @@ export class BluesBrain {
     this.currentAccompAxioms.forEach((ax) => {
         const rawRole = ax.role.toLowerCase(); 
         let target: InstrumentPart | null = rawRole.includes('piano') ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
-        if (target && hints[target]) {
+        if (target && (hints as any)[target]) {
             const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
             if (availableOffsets.length > 0) {
                 const mosaicIdx = this.getMosaicIndex(epoch, 0, availableOffsets.length, tension);

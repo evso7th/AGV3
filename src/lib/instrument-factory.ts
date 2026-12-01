@@ -54,7 +54,7 @@ export interface VoiceRecord {
 
 // ───── GLOBAL REGISTRY & LIMITS ─────
 export let globalActiveVoices = new Set<VoiceRecord>();
-let globalVoiceLimit = 128;
+let globalVoiceLimit = 512;
 const fadingVoices = new Set<VoiceRecord>();
 
 const STEAL_FADE_SEC = 0.015; 

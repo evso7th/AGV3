@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V37.0 — "Absolute Continuity".
- * #ЗАЧЕМ: ПЛАН №1282. Исключение пустых тактов через Density-Aware Offset Mapping.
+ * @fileOverview Trance Brain V38.0 — "Signature Synchronization".
+ * #ЗАЧЕМ: Унификация сигнатуры updateCloudAxioms для предотвращения смещения аргументов.
  */
 import {
   FractalEvent,
@@ -55,6 +55,7 @@ export class TranceBrain {
   private currentMutationType: string = 'none';
   private microTransposition: number = 0;
   private sessionAxiomHistory: string[] = [];
+  private selectedCompositionIds: string[] = [];
 
   private readonly MELODY_CEILING = 71;
 
@@ -81,21 +82,26 @@ export class TranceBrain {
     return v;
   }
 
+  /**
+   * #ЗАЧЕМ: Унифицированная сигнатура (PLAN №1283).
+   */
   public updateCloudAxioms(
     axioms: any[], 
-    selectedCompositionIds?: string[],
-    activeAnchorId?: string | null, 
-    activeAnchorRoot?: number | null,
-    useHeritage?: boolean, 
-    isImprovising?: boolean, 
-    axiomHistory?: string[]
+    activeAnchorId: string | null, 
+    useHeritage: boolean, 
+    axiomHistory: string[],
+    selectedCompositionIds?: string[]
   ) {
     this.cloudAxioms = axioms || [];
-    if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
-    if (useHeritage !== undefined) this.useHeritage = useHeritage;
-    if (this.isImprovising !== undefined) this.isImprovising = isImprovising;
-    if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
-    if (this.cloudAxioms.length > 0 && this.useHeritage) this.soloistBusyUntilBar = -1;
+    this.activeAnchorId = activeAnchorId ?? null;
+    this.useHeritage = useHeritage ?? true;
+    this.sessionAxiomHistory = axiomHistory || [];
+    this.selectedCompositionIds = selectedCompositionIds || [];
+    this.isImprovising = this.selectedCompositionIds.length === 0;
+
+    if (this.cloudAxioms.length > 0 && this.useHeritage) {
+      this.soloistBusyUntilBar = -1;
+    }
   }
 
   private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
@@ -177,7 +183,13 @@ export class TranceBrain {
     const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
     let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
     const filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-        : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('trance') || (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('foundry'));
+        : poolToUse.filter(ax => {
+            const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]);
+            const matchesGenre = genres.includes('trance') || genres.includes('foundry');
+            const matchesManual = this.selectedCompositionIds.length === 0 || this.selectedCompositionIds.includes(ax.compositionId);
+            return matchesGenre && matchesManual;
+        });
+
     if (filteredPool.length > 0) {
         const basePool = filteredPool.filter(ax => ax.role === 'melody');
         if (basePool.length > 0) {
@@ -185,7 +197,8 @@ export class TranceBrain {
             if (availableOffsets.length > 0) {
                 const mosaicIdx = this.getMosaicIndex(epoch, 0, availableOffsets.length, 0.5);
                 const targetOffset = availableOffsets[mosaicIdx];
-                const freshLicks = basePool.filter(ax => (ax.barOffset || 0) === targetOffset && !this.sessionAxiomHistory.includes(ax.id));
+                const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
+                const freshLicks = sameOffsetPool.filter(ax => (ax.barOffset || 0) === targetOffset && !this.sessionAxiomHistory.includes(ax.id));
                 const selected = freshLicks.length > 0 ? freshLicks[this.random.nextInt(freshLicks.length)] : basePool[this.random.nextInt(basePool.length)];
                 if (selected) {
                     this.currentTrackName = selected.compositionId;

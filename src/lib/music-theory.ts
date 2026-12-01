@@ -1,6 +1,6 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.2 — "Bass Purity Protocol".
- * #ЗАЧЕМ: ПЛАН №3300. Либерализация баса: 4 безопасных тембра и динамический резолвер.
+ * @fileOverview Universal Music Theory Utilities V8.3 — "Robust Normalization".
+ * #ЗАЧЕМ: ПЛАН №1283. Защита от TypeError через безопасное приведение типов.
  */
 
 import type { 
@@ -49,7 +49,6 @@ export const SEMITONE_TO_DEGREE: Record<number, string> = {
 
 /** 
  * #ЗАЧЕМ: Поиск резонансного филлера с защитой от "зацикливания".
- * #ЧТО: ПЛАН №3205. Внедрена высокочастотная энтропия через Entropy Seed.
  */
 export function findGeneticFillerAxiom(pool: any[], role: string, tension: number, entropy: number = 0): any | null {
     if (!pool || pool.length === 0) return null;
@@ -64,9 +63,8 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
     
     if (rolePool.length === 0) return null;
 
-    // #ЗАЧЕМ: Добавляем высокочастотную энтропию (шум), чтобы выбор стал непредсказуемым.
     const candidates = rolePool.map(ax => {
-        const noise = (Math.sin(entropy * 543.21) + 1) / 2; // Высокочастотный осциллятор
+        const noise = (Math.sin(entropy * 543.21) + 1) / 2; 
         return {
             ax,
             diff: Math.abs((ax.vector?.t || 0.5) - tension) + (noise * 0.12)
@@ -74,17 +72,14 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
     });
 
     candidates.sort((a, b) => a.diff - b.diff);
-
     const windowSize = Math.min(15, candidates.length);
     const topCandidates = candidates.slice(0, windowSize);
-
     const pickIdx = Math.abs(Math.floor(entropy)) % windowSize;
     return topCandidates[pickIdx].ax;
 }
 
 /**
  * #ЗАЧЕМ: Резолвер тембров.
- * #ОБНОВЛЕНО (ПЛАН №3300): Либерализация баса. Внедрен безопасный пул и динамическая группа.
  */
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
     try {
@@ -100,33 +95,23 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
 
         if (!targetHint || targetHint === 'none') return 'none';
         
-        const clean = String(targetHint).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const clean = normalizeStr(targetHint);
 
-        // ───── BASS PURITY PROTOCOL (PLAN №3300) ─────
         if (part === 'bass') {
             const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues'];
-            
-            // 1. Обработка динамической группы
             if (clean === 'dynamicbass') {
                 if (tension < 0.35) return 'bass_ambient';
                 if (tension < 0.65) return 'bass_jazz_warm';
                 if (tension < 0.85) return 'bass_jazz_fretless';
                 return 'bass_blues';
             }
-
-            // 2. Если инструмент уже в безопасном пуле
             if (safePool.includes(clean)) return clean;
-            
-            // 3. Маппинг с проверкой на "безопасность"
             const mapped = BASS_PRESET_MAP[targetHint] || BASS_PRESET_MAP[clean];
             if (mapped && safePool.includes(mapped)) return mapped;
-
-            // 4. Глобальный фолбэк согласно ПЛАНУ №3300
             return 'bass_blues';
         }
 
         const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
-        
         if (clean === 'violin' || clean === 'flute') return 'guitarChords';
 
         if (part === 'pianoAccompaniment') {
@@ -163,8 +148,12 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
     }
 }
 
-export function normalizeStr(s: string): string {
-    return (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/**
+ * #ЗАЧЕМ: ПЛАН №1283. Безопасная нормализация.
+ * #ЧТО: Принудительное приведение к строке для предотвращения краха .toLowerCase().
+ */
+export function normalizeStr(s: any): string {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 export function keyToMidiRoot(key: string | null | undefined): number | null {
@@ -415,10 +404,10 @@ export function generateSuiteDNA(
 
     let inheritedBpm: number | null = null;
     if (cloudAxioms && cloudAxioms.length > 0) {
-        const normalizeStr = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const norm = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         if (activeAnchorId) {
-            const target = normalizeStr(activeAnchorId);
-            const anchorAxiom = cloudAxioms.find(ax => normalizeStr(ax.compositionId) === target && ax.nativeBpm);
+            const target = norm(activeAnchorId);
+            const anchorAxiom = cloudAxioms.find(ax => norm(ax.compositionId) === target && ax.nativeBpm);
             if (anchorAxiom) inheritedBpm = anchorAxiom.nativeBpm;
         } else {
             const leaders = cloudAxioms.filter(ax => (ax.role === 'melody' || ax.role === 'bass') && ax.nativeBpm);

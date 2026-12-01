@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V2.7 — "Absolute Continuity".
-#ЗАЧЕМ: Исправление ошибки renderHeavyRiffBass и внедрение Density-Aware Mapping.
+@fileOverview Cyber Blues Brain V2.8 — "Signature Synchronization".
+#ЗАЧЕМ: Унификация сигнатуры updateCloudAxioms для предотвращения смещения аргументов.
 */
 import {
   FractalEvent,
@@ -87,6 +87,7 @@ export class CyberBluesBrain {
   private currentTransposition: number = 0;
   private microTransposition: number = 0;
   private sessionAxiomHistory: string[] = [];
+  private selectedCompositionIds: string[] = [];
 
   private readonly MELODY_CEILING = 71;
 
@@ -153,23 +154,22 @@ export class CyberBluesBrain {
   }
 
   /**
-   * #ЗАЧЕМ: Унифицированная сигнатура для всех мозгов.
+   * #ЗАЧЕМ: Унифицированная сигнатура (PLAN №1283).
    */
   public updateCloudAxioms(
     axioms: any[],
-    selectedCompositionIds?: string[],
-    activeAnchorId?: string | null,
-    activeAnchorRoot?: number | null,
-    useHeritage?: boolean,
-    isImprovising?: boolean,
-    axiomHistory?: string[]
+    activeAnchorId: string | null,
+    useHeritage: boolean,
+    axiomHistory: string[],
+    selectedCompositionIds?: string[]
   ) {
-    this.config.cloudAxioms = axioms;
-    this.config.selectedCompositionIds = selectedCompositionIds || [];
-    if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
-    if (useHeritage !== undefined) this.config.useHeritage = useHeritage;
-    if (isImprovising !== undefined) this.config.isImprovising = isImprovising;
-    if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
+    this.config.cloudAxioms = axioms || [];
+    this.config.activeAnchorId = activeAnchorId ?? null;
+    this.config.useHeritage = useHeritage ?? true;
+    this.sessionAxiomHistory = axiomHistory || [];
+    this.selectedCompositionIds = selectedCompositionIds || [];
+    this.config.isImprovising = this.selectedCompositionIds.length === 0;
+
     if (this.config.cloudAxioms?.length > 0 && this.config.useHeritage) {
       this.soloistBusyUntilBar = -1;
     }
@@ -196,7 +196,7 @@ export class CyberBluesBrain {
     if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
 
     const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
-    let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
+    let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
     let filteredPool: any[] = [];
 
     if (effectiveAnchor) {
@@ -204,7 +204,9 @@ export class CyberBluesBrain {
     } else {
       filteredPool = poolToUse.filter(ax => {
         const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-        return axGenres.some((g: string) => HEAVY_BLUES_GENRES.includes(g));
+        const genreMatch = axGenres.some((g: string) => HEAVY_BLUES_GENRES.includes(g));
+        const manualMatch = this.selectedCompositionIds.length === 0 || this.selectedCompositionIds.includes(ax.compositionId);
+        return genreMatch && manualMatch;
       });
     }
 
@@ -493,23 +495,6 @@ export class CyberBluesBrain {
         weight: 0.55, technique: 'hit', dynamics: 'p', phrasing: 'legato'
       };
     });
-  }
-
-  private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {
-    const events: FractalEvent[] = [];
-    if (this.random.next() < 0.4) {
-        events.push({
-            type: 'pianoAccompaniment',
-            note: this.wrapMelody(chord.rootNote + 24 + (chord.chordType === 'minor' ? 3 : 4)),
-            time: 10.5 * TICK_TO_BEAT,
-            duration: 0.5 * TICK_TO_BEAT,
-            weight: 0.45,
-            technique: 'hit',
-            dynamics: 'p',
-            phrasing: 'staccato'
-        });
-    }
-    return { events, style: 'Cyber Shadows' };
   }
 
   private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 28) n += 12; return n; }

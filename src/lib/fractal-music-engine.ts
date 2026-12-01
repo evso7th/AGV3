@@ -48,7 +48,7 @@ interface EngineConfig {
   introBars: number;
   ancestor?: any;
   sessionLickHistory?: string[];
-  sessionAxiomHistory?: string[]; // Глобальная история фраз
+  sessionAxiomHistory?: string[];
   cloudAxioms?: any[]; 
   selectedCompositionIds?: string[];
   activeAnchorId?: string | null;
@@ -58,8 +58,8 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V48.0 — "Absolute Diversity Protocol".
- * #ЗАЧЕМ: Реализация глобального блэклиста фраз для исключения дежавю.
+ * @fileOverview Fractal Music Engine V49.0 — "Unified Brain Protocol".
+ * #ЗАЧЕМ: Устранение рассинхрона сигнатур мозгов. Все мозги теперь обновляются одинаково.
  */
 export class FractalMusicEngine {
   public config: EngineConfig;
@@ -99,20 +99,15 @@ export class FractalMusicEngine {
       if (seedChanged) this.random = seededRandom(this.config.seed);
 
       if (newConfig.cloudAxioms || newConfig.selectedCompositionIds || newConfig.activeAnchorId !== undefined || heritageChanged || newConfig.sessionAxiomHistory) {
-          const impro = (this.config.selectedCompositionIds || []).length === 0;
-          this.config.isImprovising = impro;
-
           const axioms = this.config.cloudAxioms || [];
           const anchor = this.config.activeAnchorId;
           const useH = this.config.useHeritage;
           const axiomHistory = this.config.sessionAxiomHistory || [];
+          const selectedIds = this.config.selectedCompositionIds;
 
-          if (this.bluesBrain) this.bluesBrain.updateCloudAxioms(axioms, this.config.selectedCompositionIds, anchor, null, useH, axiomHistory);
-          if (this.cyberBluesBrain) this.cyberBluesBrain.updateCloudAxioms(axioms, this.config.selectedCompositionIds, anchor, null, useH, axiomHistory);
-          if (this.ambientBrain) this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
-          if (this.tranceBrain) this.tranceBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
-          if (this.reggaeBrain) this.reggaeBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
-          if (this.foundryBrain) this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
+          // ───── UNIFIED UPDATE CALL (PLAN №1283) ─────
+          const brains = [this.bluesBrain, this.cyberBluesBrain, this.ambientBrain, this.tranceBrain, this.reggaeBrain, this.foundryBrain];
+          brains.forEach(b => b?.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds));
       }
 
       if(moodOrGenreChanged || seedChanged || heritageChanged) this.initialize(true);
@@ -159,37 +154,36 @@ export class FractalMusicEngine {
 
     this.navigator = new BlueprintNavigator(this.blueprint, this.config.seed, this.config.genre, this.config.mood, this.config.introBars, this.suiteDNA.soloPlanMap);
 
-    const impro = (this.config.selectedCompositionIds || []).length === 0;
-    this.config.isImprovising = impro;
-
     const axioms = this.config.cloudAxioms || [];
     const anchor = this.config.activeAnchorId;
     const useH = this.config.useHeritage;
     const axiomHistory = this.config.sessionAxiomHistory || [];
+    const selectedIds = this.config.selectedCompositionIds;
 
+    // Инициализация мозгов
     if (this.config.genre === 'blues') {
-        this.bluesBrain = new BluesBrain(this.config.seed, this.config.mood, this.config.sessionLickHistory, axioms, this.config.selectedCompositionIds, anchor, this.config.genre, useH);
-        this.bluesBrain.updateCloudAxioms(axioms, this.config.selectedCompositionIds, anchor, null, useH, axiomHistory);
+        this.bluesBrain = new BluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
+        this.bluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
         this.cyberBluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
     } else if (this.config.genre === 'cyber_blues') {
-        this.cyberBluesBrain = new CyberBluesBrain(this.config.seed, this.config.mood, this.config.sessionLickHistory, axioms, this.config.selectedCompositionIds, anchor, this.config.genre, useH);
-        this.cyberBluesBrain.updateCloudAxioms(axioms, this.config.selectedCompositionIds, anchor, null, useH, axiomHistory);
+        this.cyberBluesBrain = new CyberBluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
+        this.cyberBluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
         this.bluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
     } else if (this.config.genre === 'psybient') {
         this.tranceBrain = new TranceBrain(this.config.seed, this.config.mood, this.config.genre, useH);
-        this.tranceBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
+        this.tranceBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
         this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
     } else if (this.config.genre === 'reggae') {
         this.reggaeBrain = new ReggaeBrain(this.config.seed, this.config.mood, this.config.genre, useH);
-        this.reggaeBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
+        this.reggaeBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
         this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.foundryBrain = null;
     } else if (this.config.genre === 'foundry') {
         this.foundryBrain = new DarkFoundryBrain(this.config.seed, this.config.mood, this.config.genre, useH);
-        this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
+        this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
         this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.reggaeBrain = null;
     } else {
         this.ambientBrain = new AmbientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
-        this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory);
+        this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
         this.bluesBrain = null; this.cyberBluesBrain = null; this.tranceBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
     }
 
@@ -285,7 +279,7 @@ export class FractalMusicEngine {
 
                 let defaultInst = 'synth';
                 if (part === 'bass') {
-                    defaultInst = 'bass_blues'; // Фолбэк на блюзовый бас
+                    defaultInst = 'bass_blues'; 
                 }
                 else if (part === 'melody') {
                     if (this.config.genre === 'psybient' || this.config.genre === 'foundry') defaultInst = 'synth';

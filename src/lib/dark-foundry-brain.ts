@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V10.9 — "Absolute Continuity".
- * #ЗАЧЕМ: ПЛАН №1282. Исключение тишины в наследии через Density-Aware Offset Mapping.
+ * @fileOverview Dark Foundry Brain V11.0 — "Signature Synchronization".
+ * #ЗАЧЕМ: Унификация сигнатуры updateCloudAxioms и устранение TypeError.
  */
 
 import type {
@@ -67,6 +67,7 @@ export class DarkFoundryBrain {
     private currentMutationType: string = 'none';
     private microTransposition: number = 0;
     private sessionAxiomHistory: string[] = [];
+    private selectedCompositionIds: string[] = [];
     
     private readonly MELODY_CEILING = 71;
     private readonly GOLDEN_TICKS = [0, 3, 6, 9];
@@ -91,21 +92,26 @@ export class DarkFoundryBrain {
         return v;
     }
 
+    /**
+     * #ЗАЧЕМ: Унифицированная сигнатура (PLAN №1283).
+     */
     public updateCloudAxioms(
         axioms: any[], 
-        selectedCompositionIds?: string[],
-        activeAnchorId?: string | null, 
-        activeAnchorRoot?: number | null,
-        useHeritage?: boolean, 
-        isImprovising?: boolean, 
-        axiomHistory?: string[]
+        activeAnchorId: string | null, 
+        useHeritage: boolean, 
+        axiomHistory: string[],
+        selectedCompositionIds?: string[]
     ) {
         this.cloudAxioms = axioms || [];
-        if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
-        if (useHeritage !== undefined) this.useHeritage = useHeritage;
-        if (this.isImprovising !== undefined) this.isImprovising = isImprovising;
-        if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory;
-        if (this.cloudAxioms.length > 0 && this.useHeritage) this.soloistBusyUntilBar = -1;
+        this.activeAnchorId = activeAnchorId ?? null;
+        this.useHeritage = useHeritage ?? true;
+        this.sessionAxiomHistory = axiomHistory || [];
+        this.selectedCompositionIds = selectedCompositionIds || [];
+        this.isImprovising = this.selectedCompositionIds.length === 0;
+
+        if (this.cloudAxioms.length > 0 && this.useHeritage) {
+            this.soloistBusyUntilBar = -1;
+        }
     }
 
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
@@ -208,7 +214,13 @@ export class DarkFoundryBrain {
         const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
         const filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-            : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('trance') || (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('foundry'));
+            : poolToUse.filter(ax => {
+                const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]);
+                const matchesGenre = genres.includes('trance') || genres.includes('foundry');
+                const matchesManual = this.selectedCompositionIds.length === 0 || this.selectedCompositionIds.includes(ax.compositionId);
+                return matchesGenre && matchesManual;
+            });
+
         if (filteredPool.length > 0) {
             const basePool = filteredPool.filter(ax => ax.role === 'melody');
             if (basePool.length > 0) {
@@ -216,7 +228,8 @@ export class DarkFoundryBrain {
                 if (availableOffsets.length > 0) {
                     const mosaicIdx = this.getMosaicIndex(epoch, 0, availableOffsets.length, 0.5);
                     const targetOffset = availableOffsets[mosaicIdx];
-                    const freshLicks = basePool.filter(ax => (ax.barOffset || 0) === targetOffset && !this.sessionAxiomHistory.includes(ax.id));
+                    const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
+                    const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
                     const selected = freshLicks.length > 0 ? freshLicks[this.rng.nextInt(freshLicks.length)] : basePool[this.rng.nextInt(basePool.length)];
                     if (selected) {
                         this.currentTrackName = selected.compositionId;
@@ -272,7 +285,7 @@ export class DarkFoundryBrain {
         [0, 3, 6, 9].forEach(t => {
             intervals.forEach(interval => {
                 events.push({
-                    type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
+                    type: 'accompaniment', note: this.construinAccompanimentOctave(root + interval),
                     time: t * TICK_TO_BEAT, duration: 3.2 * TICK_TO_BEAT, weight: 0.75, 
                     technique: 'swell', dynamics: 'mf', phrasing: 'legato', params: { drive: 0.7 }
                 });
@@ -327,17 +340,6 @@ export class DarkFoundryBrain {
         return bassEvents;
     }
 
-    private renderAtmosphericEvents(epoch: number, tension: number, tempo: number): FractalEvent[] {
-        const events: FractalEvent[] = [];
-        if (this.rng.chance(30)) { 
-            events.push({
-                type: 'sfx', note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.2, technique: 'hit',
-                params: { mood: this.mood, genre: this.genre, rules: { categories: [{ name: 'laser', weight: 0.6 }, { name: 'voice', weight: 0.4 }] } }
-            });
-        }
-        return events;
-    }
-
     private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
         const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
         if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) return [e];
@@ -362,5 +364,5 @@ export class DarkFoundryBrain {
     }
 
     private constrainBassOctave(note: number): number { let v = note; if(!isFinite(v)) return 36; while (v > 47) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
+    private construinAccompanimentOctave(note: number): number { let v = note; if(!isFinite(v)) return 60; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }

@@ -30,11 +30,11 @@ export const MIXER_SETTINGS = {
     bass: 0.60,
     melody: 1.05,
     accompaniment: 1.25,
-    drums: 1.50,       
+    drums: 1.00,       
     sparkles: 0.80,
     sfx: 0.80,
     harmony: 0.60,
-    pianoAccompaniment: 0.55,
+    pianoAccompaniment: 0.85,
   } as Record<string, number>,
 
   /**
@@ -44,7 +44,7 @@ export const MIXER_SETTINGS = {
   genreBalance: {
     default: {
       bass: 0.5,
-      melody: 0.5,
+      melody: 0.2,
       accompaniment: 0.5,
       drums: 0.5,
       sparkles: 0.5,
@@ -73,13 +73,13 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.5,
     },
     blues: {
-      bass: 0.6,
+      bass: 0.3,
       melody: 0.55,
       accompaniment: 0.5,
-      drums: 0.5,
+      drums: 0.3,
       sparkles: 0.4,
       sfx: 0.4,
-      harmony: 0.5,
+      harmony: 0.3,
       pianoAccompaniment: 0.5,
     },
     cyber_blues: {
