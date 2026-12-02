@@ -1,6 +1,6 @@
 /**
- * @fileOverview Центральная фабрика инструментов V20.4 — "Stability Patch".
- * #ЗАЧЕМ: Исправление ReferenceError (RELEASE_CAP) и восстановление логики квот.
+ * @fileOverview Центральная фабрика инструментов V20.5 — "Absolute Purge Protocol".
+ * #ЗАЧЕМ: Гарантия полной очистки памяти и аудиографа при смене треков.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -104,9 +104,12 @@ export const setGlobalVoiceLimit = (limit: number) => {
   if (isFinite(limit) && limit > 0) globalVoiceLimit = limit;
 };
 
+/**
+ * #ЗАЧЕМ: Полная зачистка всех активных и гаснущих голосов.
+ */
 export const globalAllNotesOff = () => {
-  Array.from(globalActiveVoices).forEach(v => hardKill(v));
-  Array.from(fadingVoices).forEach(v => hardKill(v));
+  const all = [...Array.from(globalActiveVoices), ...Array.from(fadingVoices)];
+  all.forEach(v => hardKill(v));
 };
 
 export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) => {
@@ -227,6 +230,13 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
   const q = Math.round(amount * 100) / 100;
   const key = `${type}:${q}:norm2`;
   const hit = curveCache.get(key); if (hit) return hit;
+  
+  // #ЗАЧЕМ: Защита от переполнения кэша кривых.
+  if (curveCache.size > 100) {
+      const firstKey = curveCache.keys().next().value;
+      if (firstKey) curveCache.delete(firstKey);
+  }
+
   const n = 4096, c = new Float32Array(n);
   const k = type === 'muff' ? 1 + q * 6 : q * 4;
   const refOut = shapeAt(type, DRIVE_REF_LEVEL, k);
@@ -310,10 +320,14 @@ const createIndependentVoice = (
   role: string | null = null,
   extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
+  if (!isFinite(when) || !isFinite(velocity) || !isFinite(midi)) return null;
+
   if (type === 'guitar') enforceTypeLimit('guitar', 12);
   enforceVoiceLimit();
 
   const f0 = midiToHz(midi);
+  if (!isFinite(f0)) return null;
+
   const adsr = getADSR(preset, eventParams);
   const now = Math.max(when, ctx.currentTime);
   const rand = extras?.rand ?? Math.random; 
@@ -595,14 +609,19 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   };
   applyTone(currentPreset);
 
-  const resolveReverbMix = (p: any): number => {
-    return p?.reverb?.mix ?? p?.reverbMix ?? 0;
+  const sharedDelay = ctx.createDelay(2.0);
+  const feedback = ctx.createGain();
+  const delayMix = ctx.createGain();
+  sharedDelay.connect(feedback); feedback.connect(sharedDelay);
+  sharedDelay.connect(delayMix); delayMix.connect(panner);
+  
+  const updateFX = () => {
+    const now = ctx.currentTime;
+    sharedDelay.delayTime.setTargetAtTime(currentPreset.delay?.time || 0.4, now, 0.1);
+    feedback.gain.setTargetAtTime(currentPreset.delay?.fb || 0.3, now, 0.1);
+    delayMix.gain.setTargetAtTime(currentPreset.delay?.mix || 0, now, 0.1);
   };
-
-  const applyReverb = (p: any) => {
-    // Current simple reverb placeholder (re-implement if needed with convolver)
-  };
-  applyReverb(currentPreset);
+  updateFX();
 
   let vibBus: GainNode | null = null;
   let vibLfo: OscillatorNode | null = null;
@@ -650,23 +669,14 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   tail.connect(panner);
   panner.connect(currentOut);
 
-  const sharedDelay = ctx.createDelay(2.0);
-  const feedback = ctx.createGain();
-  const delayMix = ctx.createGain();
-  sharedDelay.connect(feedback); feedback.connect(sharedDelay);
-  sharedDelay.connect(delayMix); delayMix.connect(panner);
-  
-  const updateFX = () => {
-    const now = ctx.currentTime;
-    sharedDelay.delayTime.setTargetAtTime(currentPreset.delay?.time || 0.4, now, 0.1);
-    feedback.gain.setTargetAtTime(currentPreset.delay?.fb || 0.3, now, 0.1);
-    delayMix.gain.setTargetAtTime(currentPreset.delay?.mix || 0, now, 0.1);
-  };
-  updateFX();
-
   const killOwn = (immediate: boolean) => {
     Array.from(globalActiveVoices).filter(v => v.instrumentId === instrumentId).forEach(v => deepCleanup(v, immediate));
     Array.from(fadingVoices).filter(v => v.instrumentId === instrumentId).forEach(v => hardKill(v));
+    // #ЗАЧЕМ: Принудительный сброс хвоста дилея при полной зачистке.
+    if (immediate) {
+        feedback.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+        setTimeout(() => feedback.gain.setTargetAtTime(currentPreset.delay?.fb || 0.3, ctx.currentTime + 0.1, 0.1), 200);
+    }
   };
   
   const routeTo = (dest: AudioNode) => {

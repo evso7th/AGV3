@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V90.0 — "Stabilized Playback Edition".
- * #ЗАЧЕМ: Реализация устойчивого планирования (1.2с) и системного буфера playback.
+ * @fileOverview Audio Engine Context V91.0 — "Absolute Purge Protocol".
+ * #ЗАЧЕМ: Гарантированная очистка памяти при завершении сессий и смене треков.
  */
 'use client';
 
@@ -26,7 +26,6 @@ import { buildMultiInstrument, type InstrumentAPI, setGlobalVoiceLimit, globalAl
 import type { FractalEvent } from '@/types/fractal';
 import { collection, getDocs, query } from 'firebase/firestore';
 import { useFirestore, useAuth } from '@/firebase/provider';
-import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
 import { V2_PRESETS, V1_TO_V2_PRESET_MAP } from '@/lib/presets-v2';
 import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
@@ -89,7 +88,6 @@ export const useAudioEngine = () => {
 
 export const AudioEngineProvider = ({ children }: { children: React.ReactNode }) => {
   const db = useFirestore();
-  const auth = useAuth();
   const { toast } = useToast();
 
   const [isInitialized, setIsInitialized] = useState(false);
@@ -193,7 +191,10 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   }, [calibrationGains]);
 
   const stopAllSounds = useCallback(() => {
+    // #ЗАЧЕМ: Ультимативная зачистка голосов на фабрике.
     globalAllNotesOff();
+    
+    // Остановка всех менеджеров
     [melodyManagerV2Ref, bassManagerV2Ref, accompanimentManagerV2Ref, harmonyManagerRef, pianoAccompanimentManagerRef].forEach(r => r.current?.allNotesOff());
     drumMachineRef.current?.stop(); 
     foundryDrumMachineRef.current?.stop();
@@ -450,7 +451,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     initializationInFlightRef.current = true; setIsInitializing(true);
     try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        // #ЗАЧЕМ: Оптимизация для Bluetooth и фона. Убираем хардкод и ставим буфер 'playback'.
         audioContextRef.current = new AudioCtx({ 
             latencyHint: 'playback' 
         });
@@ -461,7 +461,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         context.onstatechange = () => {
             console.log(`[AudioEngine] Context state changed to: ${context.state}`);
             if (context.state === 'running') {
-                // #ЗАЧЕМ: Сброс планировщика при смене режима/Bluetooth.
                 const now = context.currentTime;
                 nextBarTimeRef.current = now + 0.2; 
             }
@@ -575,7 +574,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
 
-                // #ЗАЧЕМ: Ультимативный буфер 1.2с для всех условий.
                 const lookahead = 1.2;
                 const minTolerance = 0.15;
 
@@ -602,6 +600,17 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         return true;
     } catch (e) { setIsInitializing(false); initializationInFlightRef.current = false; return false; }
   }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, triggerVinyl, dnaSourcePreference, scheduleEvents, voiceLimit]);
+
+  // #ЗАЧЕМ: Ультимативная очистка всех ресурсов при размонтировании провайдера.
+  useEffect(() => {
+    return () => {
+        if (workerRef.current) workerRef.current.terminate();
+        if (audioContextRef.current) audioContextRef.current.close();
+        if (garbageCollectorIntervalRef.current) clearInterval(garbageCollectorIntervalRef.current);
+        backgroundMediaService.disable();
+        backgroundMediaService.releaseWakeLock();
+    };
+  }, []);
 
   const toggleBroadcastCallback = useCallback(async () => {
       if (!isInitialized) { const s = await initialize(); if (!s) return; }

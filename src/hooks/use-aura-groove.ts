@@ -1,6 +1,6 @@
 /**
- * @fileOverview Music Control Hook V40.5 — "Factory Presets & Automation".
- * #ЗАЧЕМ: Реализация ПЛАНА №4000. Заводские пресеты микшера и авто-балансировка.
+ * @fileOverview Music Control Hook V40.6 — "Stability & Absolute Purge".
+ * #ЗАЧЕМ: Узаконена полная очистка при ручной регенерации.
  */
 'use client';
 
@@ -707,11 +707,12 @@ export const useAuraGroove = (): AuraGrooveProps => {
   }, [toast, t]);
 
   const clearRoute = useCallback(() => {
+    stopAllSounds();
     setRoute([]);
     localStorage.removeItem(CURRENT_ROUTE_KEY);
     setActiveRouteItemId(null);
     toast({ title: t('toast_queue_cleared' as any) });
-  }, [toast, t]);
+  }, [toast, t, stopAllSounds]);
 
   const useMelodyV2 = true;
   const toggleMelodyEngine = () => {};
@@ -723,7 +724,13 @@ export const useAuraGroove = (): AuraGrooveProps => {
     selectedCompositionIds: [], toggleCompositionFilter: () => {}, clearCompositionFilters: () => {}, 
     refreshCloudAxioms: async () => {}, syncDna: async () => {},
     handlePlayPause,
-    handleRegenerate: () => { setCurrentSeed(Date.now()); setIsRegenerating(true); setTimeout(() => setIsRegenerating(false), 1000); },
+    handleRegenerate: () => { 
+        // #ЗАЧЕМ: Гарантированная зачистка перед новым стартом.
+        resetWorker();
+        setCurrentSeed(Date.now()); 
+        setIsRegenerating(true); 
+        setTimeout(() => setIsRegenerating(false), 1000); 
+    },
     handleToggleRecording: () => {
         if (isRecording || isAlbumMode) {
             stopRecording();
@@ -770,10 +777,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
         }
     },
     refreshRoute: () => { 
-        if (isPlaying) { 
-            toast({ variant: "destructive", title: t('toast_action_blocked'), description: t('toast_only_in_pause') }); 
-            return; 
-        } 
+        stopAllSounds(); 
         if (route.length > 0) { 
             const firstItem = route[0];
             const g = firstItem.genre === 'random' ? genre : (firstItem.genre as Genre);
@@ -790,7 +794,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
     savedRoutes, isShuffle, setShuffle, isRepeat, setRepeat, activeRouteIndex, showAdvancedUI, setShowAdvancedUI,
     currentBar, totalBars, currentTrackName, tension,
     eqPresets, activeEqPresetId, saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, setEqPresetGenre,
-    mixerPresets, activeMixerPresetId, saveMixerPreset, updateActiveMixerPreset, loadMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem,
+    mixerPresets, activeMixerPresetId, saveMixerPreset, updateActiveMixerPreset, loadMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
     useMelodyV2, language, toggleLanguage, t
   }), [
       isInitializing, isPlaying, isRegenerating, isRecording, isAlbumMode, isBroadcastActive, availableCompositions, refreshCloudAxioms, engineSyncDna,
@@ -804,3 +808,4 @@ export const useAuraGroove = (): AuraGrooveProps => {
       useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings
   ]);
 };
+
