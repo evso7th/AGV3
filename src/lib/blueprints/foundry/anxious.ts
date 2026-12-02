@@ -1,13 +1,13 @@
 import type { MusicBlueprint } from '@/types/music';
 
 /**
- * @fileOverview Foundry Anxious Blueprint V1.0.
- * #ЗАЧЕМ: 100% клон Trance Anxious для Foundry.
+ * @fileOverview Foundry Anxious Blueprint V1.1 — "Texture Restoration".
+ * #ЗАЧЕМ: Возврат слоев SFX и Sparkles.
  */
 export const AnxiousFoundryBlueprint: MusicBlueprint = {
     id: 'anxious_foundry',
     name: 'Glitch System (Foundry)',
-    description: 'Fast and glitchy industrial trance clone.',
+    description: 'Fast and glitchy industrial trance with full atmospheric layers.',
     mood: 'anxious',
     musical: {
         key: { root: 'E', scale: 'locrian', octave: 2 },
@@ -21,7 +21,7 @@ export const AnxiousFoundryBlueprint: MusicBlueprint = {
         parts: [
             {
                 id: 'INTRO_1', name: 'Signal Lost', duration: { percent: 20 }, 
-                layers: { sfx: true, accompaniment: true, drums: true, bass: true },
+                layers: { sfx: true, accompaniment: true, drums: true, bass: true, sparkles: true },
                 instrumentation: { 
                     accompaniment: { 
                         strategy: 'weighted', 
@@ -38,7 +38,7 @@ export const AnxiousFoundryBlueprint: MusicBlueprint = {
             },
             {
                 id: 'BUILD', name: 'System Alert', duration: { percent: 30 }, 
-                layers: { bass: true, sfx: true, drums: true, accompaniment: true, harmony: true, pianoAccompaniment: true, melody: true },
+                layers: { bass: true, sfx: true, drums: true, accompaniment: true, harmony: true, pianoAccompaniment: true, melody: true, sparkles: true },
                 instrumentation: {
                     accompaniment: { 
                         strategy: 'weighted', 
@@ -55,7 +55,7 @@ export const AnxiousFoundryBlueprint: MusicBlueprint = {
             },
             {
                 id: 'PEAK', name: 'Red Alert', duration: { percent: 30 },
-                layers: { bass: true, melody: true, sfx: true, drums: true, accompaniment: true, harmony: true, pianoAccompaniment: true },
+                layers: { bass: true, melody: true, sfx: true, drums: true, accompaniment: true, harmony: true, pianoAccompaniment: true, sparkles: true },
                 instrumentation: {
                     accompaniment: { 
                         strategy: 'weighted', 
@@ -72,7 +72,7 @@ export const AnxiousFoundryBlueprint: MusicBlueprint = {
             },
             {
                 id: 'OUTRO', name: 'Corruption', duration: { percent: 20 }, 
-                layers: { sfx: true, drums: true, accompaniment: true },
+                layers: { sfx: true, drums: true, accompaniment: true, sparkles: true },
                 instrumentation: { 
                     accompaniment: { 
                         strategy: 'weighted', 

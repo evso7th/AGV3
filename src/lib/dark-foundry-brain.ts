@@ -1,6 +1,7 @@
 /**
- * @fileOverview Dark Foundry Brain V12.0 — "Strict Narrative Protocol".
- * #ЗАЧЕМ: ПЛАН №1290. Mincer Arp уступает дорогу аксиомам.
+ * @fileOverview Dark Foundry Brain V13.0 — "Industrial Texture Restoration".
+ * #ЗАЧЕМ: Возврат слоев SFX и Sparkles в индастриал-жанр.
+ * #ЧТО: ПЛАН №1290. Sequential Flow + Industrial Texture Injection.
  */
 
 import type {
@@ -33,10 +34,9 @@ import { DRUM_KITS } from './assets/drum-kits';
 class SeededRNG {
   private state: number;
   constructor(seed: number) { this.state = seed; }
-  next(): number { state = (state * 1664525 + 1013904223) % 2 ** 32; return state / 2 ** 32; }
+  next(): number { this.state = (this.state * 1664525 + 1013904223) % 2 ** 32; return this.state / 2 ** 32; }
   nextInt(max: number): number { if (max <= 0) return 0; return Math.floor(this.next() * max); }
 }
-let state = 0;
 
 export class DarkFoundryBrain {
     private seed: number;
@@ -65,7 +65,7 @@ export class DarkFoundryBrain {
     private readonly MELODY_CEILING = 71;
 
     constructor(seed: number, mood: Mood, genre: Genre, useHeritage: boolean = true) {
-        this.seed = seed; state = seed;
+        this.seed = seed;
         this.mood = mood;
         this.genre = genre;
         this.useHeritage = useHeritage;
@@ -105,6 +105,12 @@ export class DarkFoundryBrain {
         const events: FractalEvent[] = [];
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
 
+        if (hints.drums) events.push(...this.renderFoundryDrums(epoch, tension, kit));
+        
+        // #ЗАЧЕМ: Реставрация SFX и Sparkles в Foundry.
+        if (hints.sfx) events.push(...this.renderIndustrialSfx(epoch, tension));
+        if (hints.sparkles) events.push(...this.renderIndustrialSparkles(epoch, tension));
+
         let allAccompEvents: FractalEvent[] = [];
         const usedTargetLayers = new Set<string>();
         
@@ -135,15 +141,12 @@ export class DarkFoundryBrain {
         events.push(...allAccompEvents);
         events.push(...bassEvents);
 
-        if (hints.drums) events.push(...this.renderFoundryDrums(epoch, tension, kit));
-
         if (hints.melody) {
             let m: FractalEvent[] = [];
             if (this.currentTheme && this.currentTheme.offsets.length > 0) {
                 const idx = (epoch - this.axiomStartEpoch) % this.currentTheme.offsets.length;
                 m = this.renderHeritageMelody(epoch, resChord, tension, this.currentTheme.offsets[idx]);
             }
-            // #ЗАЧЕМ: Heritage Priority — Mincer Arp уступает дорогу аксиомам.
             if (m.length === 0) m = this.renderGapFiller(epoch, resChord, tension);
             events.push(...m); 
         }
@@ -185,6 +188,25 @@ export class DarkFoundryBrain {
                 }
             }
         }
+    }
+
+    private renderIndustrialSfx(epoch: number, tension: number): FractalEvent[] {
+      const prob = 0.3 + (tension * 0.3);
+      if (calculateMusiNum(epoch, 41, this.seed, 100) / 100 > prob) return [];
+      return [{
+        type: 'sfx', note: 60, time: calculateMusiNum(epoch, 5, this.seed, 4), duration: 1.5, weight: 0.8,
+        technique: 'hit', dynamics: 'mf', phrasing: 'staccato',
+        params: { category: 'laser' } // Foundry любит лазеры
+      }];
+    }
+
+    private renderIndustrialSparkles(epoch: number, tension: number): FractalEvent[] {
+      const prob = 0.25 + (tension * 0.25);
+      if (calculateMusiNum(epoch, 43, this.seed, 100) / 100 > prob) return [];
+      return [{
+        type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 9, this.seed, 4), duration: 1.0, weight: 0.7,
+        technique: 'hit', dynamics: 'p', phrasing: 'legato'
+      }];
     }
 
     private renderFoundryDrums(epoch: number, tension: number, kit: any): FractalEvent[] {

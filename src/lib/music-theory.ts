@@ -1,7 +1,7 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.4 — "Global Timbre Fallback".
- * #ЗАЧЕМ: ПЛАН №1283. Защита от TypeError через безопасное приведение типов.
- * #ОБНОВЛЕНО (ПЛАН №4500): Внедрено глобальное правило подмены инструментов по Tension.
+ * @fileOverview Universal Music Theory Utilities V8.5 — "Global Timbre Fallback".
+ * #ЗАЧЕМ: ПЛАН №4500. Внедрено глобальное правило подмены инструментов по Tension.
+ * #ЧТО: Если инструмент не определен или не найден в реестре — принудительная замена на адекватный лид/орган.
  */
 
 import type { 
@@ -79,7 +79,7 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
 
 /**
  * #ЗАЧЕМ: Резолвер тембров.
- * #ОБНОВЛЕНО (ПЛАН №4500): Принудительная подмена на Shine-On/Muff или SoftJazz/Prog при неопределенности.
+ * #ОБНОВЛЕНО (ПЛАН №4500): Внедрено глобальное правило подмены инструментов по Tension.
  */
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
     const isMelody = part === 'melody';
@@ -89,15 +89,13 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
     const getAccompFallback = () => tension < 0.7 ? 'organ_soft_jazz' : 'sb_organ_prog';
 
     try {
-        // 1. Проверка "не определен"
         if (!hint || hint === 'none' || hint === 'melody' || hint === 'accomp') {
             if (isMelody) return getMelodyFallback();
             if (isAccomp) return getAccompFallback();
-            return 'synth'; // Default for others
+            return 'synth'; 
         }
         
         let targetHint = hint;
-
         if (typeof hint === 'object' && !Array.isArray(hint)) {
             if (tension < 0.4) targetHint = hint.low || hint.mid || hint.high;
             else if (tension < 0.75) targetHint = hint.mid || hint.low || hint.high;
@@ -112,7 +110,6 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         
         const clean = normalizeStr(targetHint);
 
-        // Специальная логика для баса остается приоритетной
         if (part === 'bass') {
             const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808'];
             if (clean === 'dynamicbass') {
@@ -129,7 +126,6 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
 
         const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
         
-        // Маппинг специфичных инструментов
         if (clean === 'dynamicorgan') {
             if (tension < 0.4) return prefix ? 'foorgan' : 'sb_organ_prog';
             if (tension < 0.75) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
@@ -141,7 +137,6 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return prefix ? 'fosynthcavepad' : 'synth_cave_pad';
         }
 
-        // 2. Проверка "определен неверно" (отсутствует в реестре)
         const candidates = [
             prefix + clean,
             clean,
@@ -152,7 +147,6 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             if (cand in UNIFIED_V2_REGISTRY || cand in BASS_PRESETS) return cand;
         }
 
-        // Если ничего не подошло — применяем глобальный fallback
         if (isMelody) return getMelodyFallback();
         if (isAccomp) return getAccompFallback();
 
@@ -164,10 +158,6 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
     }
 }
 
-/**
- * #ЗАЧЕМ: ПЛАН №1283. Безопасная нормализация.
- * #ЧТО: Принудительное приведение к строке для предотвращения краха .toLowerCase().
- */
 export function normalizeStr(s: any): string {
     return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
@@ -500,7 +490,6 @@ export const GENRE_STATES: Record<string, number[]> = {
 };
 
 export function normalizeEventType(event: FractalEvent): Set<string> {
-  return new Set(
-    Array.isArray(event.type) ? event.type : [event.type]
-  );
+  const t = event.type || 'melody';
+  return new Set(Array.isArray(t) ? t : [t]);
 }

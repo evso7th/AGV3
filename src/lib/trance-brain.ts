@@ -1,6 +1,7 @@
 /**
- * @fileOverview Trance Brain V39.0 — "Strict Narrative Protocol".
- * #ЗАЧЕМ: ПЛАН №1290. Sequential Flow и приоритет Наследия.
+ * @fileOverview Trance Brain V40.0 — "Texture Restoration Protocol".
+ * #ЗАЧЕМ: Возврат слоев SFX и Sparkles в электронные жанры.
+ * #ЧТО: ПЛАН №1290. Sequential Flow + Texture Injection.
  */
 import {
   FractalEvent,
@@ -42,15 +43,13 @@ export class TranceBrain {
   private sessionAnchorId: string | null = null; 
   private currentTrackName: string = 'Algorithmic';
   private currentNativeRoot: number | null = null;
-  private currentPreferredInstrument: string | null = null;
   
   private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string, availableOffsets: number[] } | null = null;
-  private currentAxiomMaxTick: number = 0;
-  private currentTimeScale: number = 1;
   private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string, availableOffsets: number[] } | null = null;
   private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string, availableOffsets: number[] }[] = [];
 
   private soloistBusyUntilBar: number = -1;
+  private axiomStartEpoch: number = 0;
   private currentMutationType: string = 'none';
   private sessionAxiomHistory: string[] = [];
   private selectedCompositionIds: string[] = [];
@@ -80,13 +79,7 @@ export class TranceBrain {
     return v;
   }
 
-  public updateCloudAxioms(
-    axioms: any[], 
-    activeAnchorId: string | null, 
-    useHeritage: boolean, 
-    axiomHistory: string[],
-    selectedCompositionIds?: string[]
-  ) {
+  public updateCloudAxioms(axioms: any[], activeAnchorId: string | null, useHeritage: boolean, axiomHistory: string[], selectedCompositionIds?: string[]) {
     this.cloudAxioms = axioms || [];
     this.activeAnchorId = activeAnchorId ?? null;
     this.useHeritage = useHeritage ?? true;
@@ -101,7 +94,6 @@ export class TranceBrain {
 
   public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
     const tension = dna.tensionMap?.[epoch] ?? 0.5;
-    this.currentTimeScale = navInfo.currentPart.instrumentRules?.melody?.timeScale || 1;
 
     if (epoch % 4 === 0) {
       const roll = calculateMusiNum(epoch, 23, this.seed, 100);
@@ -118,6 +110,10 @@ export class TranceBrain {
     const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
 
     if (hints.drums) events.push(...this.renderGenerativeDrums(epoch, tension));
+    
+    // #ЗАЧЕМ: Реставрация SFX и Sparkles.
+    if (hints.sfx) events.push(...this.renderAmbientSfx(epoch, tension));
+    if (hints.sparkles) events.push(...this.renderAmbientSparkles(epoch, tension));
 
     if (hints.bass) {
         let b: FractalEvent[] = [];
@@ -153,7 +149,6 @@ export class TranceBrain {
                 m = this.renderHeritageMelody(epoch, resChord, tension, offsets[idx]);
             }
         }
-        // #ЗАЧЕМ: Heritage Priority — GapFiller только если аксиома молчит.
         if (m.length === 0) m = this.renderGapFiller(epoch, resChord, tension);
         events.push(...m);
     }
@@ -171,12 +166,7 @@ export class TranceBrain {
     const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
     let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
     const filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-        : poolToUse.filter(ax => {
-            const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]);
-            const matchesGenre = genres.includes('trance') || genres.includes('foundry');
-            const manualMatch = this.selectedCompositionIds.length === 0 || this.selectedCompositionIds.includes(ax.compositionId);
-            return matchesGenre && manualMatch;
-        });
+        : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).some(g => g === 'trance' || g === 'foundry'));
 
     if (filteredPool.length > 0) {
         const basePool = filteredPool.filter(ax => ax.role === 'melody');
@@ -187,8 +177,6 @@ export class TranceBrain {
                 this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                 const cid = normalizeStr(selected.compositionId);
                 const bars = selected.bars || 4;
-                
-                // #ЗАЧЕМ: Musical Islands logic — находим такты с нотами.
                 const findOffsets = (phrase: any[]) => Array.from(new Set(phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
 
                 const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
@@ -208,6 +196,25 @@ export class TranceBrain {
             }
         }
     }
+  }
+
+  private renderAmbientSfx(epoch: number, tension: number): FractalEvent[] {
+    const prob = 0.2 + (tension * 0.2);
+    if (calculateMusiNum(epoch, 31, this.seed, 100) / 100 > prob) return [];
+    return [{
+      type: 'sfx', note: 60, time: calculateMusiNum(epoch, 7, this.seed, 4), duration: 2.0, weight: 0.7,
+      technique: 'hit', dynamics: 'p', phrasing: 'legato',
+      params: { category: tension > 0.6 ? 'laser' : 'voice' }
+    }];
+  }
+
+  private renderAmbientSparkles(epoch: number, tension: number): FractalEvent[] {
+    const prob = 0.3 + (tension * 0.3);
+    if (calculateMusiNum(epoch, 37, this.seed, 100) / 100 > prob) return [];
+    return [{
+      type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 11, this.seed, 4), duration: 1.5, weight: 0.6,
+      technique: 'hit', dynamics: 'p', phrasing: 'legato'
+    }];
   }
 
   private renderGenerativeDrums(epoch: number, tension: number): FractalEvent[] {
@@ -252,5 +259,4 @@ export class TranceBrain {
   }
 
   private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
-  private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }

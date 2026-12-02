@@ -1,12 +1,12 @@
 import type { MusicBlueprint } from '@/types/music';
 
 /**
- * #ЗАЧЕМ: Тёмный Транс (v1.6 — Full Ensemble Restoration).
+ * #ЗАЧЕМ: Тёмный Транс (v1.7 — Texture Restoration).
  */
 export const DarkTranceBlueprint: MusicBlueprint = {
     id: 'dark_trance',
     name: 'Void Runner',
-    description: 'Tense and hypnotic trance with a broken, industrial edge.',
+    description: 'Tense and hypnotic trance with industrial textures and neuro pulses.',
     mood: 'dark',
     musical: {
         key: { root: 'E', scale: 'phrygian', octave: 2 },
@@ -20,7 +20,7 @@ export const DarkTranceBlueprint: MusicBlueprint = {
         parts: [
             {
                 id: 'INTRO', name: 'Initial Spark', duration: { percent: 10 }, 
-                layers: { accompaniment: true, sfx: true, drums: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true },
+                layers: { accompaniment: true, sfx: true, drums: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true, sparkles: true },
                 instrumentation: { 
                     accompaniment: { strategy: 'weighted', v2Options: [{ name: 'synth_cave_pad', weight: 1.0 }] },
                     bass: { strategy: 'weighted', v2Options: [{ name: 'bass_house', weight: 1.0 }] },
@@ -36,7 +36,7 @@ export const DarkTranceBlueprint: MusicBlueprint = {
             },
             {
                 id: 'BUILD', name: 'The Chase', duration: { percent: 30 },
-                layers: { bass: true, accompaniment: true, drums: true, sfx: true, pianoAccompaniment: true, harmony: true, melody: true },
+                layers: { bass: true, accompaniment: true, drums: true, sfx: true, pianoAccompaniment: true, harmony: true, melody: true, sparkles: true },
                 instrumentation: {
                     bass: { strategy: 'weighted', v2Options: [{ name: 'resonantGliss', weight: 1.0 }] },
                     melody: { strategy: 'weighted', v2Options: [{ name: 'guitar_shineOn', weight: 1.0 }] },
@@ -51,7 +51,7 @@ export const DarkTranceBlueprint: MusicBlueprint = {
             },
             {
                 id: 'PEAK', name: 'Red Line', duration: { percent: 40 },
-                layers: { bass: true, melody: true, accompaniment: true, drums: true, sfx: true, pianoAccompaniment: true, harmony: true },
+                layers: { bass: true, melody: true, accompaniment: true, drums: true, sfx: true, pianoAccompaniment: true, harmony: true, sparkles: true },
                 instrumentation: {
                     melody: { strategy: 'weighted', v2Options: [{ name: 'guitar_muffLead', weight: 1.0 }] },
                     harmony: { strategy: 'weighted', options: [{ name: 'guitarChords', weight: 1.0 }] },
@@ -65,7 +65,7 @@ export const DarkTranceBlueprint: MusicBlueprint = {
             },
             {
                 id: 'OUTRO', name: 'Cool Down', duration: { percent: 20 },
-                layers: { accompaniment: true, sfx: true, drums: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true },
+                layers: { accompaniment: true, sfx: true, drums: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true, sparkles: true },
                 bundles: [{ id: 'OUTRO_BUNDLE_1', name: 'Main', duration: { percent: 100 }, characteristics: {}, phrases: {} }],
                 outroFill: null,
             }

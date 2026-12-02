@@ -1,14 +1,13 @@
-
 import type { MusicBlueprint } from '@/types/music';
 
 /**
- * @fileOverview Foundry Melancholic Blueprint V2.0 — "Absolute Trance Clone".
- * #ЗАЧЕМ: ПЛАН №1950. Принудительная установка трансовой энергии (pattern: composer, kickVolume: 1.1).
+ * @fileOverview Foundry Melancholic Blueprint V2.1 — "Texture Restoration".
+ * #ЗАЧЕМ: Возврат слоев SFX и Sparkles.
  */
 export const MelancholicFoundryBlueprint: MusicBlueprint = {
     id: 'melancholic_foundry',
     name: 'Industrial Echo',
-    description: 'Energetic industrial synthesis with heavy bass and neuro drums.',
+    description: 'Energetic industrial synthesis with heavy bass, neuro drums and atmospheric textures.',
     mood: 'melancholic',
     musical: {
         key: { root: 'D', scale: 'dorian', octave: 3 },
@@ -22,7 +21,7 @@ export const MelancholicFoundryBlueprint: MusicBlueprint = {
         parts: [
             {
                 id: 'INTRO', name: 'Ignition', duration: { percent: 10 }, 
-                layers: { accompaniment: true, sfx: true, drums: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true },
+                layers: { accompaniment: true, sfx: true, drums: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true, sparkles: true },
                 instrumentation: { 
                     accompaniment: { strategy: 'weighted', v2Options: [{ name: 'synth_ambient_pad_lush', weight: 1.0 }] },
                     bass: { strategy: 'weighted', v2Options: [{ name: 'bass_house', weight: 1.0 }] },
@@ -38,7 +37,7 @@ export const MelancholicFoundryBlueprint: MusicBlueprint = {
             },
             {
                 id: 'MAIN', name: 'Neuro Drive', duration: { percent: 75 },
-                layers: { bass: true, melody: true, accompaniment: true, drums: true, sfx: true, pianoAccompaniment: true, harmony: true },
+                layers: { bass: true, melody: true, accompaniment: true, drums: true, sfx: true, pianoAccompaniment: true, harmony: true, sparkles: true },
                 instrumentation: {
                     accompaniment: { strategy: 'weighted', v2Options: [{ name: 'synth_ambient_pad_lush', weight: 1.0 }] },
                     melody: { strategy: 'weighted', v2Options: [{ name: 'guitar_shineOn', weight: 1.0 }] },
@@ -53,7 +52,7 @@ export const MelancholicFoundryBlueprint: MusicBlueprint = {
             },
             {
                 id: 'OUTRO', name: 'Fading Industrial', duration: { percent: 15 },
-                layers: { accompaniment: true, sfx: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true, drums: true },
+                layers: { accompaniment: true, sfx: true, bass: true, melody: true, harmony: true, pianoAccompaniment: true, drums: true, sparkles: true },
                 bundles: [{ id: 'OUTRO_BUNDLE_1', name: 'Main', duration: { percent: 100 }, characteristics: {}, phrases: {} }],
                 outroFill: null,
             }
