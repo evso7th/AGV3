@@ -1,6 +1,6 @@
 /**
- * @fileOverview Blues Brain V85.0 — "Strict Heritage Protocol".
- * #ЗАЧЕМ: ПЛАН №1295. Возврат работы с Наследием, Sequential Flow и Heritage Supremacy.
+ * @fileOverview Blues Brain V86.0 — "Adaptive Harmony Protocol".
+ * #ЗАЧЕМ: ПЛАН №5500. Включение слоя гармонии (только guitarChords) с адаптацией к T.
  */
 
 import type {
@@ -55,7 +55,8 @@ import type {
   };
   
   const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-  
+  const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
   export class BluesBrain {
     private config: BluesBrainConfig;
     private seed: number;
@@ -202,7 +203,8 @@ import type {
       const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
       const resChord = { ...currentChord, rootNote: resRoot };
       const events: FractalEvent[] = [];
-  
+      const instrumentOverrides: Partial<InstrumentHints> = {};
+
       if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension));
   
       if (hints.bass) {
@@ -227,6 +229,12 @@ import type {
       if (hints.accompaniment && !events.some(e => e.type === 'accompaniment')) {
           events.push(...this.renderPowerChordAccompaniment(epoch, resChord, tension));
       }
+
+      // --- HARMONY LAYER (GUITAR CHORDS ADAPTIVE) ---
+      if (hints.harmony) {
+          events.push(...this.renderAdaptiveHarmony(resChord, epoch, tension));
+          instrumentOverrides.harmony = 'guitarChords'; // FORCE only guitar chords
+      }
   
       if (hints.melody) {
           let m: FractalEvent[] = [];
@@ -234,15 +242,46 @@ import type {
               const idx = (epoch - this.axiomStartEpoch) % this.currentAxiomOffsets.length;
               m = this.renderHeritageMelody(epoch, resChord, tension, this.currentAxiomOffsets[idx]);
           }
-          // #ЗАЧЕМ: Heritage Priority. Если такте есть ноты ДНК — генератор молчит.
           if (m.length === 0) m = this.renderGapFiller(epoch, resChord, tension);
           m.forEach(e => e.pan = -0.15);
           events.push(...m);
       }
   
-      return { events, tension, trackName: this.currentTrackName };
+      return { events, tension, trackName: this.currentTrackName, instrumentOverrides };
     }
   
+    private renderAdaptiveHarmony(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
+        const root = chord.rootNote + 12 + this.currentTransposition;
+        const weight = 0.3 + (tension * 0.15);
+        const chordName = MIDI_NOTE_NAMES[root % 12] + (chord.chordType === 'minor' ? 'm' : '');
+        
+        // Adaptive phrasing based on Tension
+        if (tension > 0.8) {
+            // High tension: Rhythmic 4-hits (1, 2, 3, 4 beats)
+            return [0, 3, 6, 9].map(t => ({
+                type: 'harmony', note: this.constrainAccompanimentOctave(root + 12),
+                time: t * TICK_TO_BEAT, duration: 2.5 * TICK_TO_BEAT, weight: weight * 1.2,
+                technique: 'hit', dynamics: 'mf', phrasing: 'staccato', chordName,
+                params: { drive: 0.6 }
+            }));
+        } else if (tension > 0.5) {
+            // Medium tension: Hits on 1 and 3
+            return [0, 6].map(t => ({
+                type: 'harmony', note: this.constrainAccompanimentOctave(root + 12),
+                time: t * TICK_TO_BEAT, duration: 5.0 * TICK_TO_BEAT, weight,
+                technique: 'hit', dynamics: 'mf', phrasing: 'legato', chordName,
+                params: { drive: 0.3 }
+            }));
+        } else {
+            // Low tension: One long swell
+            return [{
+                type: 'harmony', note: this.constrainAccompanimentOctave(root + 12),
+                time: 0, duration: 4.0, weight: weight * 0.8,
+                technique: 'swell', dynamics: 'p', phrasing: 'legato', chordName
+            }];
+        }
+    }
+
     private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
         const root = chord.rootNote + 12 + this.currentTransposition;
         const intervals = [0, 7, 12];
@@ -265,7 +304,7 @@ import type {
   
     private renderHybridDrums(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.1, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
+        events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.2, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
         [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.0, technique: 'hit', dynamics: 'mf', phrasing: 'staccato' }));
         return events;
     }
@@ -299,7 +338,7 @@ import type {
     private applyMutation(notes: any[]): any[] {
         if (this.state.lastMutationType === 'inversion') return invertPhrase(notes);
         if (this.state.lastMutationType === 'retrograde') return retrogradePhrase(notes);
-        if (this.state.lastMutationType === 'jitter') return applyRhythmicJitter(notes, this.seed + this.epoch);
+        if (this.state.lastMutationType === 'jitter') return applyRhythmicJitter(notes, this.seed + this.axiomStartEpoch);
         return notes;
     }
   

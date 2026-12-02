@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V3.1 — "Strict Heritage Protocol".
-#ЗАЧЕМ: ПЛАН №1295. Возврат работы с Наследием, Sequential Flow и Shadow Bassist Sync.
+@fileOverview Cyber Blues Brain V3.2 — "Shadow Bassist & Adaptive Harmony".
+#ЗАЧЕМ: ПЛАН №5500. Включение слоя гармонии (только guitarChords) с адаптацией к T.
 */
 import {
   FractalEvent,
@@ -31,6 +31,7 @@ import {
 import { ShadowBassist } from './shadow-bassist';
 
 const HEAVY_BLUES_GENRES = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
+const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 export class CyberBluesBrain {
   private seed: number;
@@ -144,6 +145,7 @@ export class CyberBluesBrain {
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
+    const instrumentOverrides: Partial<InstrumentHints> = {};
 
     // --- 1. DRUMS ---
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension));
@@ -168,7 +170,13 @@ export class CyberBluesBrain {
     }
     events.push(...allAccompEvents);
 
-    // --- 3. BASS (SHADOW BASSIST) ---
+    // --- 3. HARMONY LAYER (GUITAR CHORDS ADAPTIVE) ---
+    if (hints.harmony) {
+        events.push(...this.renderAdaptiveHarmony(resChord, epoch, tension));
+        instrumentOverrides.harmony = 'guitarChords'; // FORCE only guitar chords
+    }
+
+    // --- 4. BASS (SHADOW BASSIST) ---
     if (hints.bass) {
         let heritageBass: FractalEvent[] = [];
         if (this.currentBassOffsets.length > 0) {
@@ -181,7 +189,7 @@ export class CyberBluesBrain {
         events.push(...finalBass);
     }
 
-    // --- 4. MELODY ---
+    // --- 5. MELODY ---
     if (hints.melody) {
         let melodyEvents: FractalEvent[] = [];
         if (this.currentAxiomOffsets.length > 0) {
@@ -195,7 +203,7 @@ export class CyberBluesBrain {
         events.push(...melodyEvents);
     }
 
-    return { events, tension, trackName: this.currentTrackName };
+    return { events, tension, trackName: this.currentTrackName, instrumentOverrides };
   }
 
   private applyMutationLogic(phrase: any[]): any[] {
@@ -203,6 +211,30 @@ export class CyberBluesBrain {
     if (this.state.lastMutationType === 'retrograde') return retrogradePhrase(phrase);
     if (this.state.lastMutationType === 'jitter') return applyRhythmicJitter(phrase, this.seed + this.soloistBusyUntilBar);
     return phrase;
+  }
+
+  private renderAdaptiveHarmony(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
+    const root = chord.rootNote + 12 + this.currentTransposition;
+    const weight = 0.35 + (tension * 0.2);
+    const chordName = MIDI_NOTE_NAMES[root % 12] + (chord.chordType === 'minor' ? 'm' : '');
+    
+    if (tension > 0.8) {
+        // High tension: Heavy 4-hits "The Hammer"
+        return [0, 3, 6, 9].map(t => ({
+            type: 'harmony', note: this.constrainBassOctave(root + 24),
+            time: t * TICK_TO_BEAT, duration: 2.2 * TICK_TO_BEAT, weight: weight * 1.3,
+            technique: 'hit', dynamics: 'f', phrasing: 'staccato', chordName,
+            params: { drive: 0.7 }
+        }));
+    } else {
+        // Normal: Balanced hits on 1 and 3
+        return [0, 6].map(t => ({
+            type: 'harmony', note: this.constrainBassOctave(root + 24),
+            time: t * TICK_TO_BEAT, duration: 5.0 * TICK_TO_BEAT, weight,
+            technique: 'hit', dynamics: 'mf', phrasing: 'legato', chordName,
+            params: { drive: 0.4 }
+        }));
+    }
   }
 
   private renderHeavyRiffBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
