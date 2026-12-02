@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V38.0 — "Signature Synchronization".
- * #ЗАЧЕМ: Унификация сигнатуры updateCloudAxioms для предотвращения смещения аргументов.
+ * @fileOverview Trance Brain V39.0 — "Strict Narrative Protocol".
+ * #ЗАЧЕМ: ПЛАН №1290. Sequential Flow и приоритет Наследия.
  */
 import {
   FractalEvent,
@@ -44,16 +44,14 @@ export class TranceBrain {
   private currentNativeRoot: number | null = null;
   private currentPreferredInstrument: string | null = null;
   
-  private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
+  private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string, availableOffsets: number[] } | null = null;
   private currentAxiomMaxTick: number = 0;
   private currentTimeScale: number = 1;
-  private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
-  private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
-  private currentDrumAxioms: { phrase: any[], role: string, id: string }[] = [];
+  private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string, availableOffsets: number[] } | null = null;
+  private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string, availableOffsets: number[] }[] = [];
 
   private soloistBusyUntilBar: number = -1;
   private currentMutationType: string = 'none';
-  private microTransposition: number = 0;
   private sessionAxiomHistory: string[] = [];
   private selectedCompositionIds: string[] = [];
 
@@ -82,9 +80,6 @@ export class TranceBrain {
     return v;
   }
 
-  /**
-   * #ЗАЧЕМ: Унифицированная сигнатура (PLAN №1283).
-   */
   public updateCloudAxioms(
     axioms: any[], 
     activeAnchorId: string | null, 
@@ -102,14 +97,6 @@ export class TranceBrain {
     if (this.cloudAxioms.length > 0 && this.useHeritage) {
       this.soloistBusyUntilBar = -1;
     }
-  }
-
-  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
-    if (totalBars <= 0) return 0;
-    const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
-    if (this.isImprovising) return calculateMusiNum(epoch + startOffset, 11, this.seed, totalBars);
-    const barsElapsed = epoch - startEpoch;
-    return (barsElapsed + startOffset) % totalBars;
   }
 
   public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
@@ -135,10 +122,10 @@ export class TranceBrain {
     if (hints.bass) {
         let b: FractalEvent[] = [];
         if (this.currentBassTheme && epoch < this.currentBassTheme.endBar) {
-            const availableOffsets = Array.from(new Set(this.currentBassTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
-            if (availableOffsets.length > 0) {
-                const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
-                b = this.renderHeritageBass(epoch, resChord, tension, availableOffsets[mosaicIdx]);
+            const offsets = this.currentBassTheme.availableOffsets;
+            if (offsets.length > 0) {
+                const idx = (epoch - this.currentBassTheme.startBar) % offsets.length;
+                b = this.renderHeritageBass(epoch, resChord, tension, offsets[idx]);
             }
         }
         if (b.length === 0) b = this.renderRollingBass(resChord, epoch, tension);
@@ -149,24 +136,24 @@ export class TranceBrain {
         const role = ax.role.toLowerCase();
         let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
         if (target && (hints as any)[target]) {
-            const availableOffsets = Array.from(new Set(ax.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
-            if (availableOffsets.length > 0) {
-                const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
-                events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, availableOffsets[mosaicIdx]));
+            const offsets = ax.availableOffsets;
+            if (offsets.length > 0) {
+                const idx = (epoch - ensembleAnchor) % offsets.length;
+                events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, offsets[idx]));
             }
         }
     });
 
     if (hints.melody) {
-        // #ЗАЧЕМ: Melody Imperative — удаляем паузы солиста.
         let m: FractalEvent[] = [];
         if (this.currentTheme && epoch < this.currentTheme.endBar) {
-            const availableOffsets = Array.from(new Set(this.currentTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
-            if (availableOffsets.length > 0) {
-                const mosaicIdx = this.getMosaicIndex(epoch, ensembleAnchor, availableOffsets.length, tension);
-                m = this.renderHeritageMelody(epoch, resChord, tension, availableOffsets[mosaicIdx]);
+            const offsets = this.currentTheme.availableOffsets;
+            if (offsets.length > 0) {
+                const idx = (epoch - this.currentTheme.startBar) % offsets.length;
+                m = this.renderHeritageMelody(epoch, resChord, tension, offsets[idx]);
             }
         }
+        // #ЗАЧЕМ: Heritage Priority — GapFiller только если аксиома молчит.
         if (m.length === 0) m = this.renderGapFiller(epoch, resChord, tension);
         events.push(...m);
     }
@@ -194,19 +181,30 @@ export class TranceBrain {
     if (filteredPool.length > 0) {
         const basePool = filteredPool.filter(ax => ax.role === 'melody');
         if (basePool.length > 0) {
-            const availableOffsets = Array.from(new Set(basePool.map(ax => ax.barOffset || 0))).sort((a,b) => a-b);
-            if (availableOffsets.length > 0) {
-                const mosaicIdx = this.getMosaicIndex(epoch, 0, availableOffsets.length, 0.5);
-                const targetOffset = availableOffsets[mosaicIdx];
-                const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
-                const freshLicks = sameOffsetPool.filter(ax => (ax.barOffset || 0) === targetOffset && !this.sessionAxiomHistory.includes(ax.id));
-                const selected = freshLicks.length > 0 ? freshLicks[this.random.nextInt(freshLicks.length)] : basePool[this.random.nextInt(basePool.length)];
-                if (selected) {
-                    this.currentTrackName = selected.compositionId;
-                    this.currentAxiomMaxTick = (selected.bars || 4) * TICKS_PER_BAR;
-                    this.currentTheme = { phrase: decompressCompactPhrase(selected.phrase), startBar: epoch, endBar: epoch + (selected.bars || 4), id: selected.id };
-                    this.soloistBusyUntilBar = epoch + (selected.bars || 4);
+            const selected = basePool[this.random.nextInt(basePool.length)];
+            if (selected) {
+                this.currentTrackName = selected.compositionId;
+                this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                const cid = normalizeStr(selected.compositionId);
+                const bars = selected.bars || 4;
+                
+                // #ЗАЧЕМ: Musical Islands logic — находим такты с нотами.
+                const findOffsets = (phrase: any[]) => Array.from(new Set(phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
+
+                const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                if (bass) {
+                    const phrase = decompressCompactPhrase(bass.phrase);
+                    this.currentBassTheme = { phrase, startBar: epoch, endBar: epoch + bars, id: bass.id, availableOffsets: findOffsets(phrase) };
                 }
+
+                this.currentAccompAxioms = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => {
+                    const phrase = decompressCompactPhrase(ax.phrase);
+                    return { phrase, role: ax.role, id: ax.id, availableOffsets: findOffsets(phrase) };
+                });
+
+                const mPhrase = decompressCompactPhrase(selected.phrase);
+                this.currentTheme = { phrase: mPhrase, startBar: epoch, endBar: epoch + bars, id: selected.id, availableOffsets: findOffsets(mPhrase) };
+                this.soloistBusyUntilBar = epoch + bars;
             }
         }
     }
@@ -221,7 +219,7 @@ export class TranceBrain {
 
   private renderRollingBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
     const root = this.constrainBassOctave(chord.rootNote - 12);
-    return [1.5, 4.5, 7.5, 10.5].map(t => ({ type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 1.2 * TICK_TO_BEAT, weight: 0.8, technique: 'pulse', dynamics: 'mf', phrasing: 'legate' }));
+    return [1.5, 4.5, 7.5, 10.5].map(t => ({ type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 1.2 * TICK_TO_BEAT, weight: 0.8, technique: 'pulse', dynamics: 'mf', phrasing: 'legato' }));
   }
 
   private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, targetOffsetBar: number): FractalEvent[] {
