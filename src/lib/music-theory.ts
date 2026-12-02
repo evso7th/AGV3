@@ -1,6 +1,7 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.3 — "Robust Normalization".
+ * @fileOverview Universal Music Theory Utilities V8.4 — "Global Timbre Fallback".
  * #ЗАЧЕМ: ПЛАН №1283. Защита от TypeError через безопасное приведение типов.
+ * #ОБНОВЛЕНО (ПЛАН №4500): Внедрено глобальное правило подмены инструментов по Tension.
  */
 
 import type { 
@@ -16,8 +17,6 @@ import type {
 import { getChordNameForBar, getDynastyForMood } from './blues-theory';
 import { V2_PRESETS, V1_TO_V2_PRESET_MAP, BASS_PRESET_MAP, UNIFIED_V2_REGISTRY } from './presets-v2';
 import { BASS_PRESETS } from './bass-presets';
-import { FOUNDRY_PRESETS } from './foundry-presets';
-import { SB_PRESETS } from './sb_presets';
 
 // ───── GLOBAL CHRONOS CONSTANTS ─────
 export const TICKS_PER_BAR = 12;
@@ -80,10 +79,22 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
 
 /**
  * #ЗАЧЕМ: Резолвер тембров.
+ * #ОБНОВЛЕНО (ПЛАН №4500): Принудительная подмена на Shine-On/Muff или SoftJazz/Prog при неопределенности.
  */
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
+    const isMelody = part === 'melody';
+    const isAccomp = part === 'accompaniment' || part === 'pianoAccompaniment' || part === 'harmony';
+
+    const getMelodyFallback = () => tension < 0.7 ? 'guitar_shineOn' : 'guitar_muffLead';
+    const getAccompFallback = () => tension < 0.7 ? 'organ_soft_jazz' : 'sb_organ_prog';
+
     try {
-        if (!hint || hint === 'none') return 'none';
+        // 1. Проверка "не определен"
+        if (!hint || hint === 'none' || hint === 'melody' || hint === 'accomp') {
+            if (isMelody) return getMelodyFallback();
+            if (isAccomp) return getAccompFallback();
+            return 'synth'; // Default for others
+        }
         
         let targetHint = hint;
 
@@ -93,12 +104,17 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             else targetHint = hint.high || hint.mid || hint.low;
         }
 
-        if (!targetHint || targetHint === 'none') return 'none';
+        if (!targetHint || targetHint === 'none') {
+            if (isMelody) return getMelodyFallback();
+            if (isAccomp) return getAccompFallback();
+            return 'none';
+        }
         
         const clean = normalizeStr(targetHint);
 
+        // Специальная логика для баса остается приоритетной
         if (part === 'bass') {
-            const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues'];
+            const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808'];
             if (clean === 'dynamicbass') {
                 if (tension < 0.35) return 'bass_ambient';
                 if (tension < 0.65) return 'bass_jazz_warm';
@@ -112,38 +128,38 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         }
 
         const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
-        if (clean === 'violin' || clean === 'flute') return 'guitarChords';
-
-        if (part === 'pianoAccompaniment') {
-            if (clean === 'piano' || clean === 'acousticpiano' || clean === 'dynamicpianodual') {
-                 return tension < 0.6 ? (prefix + 'eprhodeswarm') : 'piano';
-            }
-            if (clean === 'rhodes' || clean === 'eprhodeswarm') return prefix + 'eprhodeswarm';
-        }
-
+        
+        // Маппинг специфичных инструментов
         if (clean === 'dynamicorgan') {
-            if (tension < 0.4) return prefix + 'organprog';
-            if (tension < 0.75) return prefix + 'organsoftjazz';
-            return prefix + 'organ'; 
+            if (tension < 0.4) return prefix ? 'foorgan' : 'sb_organ_prog';
+            if (tension < 0.75) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
+            return prefix ? 'foorgan' : 'organ'; 
         }
         if (clean === 'dynamicpad') {
-            if (tension < 0.4) return prefix + 'synth'; 
-            if (tension < 0.75) return prefix + 'synthambientpadlush';
-            return prefix + 'synthcavepad';
+            if (tension < 0.4) return prefix ? 'fosynth' : 'synth'; 
+            if (tension < 0.75) return prefix ? 'fosynthambientpadlush' : 'synth_ambient_pad_lush';
+            return prefix ? 'fosynthcavepad' : 'synth_cave_pad';
         }
 
+        // 2. Проверка "определен неверно" (отсутствует в реестре)
         const candidates = [
             prefix + clean,
-            prefix + (V1_TO_V2_PRESET_MAP[clean] || clean).replace(/_/g, ''),
-            clean
+            clean,
+            (V1_TO_V2_PRESET_MAP[clean] || clean).replace(/_/g, '')
         ];
 
         for (const cand of candidates) {
-            if (cand in UNIFIED_V2_REGISTRY) return cand;
+            if (cand in UNIFIED_V2_REGISTRY || cand in BASS_PRESETS) return cand;
         }
 
-        return V1_TO_V2_PRESET_MAP[targetHint] || V1_TO_V2_PRESET_MAP[clean] || String(targetHint);
+        // Если ничего не подошло — применяем глобальный fallback
+        if (isMelody) return getMelodyFallback();
+        if (isAccomp) return getAccompFallback();
+
+        return V1_TO_V2_PRESET_MAP[targetHint] || V1_TO_V2_PRESET_MAP[clean] || 'synth';
     } catch (e) {
+        if (isMelody) return getMelodyFallback();
+        if (isAccomp) return getAccompFallback();
         return part === 'bass' ? 'bass_blues' : 'synth'; 
     }
 }
