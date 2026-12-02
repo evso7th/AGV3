@@ -282,7 +282,7 @@ export class CyberBluesBrain {
         time: t * TICK_TO_BEAT,
         duration: 5.5 * TICK_TO_BEAT,
         weight: 0.7,
-        technique: 'swell',
+        technique: 'power-chords',
         dynamics: 'mf',
         phrasing: 'legato',
         params: { drive: 0.5 }
