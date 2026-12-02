@@ -254,7 +254,7 @@ export class CyberBluesBrain {
                 
                 const cid = normalizeStr(selected.compositionId);
                 const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
+                if (bassSibling) this.currentBassAcoustic = decompressCompactPhrase(bassSibling.phrase);
                 
                 this.currentAccompAxioms = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                   phrase: decompressCompactPhrase(ax.phrase),
@@ -312,10 +312,8 @@ export class CyberBluesBrain {
     }
 
     const isSoloistFree = epoch >= this.soloistBusyUntilBar;
-    if (isSoloistFree && this.soloistRestUntilBar <= epoch) {
-      if (this.random.next() < 0.08 || tension < 0.1) this.soloistRestUntilBar = epoch + 1;
-    }
-    const isSoloistResting = epoch < this.soloistRestUntilBar;
+    // #ЗАЧЕМ: Melody Imperative — удаляем паузы (отдых) солиста.
+    const isSoloistResting = false; 
 
     if (isSoloistFree && !isSoloistResting && !isBridge) {
         this.selectNextAxiom(navInfo, dna, epoch);

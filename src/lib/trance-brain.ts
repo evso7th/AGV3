@@ -158,6 +158,7 @@ export class TranceBrain {
     });
 
     if (hints.melody) {
+        // #ЗАЧЕМ: Melody Imperative — удаляем паузы солиста.
         let m: FractalEvent[] = [];
         if (this.currentTheme && epoch < this.currentTheme.endBar) {
             const availableOffsets = Array.from(new Set(this.currentTheme.phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
@@ -186,8 +187,8 @@ export class TranceBrain {
         : poolToUse.filter(ax => {
             const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]);
             const matchesGenre = genres.includes('trance') || genres.includes('foundry');
-            const matchesManual = this.selectedCompositionIds.length === 0 || this.selectedCompositionIds.includes(ax.compositionId);
-            return matchesGenre && matchesManual;
+            const manualMatch = this.selectedCompositionIds.length === 0 || this.selectedCompositionIds.includes(ax.compositionId);
+            return matchesGenre && manualMatch;
         });
 
     if (filteredPool.length > 0) {
@@ -220,7 +221,7 @@ export class TranceBrain {
 
   private renderRollingBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
     const root = this.constrainBassOctave(chord.rootNote - 12);
-    return [1.5, 4.5, 7.5, 10.5].map(t => ({ type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 1.2 * TICK_TO_BEAT, weight: 0.8, technique: 'pulse', dynamics: 'mf', phrasing: 'legato' }));
+    return [1.5, 4.5, 7.5, 10.5].map(t => ({ type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 1.2 * TICK_TO_BEAT, weight: 0.8, technique: 'pulse', dynamics: 'mf', phrasing: 'legate' }));
   }
 
   private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, targetOffsetBar: number): FractalEvent[] {
