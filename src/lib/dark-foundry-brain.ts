@@ -1,7 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V13.0 — "Industrial Texture Restoration".
- * #ЗАЧЕМ: Возврат слоев SFX и Sparkles в индастриал-жанр.
- * #ЧТО: ПЛАН №1290. Sequential Flow + Industrial Texture Injection.
+ * @fileOverview Dark Foundry Brain V14.0 — "Shadow Bassist Protocol".
+ * #ЗАЧЕМ: Внедрение иерархии баса: Унисон > DNA > Gen.
  */
 
 import type {
@@ -30,6 +29,7 @@ import {
     applyRhythmicJitter
 } from './music-theory';
 import { DRUM_KITS } from './assets/drum-kits';
+import { ShadowBassist } from './shadow-bassist';
 
 class SeededRNG {
   private state: number;
@@ -103,17 +103,14 @@ export class DarkFoundryBrain {
         const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
         const resChord = { ...currentChord, rootNote: resRoot };
         const events: FractalEvent[] = [];
-        const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
 
         if (hints.drums) events.push(...this.renderFoundryDrums(epoch, tension, kit));
-        
-        // #ЗАЧЕМ: Реставрация SFX и Sparkles в Foundry.
         if (hints.sfx) events.push(...this.renderIndustrialSfx(epoch, tension));
         if (hints.sparkles) events.push(...this.renderIndustrialSparkles(epoch, tension));
 
+        // --- 1. ACCOMPANIMENT (RENDER FIRST) ---
         let allAccompEvents: FractalEvent[] = [];
         const usedTargetLayers = new Set<string>();
-        
         this.currentAccompAxioms.forEach(ax => {
             const role = ax.role.toLowerCase();
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
@@ -127,20 +124,26 @@ export class DarkFoundryBrain {
         if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
             allAccompEvents.push(...this.renderIndustrialPowerPad(epoch, resChord, tension)); 
         }
+        events.push(...allAccompEvents);
 
-        let bassEvents: FractalEvent[] = [];
+        // --- 2. BASS (SHADOW BASSIST) ---
         if (hints.bass) {
+            // Potential Heritage
+            let heritageBass: FractalEvent[] = [];
             if (this.currentBassTheme && this.currentBassTheme.offsets.length > 0) {
                 const idx = (epoch - this.axiomStartEpoch) % this.currentBassTheme.offsets.length;
-                bassEvents = this.renderHeritageBass(epoch, resChord, tension, this.currentBassTheme.offsets[idx]);
-            } else {
-                bassEvents = this.renderRollingBass(epoch, resChord, tension);
+                heritageBass = this.renderHeritageBass(epoch, resChord, tension, this.currentBassTheme.offsets[idx]);
             }
+
+            // Potential Generative
+            const genBass = this.renderRollingBass(epoch, resChord, tension);
+
+            // Decision
+            const finalBass = ShadowBassist.render(allAccompEvents, heritageBass, genBass, (n) => this.constrainBassOctave(n));
+            events.push(...finalBass);
         }
 
-        events.push(...allAccompEvents);
-        events.push(...bassEvents);
-
+        // --- 3. MELODY ---
         if (hints.melody) {
             let m: FractalEvent[] = [];
             if (this.currentTheme && this.currentTheme.offsets.length > 0) {
@@ -196,7 +199,7 @@ export class DarkFoundryBrain {
       return [{
         type: 'sfx', note: 60, time: calculateMusiNum(epoch, 5, this.seed, 4), duration: 1.5, weight: 0.8,
         technique: 'hit', dynamics: 'mf', phrasing: 'staccato',
-        params: { category: 'laser' } // Foundry любит лазеры
+        params: { category: 'laser' }
       }];
     }
 

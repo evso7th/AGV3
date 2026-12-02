@@ -1,6 +1,7 @@
 /**
-@fileOverview Cyber Blues Brain V2.9 — "Strict Narrative Protocol".
-#ЗАЧЕМ: ПЛАН №1290. Sequential Flow и приоритет Наследия.
+@fileOverview Cyber Blues Brain V3.0 — "Shadow Bassist Protocol".
+#ЗАЧЕМ: Внедрение иерархии баса: Унисон > DNA > Gen.
+#ЧТО: Реорганизация generateBar для поддержки контекста аккомпанемента.
 */
 import {
   FractalEvent,
@@ -10,9 +11,7 @@ import {
   SuiteDNA,
   NavigationInfo,
   BluesCognitiveState,
-  CommonMood,
   InstrumentPart,
-  Technique,
   Genre
 } from '@/types/music';
 import {
@@ -30,8 +29,8 @@ import {
   TICKS_PER_BAR,
   TICK_TO_BEAT
 } from './music-theory';
+import { ShadowBassist } from './shadow-bassist';
 
-const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const HEAVY_BLUES_GENRES = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
 
 export interface BluesBrainConfig {
@@ -66,15 +65,12 @@ export class CyberBluesBrain {
 
   private currentAxiom: any[] = [];
   private currentAxiomOffsets: number[] = [];
-  private currentTimeScale: number = 1;
   private currentNativeRoot: number | null = null;
-  private currentPreferredInstrument: string | null = null;
-
+  
   private currentBassAxiom: any[] = [];
   private currentBassOffsets: number[] = [];
   private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string, offsets: number[] }[] = [];
 
-  private currentLickId: string = '';
   private currentTrackName: string = 'Local';
   private sessionAnchorId: string | null = null; 
   private soloistBusyUntilBar: number = -1;
@@ -161,12 +157,9 @@ export class CyberBluesBrain {
       const selected = basePool[this.random.nextInt(basePool.length)];
       if (selected) {
         this.currentTrackName = selected.compositionId;
-        this.currentLickId = selected.id || 'DNA-Lick';
         this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-        this.currentPreferredInstrument = selected.preferredInstrument || null;
-        
-        const findOffsets = (phrase: any[]) => Array.from(new Set(phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
         const cid = normalizeStr(selected.compositionId);
+        const findOffsets = (phrase: any[]) => Array.from(new Set(phrase.map(n => Math.floor(n.t / TICKS_PER_BAR)))).sort((a,b) => a-b);
 
         const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
         if (bass) {
@@ -206,23 +199,11 @@ export class CyberBluesBrain {
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
 
+    // --- 1. DRUMS ---
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension));
 
-    let melodyEvents: FractalEvent[] = [];
-    if (hints.melody) {
-        if (this.currentAxiomOffsets.length > 0) {
-            const idx = (epoch - this.axiomStartEpoch) % this.currentAxiomOffsets.length;
-            const barOffset = this.currentAxiomOffsets[idx] * TICKS_PER_BAR;
-            let notes = this.currentAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
-            let active = this.applyMutationLogic(notes.map(n => ({...n, t: n.t - barOffset})), tension, this.seed + epoch);
-            melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', active, TICKS_PER_BAR, 1.0, tension, 0);
-        }
-        // #ЗАЧЕМ: Heritage Priority.
-        if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
-        melodyEvents.forEach(e => e.pan = -0.15);
-        events.push(...melodyEvents);
-    }
-
+    // --- 2. ACCOMPANIMENT (RENDER FIRST FOR UNISON CONTEXT) ---
+    const allAccompEvents: FractalEvent[] = [];
     const usedTargetLayers = new Set<string>();
     this.currentAccompAxioms.forEach((ax) => {
         const role = ax.role.toLowerCase();
@@ -231,21 +212,48 @@ export class CyberBluesBrain {
             const idx = (epoch - this.axiomStartEpoch) % ax.offsets.length;
             const barOffset = ax.offsets[idx] * TICKS_PER_BAR;
             let notes = ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({...n, t: n.t - barOffset}));
-            events.push(...this.renderHeritageAccompaniment(resChord, epoch, this.applyMutationLogic(notes, tension, this.seed + epoch + 1), target, dna, tension, 0));
+            allAccompEvents.push(...this.renderHeritageAccompaniment(resChord, epoch, this.applyMutationLogic(notes, tension, this.seed + epoch + 1), target, dna, tension, 0));
             usedTargetLayers.add(target);
         }
     });
 
+    if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
+        allAccompEvents.push(...this.renderPowerChordAccompaniment(epoch, resChord, tension));
+    }
+    events.push(...allAccompEvents);
+
+    // --- 3. BASS (SHADOW BASSIST LOGIC) ---
     if (hints.bass) {
-        let b: FractalEvent[] = [];
+        // Potential Priority 2 (Heritage)
+        let heritageBass: FractalEvent[] = [];
         if (this.currentBassOffsets.length > 0) {
             const idx = (epoch - this.axiomStartEpoch) % this.currentBassOffsets.length;
             const barOffset = this.currentBassOffsets[idx] * TICKS_PER_BAR;
             let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({...n, t: n.t - barOffset}));
-            b = notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(resChord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick', params: { drive: 0.6 } }));
+            heritageBass = notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(resChord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick', params: { drive: 0.6 } }));
         }
-        if (b.length === 0) b = this.renderHeavyRiffBass(resChord, epoch, tension);
-        events.push(...b);
+
+        // Potential Priority 3 (Generative)
+        const genBass = this.renderHeavyRiffBass(resChord, epoch, tension);
+
+        // SYMBIOZ: ShadowBassist decide
+        const finalBass = ShadowBassist.render(allAccompEvents, heritageBass, genBass, (n) => this.constrainBassOctave(n));
+        events.push(...finalBass);
+    }
+
+    // --- 4. MELODY ---
+    if (hints.melody) {
+        let melodyEvents: FractalEvent[] = [];
+        if (this.currentAxiomOffsets.length > 0) {
+            const idx = (epoch - this.axiomStartEpoch) % this.currentAxiomOffsets.length;
+            const barOffset = this.currentAxiomOffsets[idx] * TICKS_PER_BAR;
+            let notes = this.currentAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
+            let active = this.applyMutationLogic(notes.map(n => ({...n, t: n.t - barOffset})), tension, this.seed + epoch);
+            melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', active, TICKS_PER_BAR, 1.0, tension, 0);
+        }
+        if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
+        melodyEvents.forEach(e => e.pan = -0.15);
+        events.push(...melodyEvents);
     }
 
     return { events, tension, trackName: this.currentTrackName };
@@ -263,6 +271,22 @@ export class CyberBluesBrain {
     const root = chord.rootNote - 12 + this.currentTransposition;
     const riff = [ [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root }], [{ t: 0, n: root }, { t: 4.5, n: root + 7 }, { t: 6, n: root }, { t: 9, n: root + 3 }] ];
     return riff[epoch % 2].map(p => ({ type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 2.5 * TICK_TO_BEAT, weight: 0.95, technique: 'pick', params: { drive: 0.65 } }));
+  }
+
+  private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+    const root = chord.rootNote + 12 + this.currentTransposition;
+    const intervals = [0, 7, 12];
+    return [0, 6].flatMap(t => intervals.map(interval => ({
+        type: 'accompaniment',
+        note: this.constrainBassOctave(root + interval + 24), // Keep it high for clarity
+        time: t * TICK_TO_BEAT,
+        duration: 5.5 * TICK_TO_BEAT,
+        weight: 0.7,
+        technique: 'swell',
+        dynamics: 'mf',
+        phrasing: 'legato',
+        params: { drive: 0.5 }
+    })));
   }
 
   private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
