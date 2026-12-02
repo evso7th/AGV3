@@ -199,7 +199,7 @@ export class TranceBrain {
   }
 
   private renderAmbientSfx(epoch: number, tension: number): FractalEvent[] {
-    const prob = 0.2 + (tension * 0.2);
+    const prob = 0.1;
     if (calculateMusiNum(epoch, 31, this.seed, 100) / 100 > prob) return [];
     return [{
       type: 'sfx', note: 60, time: calculateMusiNum(epoch, 7, this.seed, 4), duration: 2.0, weight: 0.7,
@@ -209,7 +209,7 @@ export class TranceBrain {
   }
 
   private renderAmbientSparkles(epoch: number, tension: number): FractalEvent[] {
-    const prob = 0.3 + (tension * 0.3);
+    const prob = 0.15;
     if (calculateMusiNum(epoch, 37, this.seed, 100) / 100 > prob) return [];
     return [{
       type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 11, this.seed, 4), duration: 1.5, weight: 0.6,
