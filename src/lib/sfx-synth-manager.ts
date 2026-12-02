@@ -1,47 +1,30 @@
 import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
-/**
- * @fileOverview SFX Manager V20.0 — "Pathfinder".
- * #ЗАЧЕМ: Полностью синхронизированы и исправлены пути к SFX согласно `assets_registry.txt`.
- *          - Категория 'voice' обновлена и использует файлы из `/assets/music/voices/`.
- *          - Категория 'laser' заполнена существующими файлами из SFX и sparkles.
- *          - Категория 'bongo' обновлена и использует файлы из `/assets/drums/bongo/`.
- *          - Удалены все ссылки на несуществующие ассеты.
- */
-
 const REAL_SFX_FILES: Record<string, string[]> = {
     'voice': [
+        '/assets/music/voices/pixabay/freesound_community-know-more-103229.mp3',
+        '/assets/music/voices/pixabay/freesound_community-meat-with-feelings-72551.mp3',
         '/assets/music/voices/pixabay/phatphrogstudio-android-voice-access-granted-477825.mp3',
-        '/assets/music/voices/pixabay/diff_style-robot-friendly-talk-344761.mp3',
         '/assets/music/voices/pixabay/freesound_community-robot-voice-does-not-compute-82799.mp3',
-        '/assets/music/voices/pixabay/freesound_community-you-have-been-selected-94638.mp3',
-        '/assets/music/voices/pixabay/edr-vocoder-program-b87-test-15917.mp3',
-        '/assets/music/voices/pixabay/universfield-game-over-deep-male-voice-clip-352695.mp3',
-        '/assets/music/voices/OGA_CC0/Initializing_(1).ogg',
-        '/assets/music/voices/OGA_CC0/TargetAcquired_(1).ogg',
-        '/assets/music/voices/OGA_CC0/TargetNeutralized_(1).ogg',
-        '/assets/music/voices/OGA_CC0/TargetLost_(1).ogg',
-        '/assets/music/voices/OGA_CC0/Ouch_(1).ogg',
-        '/assets/music/voices/pixabay/freesound_community-robot-statements-31911.mp3',
-        '/assets/music/voices/pixabay/freesound_community-dead-robot-01-82175.mp3'
+        '/assets/music/voices/pixabay/kuzu420-talking-robot-243649.mp3',
+        '/assets/music/voices/pixabay/diff_style-robot-friendly-talk-344761.mp3',
+        '/assets/music/voices/pixabay/edr-vocoder-program-b87-test-15917.mp3'
     ],
     'laser': [
-        '/assets/music/sparkles/413591__sergeyionov__cr-lasers-reflection_(1).ogg',
-        '/assets/music/SFX/46054__mirmaximus__glitch-city/864189__mirmaximus__sfx_energyglitch_(1).ogg',
-        '/assets/music/SFX/46054__mirmaximus__glitch-city/864186__mirmaximus__sfx_outage_hit_(1).ogg',
-        '/assets/music/SFX/595789__infamouslazure__magic_burst4.ogg',
-        '/assets/music/SFX/265073__altemark__stk.ogg',
         '/assets/music/SFX/sfx_100_v2/sfx100v2_hit_01_(1)_(1).ogg',
-        '/assets/music/SFX/sfx_100_v2/sfx100v2_switch_01_(1)_(1).ogg',
-        '/assets/music/sparkles/394268__waveplaysfx__sfx-sci-fi-space-sound-effect.ogg'
+        '/assets/music/SFX/sfx_100_v2/sfx100v2_hit_02_(1)_(1).ogg',
+        '/assets/music/SFX/sfx_100_v2/sfx100v2_hit_03_(1)_(1).ogg',
+        '/assets/music/SFX/46054__mirmaximus__glitch-city/864183__mirmaximus__sfx_damage_glitch_1_(1).ogg',
+        '/assets/music/SFX/46054__mirmaximus__glitch-city/864184__mirmaximus__sfx_damage_glitch_2_(1).ogg'
     ],
     'bongo': [
         '/assets/drums/bongo/pc-01.ogg',
         '/assets/drums/bongo/pc-02.ogg',
         '/assets/drums/bongo/pc-03.ogg',
-        '/assets/music/perc/221363__waveplaysfx__perc-tom-click.ogg',
-        '/assets/music/perc/523687__jobot__suction-pop.ogg'
+        '/assets/drums/bongo/pvc-tube-01.ogg',
+        '/assets/drums/bongo/pvc-tube-02.ogg',
+        '/assets/drums/bongo/pvc-tube-03.ogg'
     ],
     'vinyl': [
         '/assets/music/vinyl_disk.ogg'
@@ -120,7 +103,8 @@ export class SfxSynthManager {
             if (!types.includes('sfx')) return;
             
             const p = event.params || {};
-            const category = this.getCategoryForContext(p.mood, p.genre, p.rules);
+            // #ЗАЧЕМ: Приоритет явно указанной категории из Brain.
+            const category = p.category || this.getCategoryForContext(p.mood, p.genre, p.rules);
             this.triggerManual(category, barStartTime + (event.time * (60 / tempo)), event.weight);
         });
     }
