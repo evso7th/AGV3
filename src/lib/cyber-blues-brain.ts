@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V3.2 — "Shadow Bassist & Adaptive Harmony".
-#ЗАЧЕМ: ПЛАН №5500. Включение слоя гармонии (только guitarChords) с адаптацией к T.
+@fileOverview Cyber Blues Brain V3.3 — "Texture Activation".
+#ЗАЧЕМ: Активация слоев SFX (0.1) и Sparkles (0.2) по аналогии с Neuro Space.
 */
 import {
   FractalEvent,
@@ -147,8 +147,10 @@ export class CyberBluesBrain {
     const events: FractalEvent[] = [];
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    // --- 1. DRUMS ---
+    // --- 1. DRUMS & TEXTURES ---
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension));
+    if (hints.sfx) events.push(...this.renderIndustrialSfx(epoch, tension));
+    if (hints.sparkles) events.push(...this.renderIndustrialSparkles(epoch, tension));
 
     // --- 2. ACCOMPANIMENT ---
     const allAccompEvents: FractalEvent[] = [];
@@ -206,6 +208,25 @@ export class CyberBluesBrain {
     return { events, tension, trackName: this.currentTrackName, instrumentOverrides };
   }
 
+  private renderIndustrialSfx(epoch: number, tension: number): FractalEvent[] {
+    const prob = 0.1;
+    if (calculateMusiNum(epoch, 31, this.seed, 100) / 100 > prob) return [];
+    return [{
+      type: 'sfx', note: 60, time: calculateMusiNum(epoch, 7, this.seed, 4) * TICK_TO_BEAT, duration: 2.0, weight: 0.7,
+      technique: 'hit', dynamics: 'p', phrasing: 'legato',
+      params: { category: tension > 0.6 ? 'laser' : 'voice' }
+    }];
+  }
+
+  private renderIndustrialSparkles(epoch: number, tension: number): FractalEvent[] {
+    const prob = 0.2;
+    if (calculateMusiNum(epoch, 37, this.seed, 100) / 100 > prob) return [];
+    return [{
+      type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 11, this.seed, 4) * TICK_TO_BEAT, duration: 1.5, weight: 0.6,
+      technique: 'hit', dynamics: 'p', phrasing: 'legato'
+    }];
+  }
+
   private applyMutationLogic(phrase: any[]): any[] {
     if (this.state.lastMutationType === 'inversion') return invertPhrase(phrase);
     if (this.state.lastMutationType === 'retrograde') return retrogradePhrase(phrase);
@@ -219,7 +240,6 @@ export class CyberBluesBrain {
     const chordName = MIDI_NOTE_NAMES[root % 12] + (chord.chordType === 'minor' ? 'm' : '');
     
     if (tension > 0.8) {
-        // High tension: Heavy 4-hits "The Hammer"
         return [0, 3, 6, 9].map(t => ({
             type: 'harmony', note: this.constrainBassOctave(root + 24),
             time: t * TICK_TO_BEAT, duration: 2.2 * TICK_TO_BEAT, weight: weight * 1.3,
@@ -227,11 +247,10 @@ export class CyberBluesBrain {
             params: { drive: 0.7 }
         }));
     } else {
-        // Normal: Balanced hits on 1 and 3
         return [0, 6].map(t => ({
             type: 'harmony', note: this.constrainBassOctave(root + 24),
             time: t * TICK_TO_BEAT, duration: 5.0 * TICK_TO_BEAT, weight,
-            technique: 'hit', dynamics: 'mf', phrasing: 'legato', chordName,
+            technique: 'hit', dynamics: 'mf', phrasing: 'legate' as any, chordName,
             params: { drive: 0.4 }
         }));
     }
