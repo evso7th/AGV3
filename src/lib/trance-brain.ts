@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V40.0 — "Texture Restoration Protocol".
- * #ЗАЧЕМ: Возврат слоев SFX и Sparkles в электронные жанры.
+ * @fileOverview Trance Brain V40.1 — "Texture Density Update".
+ * #ЗАЧЕМ: Увеличение плотности Sparkles до 0.2 по запросу пользователя.
  * #ЧТО: ПЛАН №1290. Sequential Flow + Texture Injection.
  */
 import {
@@ -209,7 +209,7 @@ export class TranceBrain {
   }
 
   private renderAmbientSparkles(epoch: number, tension: number): FractalEvent[] {
-    const prob = 0.15;
+    const prob = 0.2;
     if (calculateMusiNum(epoch, 37, this.seed, 100) / 100 > prob) return [];
     return [{
       type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 11, this.seed, 4), duration: 1.5, weight: 0.6,
