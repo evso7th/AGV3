@@ -1,7 +1,7 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.5 — "Global Timbre Fallback".
- * #ЗАЧЕМ: ПЛАН №4500. Внедрено глобальное правило подмены инструментов по Tension.
- * #ЧТО: Если инструмент не определен или не найден в реестре — принудительная замена на адекватный лид/орган.
+ * @fileOverview Universal Music Theory Utilities V8.6 — "Dynamic Guitar Groups".
+ * #ЗАЧЕМ: Реализация ПЛАНА №4505. Внедрена поддержка динамических гитарных групп.
+ * #ЧТО: Теперь аксиомы могут использовать dynamic_lead и динамические гибриды.
  */
 
 import type { 
@@ -79,7 +79,7 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
 
 /**
  * #ЗАЧЕМ: Резолвер тембров.
- * #ОБНОВЛЕНО (ПЛАН №4500): Внедрено глобальное правило подмены инструментов по Tension.
+ * #ОБНОВЛЕНО (ПЛАН №4505): Внедрена поддержка динамических гитарных групп.
  */
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
     const isMelody = part === 'melody';
@@ -110,6 +110,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         
         const clean = normalizeStr(targetHint);
 
+        // ───── BASS DYNAMICS ─────
         if (part === 'bass') {
             const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808'];
             if (clean === 'dynamicbass') {
@@ -126,6 +127,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
 
         const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
         
+        // ───── ORGAN & PAD DYNAMICS ─────
         if (clean === 'dynamicorgan') {
             if (tension < 0.4) return prefix ? 'foorgan' : 'sb_organ_prog';
             if (tension < 0.75) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
@@ -135,6 +137,26 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             if (tension < 0.4) return prefix ? 'fosynth' : 'synth'; 
             if (tension < 0.75) return prefix ? 'fosynthambientpadlush' : 'synth_ambient_pad_lush';
             return prefix ? 'fosynthcavepad' : 'synth_cave_pad';
+        }
+
+        // ───── GUITAR DYNAMICS (NEW) ─────
+        if (clean === 'dynamiclead') {
+            return tension < 0.6 ? 'guitar_shineOn' : 'guitar_muffLead';
+        }
+        if (clean === 'dynamichybrid1') {
+            if (tension < 0.35) return 'blackAcoustic';
+            if (tension < 0.7) return 'cs80';
+            return 'telecaster';
+        }
+        if (clean === 'dynamichybrid2') {
+            if (tension < 0.35) return 'telecaster';
+            if (tension < 0.7) return 'cs80';
+            return 'guitar_shineOn';
+        }
+        if (clean === 'dynamicblackshine') {
+            if (tension < 0.35) return 'blackAcoustic';
+            if (tension < 0.7) return 'cs80';
+            return 'guitar_shineOn';
         }
 
         const candidates = [
