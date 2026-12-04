@@ -1,7 +1,6 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.7 — "Legacy Compatibility Layer".
- * #ЗАЧЕМ: ПЛАН №4510. Внедрена поддержка старых имен групп и алиасов.
- * #ЧТО: Резолвер теперь понимает "lead_morph", "guitar_dynamic" и другие устаревшие ключи.
+ * @fileOverview Universal Music Theory Utilities V8.8 — "Descriptive Resolver Engine".
+ * #ЗАЧЕМ: ПЛАН №4520. Поддержка резолвинга по описательным именам (Shine on / Muff и т.д.).
  */
 
 import type { 
@@ -46,14 +45,25 @@ export const SEMITONE_TO_DEGREE: Record<number, string> = {
     8: 'b6', 9: '6', 10: 'b7', 11: '7', 12: 'R+8', 14: '9', 17: '11'
 };
 
+/**
+ * #ЗАЧЕМ: Таблица соответствий между любыми именами и логикой.
+ * #ЧТО: Сюда попадают старые ключи и человекочитаемые описания из UI.
+ */
 const DYNAMIC_GROUP_ALIASES: Record<string, string> = {
+    // Legacy Technical Keys
     'leadmorph': 'dynamiclead',
     'guitardynamic': 'dynamiclead',
     'dynamicguitar': 'dynamiclead',
     'hybrid1': 'dynamichybrid1',
     'hybrid2': 'dynamichybrid2',
     'blackshine': 'dynamicblackshine',
-    'dynamicrhodes': 'dynamic_piano_dual'
+    'dynamicrhodes': 'dynamic_piano_dual',
+    
+    // UI Labels (Normalized versions of "SHINE ON / MUFF LEAD" etc.)
+    'shineonmufflead': 'dynamiclead',
+    'blackcs80tele': 'dynamichybrid1',
+    'telecs80shine': 'dynamichybrid2',
+    'blackcs80shine': 'dynamicblackshine'
 };
 
 /** 
@@ -88,8 +98,8 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
 }
 
 /**
- * #ЗАЧЕМ: Резолвер тембров.
- * #ОБНОВЛЕНО (ПЛАН №4510): Добавлены алиасы для старых имен групп.
+ * #ЗАЧЕМ: Центральный резолвер тембров.
+ * #ЧТО: Входная строка проходит через нормализацию и таблицу алиасов.
  */
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
     const isMelody = part === 'melody';
@@ -119,12 +129,13 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         }
         
         let clean = normalizeStr(targetHint);
-        // Применяем алиасы для старых имен
+        
+        // 1. Применяем таблицу алиасов (старые имена -> новые ключи)
         if (DYNAMIC_GROUP_ALIASES[clean]) {
             clean = DYNAMIC_GROUP_ALIASES[clean];
         }
 
-        // ───── BASS DYNAMICS ─────
+        // 2. ───── BASS DYNAMICS ─────
         if (part === 'bass') {
             const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808'];
             if (clean === 'dynamicbass') {
@@ -141,7 +152,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
 
         const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
         
-        // ───── ORGAN & PAD DYNAMICS ─────
+        // 3. ───── ORGAN & PAD DYNAMICS ─────
         if (clean === 'dynamicorgan') {
             if (tension < 0.4) return prefix ? 'foorgan' : 'sb_organ_prog';
             if (tension < 0.75) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
@@ -153,7 +164,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return prefix ? 'fosynthcavepad' : 'synth_cave_pad';
         }
 
-        // ───── GUITAR DYNAMICS ─────
+        // 4. ───── GUITAR DYNAMICS ─────
         if (clean === 'dynamiclead') {
             return tension < 0.6 ? 'guitar_shineOn' : 'guitar_muffLead';
         }
@@ -173,6 +184,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return 'guitar_shineOn';
         }
 
+        // 5. Поиск в реестрах пресетов
         const candidates = [
             prefix + clean,
             clean,
@@ -195,6 +207,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
 }
 
 export function normalizeStr(s: any): string {
+    // #ЗАЧЕМ: Удаляет иконки, пробелы и спецсимволы. "⚡ BLACK / CS80 / TELE" -> "blackcs80tele"
     return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
