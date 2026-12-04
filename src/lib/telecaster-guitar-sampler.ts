@@ -6,9 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V6.2 — "Eternal Tail Protocol".
- * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
- * #ЧТО: stopTime увеличен до 6с, затухание смягчено (tau 0.8).
+ * @fileOverview Сэмплер Telecaster V6.3 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 
 type SamplerInstrument = {
@@ -192,6 +191,11 @@ export class TelecasterGuitarSampler {
     
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
+        
+        // #ЗАЧЕМ: Защита от RangeError. Время не должно быть отрицательным или в прошлом.
+        const now = this.audioContext.currentTime;
+        const playTime = Math.max(startTime, now + 0.005);
+
         this.enforceSamplerQuota();
 
         const source = this.audioContext.createBufferSource();
@@ -204,20 +208,18 @@ export class TelecasterGuitarSampler {
         
         source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
 
-        gainNode.gain.setValueAtTime(0, startTime);
-        gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
+        gainNode.gain.setValueAtTime(0, playTime);
+        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.022);
         
-        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
-        const stopTime = isTransientMode ? startTime + 0.05 : startTime + 6.0;
+        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 6.0;
 
         if (isTransientMode) {
-            gainNode.gain.setTargetAtTime(0.0001, startTime + 0.022, 0.005);
+            gainNode.gain.setTargetAtTime(0.0001, playTime + 0.022, 0.005);
         } else {
-            // Более мягкий и долгое затухание (tau 0.8 вместо 0.4)
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
         }
         
-        source.start(startTime);
+        source.start(playTime);
         source.stop(stopTime);
 
         this.activeSources.add(source);

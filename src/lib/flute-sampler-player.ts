@@ -2,8 +2,8 @@ import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Сэмплер флейты V4.8 — "Eternal Tail Protocol".
- * #ЧТО: stopTime увеличен до 6с, затухание смягчено.
+ * #ЗАЧЕМ: Сэмплер флейты V4.9 — "Timing Resiliency".
+ * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 
 type VelocitySample = {
@@ -110,11 +110,13 @@ export class FluteSamplerPlayer {
             const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi, note.velocity);
             if (!buffer) return;
 
-            const startTime = time + note.time;
+            const now = this.audioContext.currentTime;
+            const playTime = Math.max(time + note.time, now + 0.005);
+            
             const velocity = note.velocity ?? 0.7;
             const duration = note.duration || 1.0;
 
-            if (!isFinite(startTime) || !isFinite(velocity) || !isFinite(note.midi) || !isFinite(sampleMidi)) return;
+            if (!isFinite(playTime) || !isFinite(velocity) || !isFinite(note.midi) || !isFinite(sampleMidi)) return;
             this.enforceSamplerQuota();
 
             const source = this.audioContext.createBufferSource();
@@ -125,19 +127,18 @@ export class FluteSamplerPlayer {
             const playbackRate = Math.pow(2, (note.midi - sampleMidi) / 12);
             if (!isFinite(playbackRate)) return;
 
-            gainNode.gain.setValueAtTime(0, startTime);
-            gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
+            gainNode.gain.setValueAtTime(0, playTime);
+            gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
 
             source.connect(gainNode);
             gainNode.connect(this.preamp);
 
             source.playbackRate.value = playbackRate;
 
-            // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
-            const stopTime = startTime + 6.0;
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.9);
+            const stopTime = playTime + 6.0;
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.9);
 
-            source.start(startTime);
+            source.start(playTime);
             source.stop(stopTime);
 
             this.activeSources.add(source);

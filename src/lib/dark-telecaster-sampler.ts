@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Dark Telecaster V6.2 — "Eternal Tail Protocol".
- * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
+ * @fileOverview Сэмплер Dark Telecaster V6.3 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 
 type SamplerInstrument = {
@@ -210,6 +210,11 @@ export class DarkTelecasterSampler {
     
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
+        
+        // #ЗАЧЕМ: Защита от RangeError.
+        const now = this.audioContext.currentTime;
+        const playTime = Math.max(startTime, now + 0.005);
+
         this.enforceSamplerQuota();
 
         const source = this.audioContext.createBufferSource();
@@ -220,14 +225,13 @@ export class DarkTelecasterSampler {
         const playbackRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
         source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
 
-        gainNode.gain.setValueAtTime(0, startTime);
-        gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
+        gainNode.gain.setValueAtTime(0, playTime);
+        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.022);
         
-        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
-        const stopTime = startTime + 6.0;
-        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
+        const stopTime = playTime + 6.0;
+        gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
 
-        source.start(startTime);
+        source.start(playTime);
         source.stop(stopTime);
 
         this.activeSources.add(source);

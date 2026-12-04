@@ -103,7 +103,6 @@ export class SfxSynthManager {
             if (!types.includes('sfx')) return;
             
             const p = event.params || {};
-            // #ЗАЧЕМ: Приоритет явно указанной категории из Brain.
             const category = p.category || this.getCategoryForContext(p.mood, p.genre, p.rules);
             this.triggerManual(category, barStartTime + (event.time * (60 / tempo)), event.weight);
         });
@@ -128,6 +127,11 @@ export class SfxSynthManager {
     }
     
     private playSample(pool: AudioBuffer[], time: number, velocity: number = 1.0) {
+        // #ЗАЧЕМ: Защита от RangeError.
+        const now = this.context.currentTime;
+        const playTime = Math.max(time, now + 0.005);
+        
+        if (!isFinite(playTime)) return;
         this.enforceSamplerQuota();
 
         const buffer = pool[Math.floor(Math.random() * pool.length)];
@@ -139,21 +143,18 @@ export class SfxSynthManager {
         
         source.connect(gainNode).connect(this.preamp);
         
-        const startTime = Math.max(time, this.context.currentTime);
-        if (isFinite(startTime)) {
-            source.start(startTime);
-            source.stop(startTime + buffer.duration + 0.1);
+        source.start(playTime);
+        source.stop(playTime + buffer.duration + 0.1);
 
-            this.activeSources.add(source);
-            source.onended = () => { 
-                this.activeSources.delete(source); 
-                source.onended = null;
-                try { 
-                    source.disconnect(); 
-                    gainNode.disconnect();
-                } catch(e) {} 
-            };
-        }
+        this.activeSources.add(source);
+        source.onended = () => { 
+            this.activeSources.delete(source); 
+            source.onended = null;
+            try { 
+                source.disconnect(); 
+                gainNode.disconnect();
+            } catch(e) {} 
+        };
     }
 
     private getCategoryForContext(mood?: Mood, genre?: Genre, rules?: any): string {

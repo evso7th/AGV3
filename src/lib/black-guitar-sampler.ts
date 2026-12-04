@@ -6,9 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Black Acoustic Sampler V6.5 — "Eternal Tail Protocol".
- * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
- * #ЧТО: stopTime увеличен до 6с, затухание смягчено (tau 0.8).
+ * @fileOverview Black Acoustic Sampler V6.6 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 
 type VelocityLayer = 'p' | 'mf' | 'f';
@@ -250,7 +249,12 @@ export class BlackGuitarSampler {
     }
     
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
-        if (!isFinite(startTime)) return;
+        if (!isFinite(startTime) || !isFinite(velocity)) return;
+
+        // #ЗАЧЕМ: Защита от RangeError.
+        const now = this.audioContext.currentTime;
+        const playTime = Math.max(startTime, now + 0.005);
+
         this.enforceSamplerQuota();
 
         const source = this.audioContext.createBufferSource();
@@ -262,20 +266,18 @@ export class BlackGuitarSampler {
         const pitchRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
         
         source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
-        gainNode.gain.setValueAtTime(0, startTime);
-        gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
+        gainNode.gain.setValueAtTime(0, playTime);
+        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
         
-        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
-        const stopTime = isTransientMode ? startTime + 0.05 : startTime + 6.0;
+        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 6.0;
 
         if (isTransientMode) {
-            gainNode.gain.setTargetAtTime(0.0001, startTime + 0.020, 0.005);
+            gainNode.gain.setTargetAtTime(0.0001, playTime + 0.020, 0.005);
         } else {
-            // Более мягкое и долгое затухание (tau 0.8 вместо 0.4)
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
         }
         
-        source.start(startTime);
+        source.start(playTime);
         source.stop(stopTime);
 
         this.activeSources.add(source);

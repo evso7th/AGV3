@@ -7,8 +7,8 @@ type SamplerInstrument = {
 };
 
 /**
- * #ЗАЧЕМ: Универсальный сэмплер V4.7 — "Eternal Tail Protocol".
- * #ЧТО: stopTime увеличен до 6с, затухание смягчено (tau 0.8).
+ * #ЗАЧЕМ: Универсальный сэмплер V4.8 — "Timing Resiliency".
+ * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 export class SamplerPlayer {
     private audioContext: AudioContext;
@@ -115,11 +115,14 @@ export class SamplerPlayer {
             const { buffer, midi: sampleMidi } = this.findClosestSample(instrument, note.midi);
             if (!buffer) return;
 
-            const startTime = time + note.time;
+            // #ЗАЧЕМ: Защита от RangeError.
+            const now = this.audioContext.currentTime;
+            const playTime = Math.max(time + note.time, now + 0.005);
+            
             const velocity = note.velocity ?? 0.7;
             const duration = note.duration || 1.0;
 
-            if (!isFinite(velocity) || !isFinite(startTime)) return;
+            if (!isFinite(velocity) || !isFinite(playTime)) return;
             this.enforceSamplerQuota();
 
             const source = this.audioContext.createBufferSource();
@@ -132,14 +135,13 @@ export class SamplerPlayer {
             const playbackRate = Math.pow(2, (note.midi - sampleMidi) / 12);
             source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
 
-            gainNode.gain.setValueAtTime(0, startTime);
-            gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
+            gainNode.gain.setValueAtTime(0, playTime);
+            gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
             
-            // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
-            const stopTime = startTime + 6.0;
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
+            const stopTime = playTime + 6.0;
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
             
-            source.start(startTime);
+            source.start(playTime);
             source.stop(stopTime);
 
             this.activeSources.add(source);
@@ -155,9 +157,9 @@ export class SamplerPlayer {
     }
 
     private findClosestSample(instrument: SamplerInstrument, targetMidi: number): { buffer: AudioBuffer | null, midi: number } {
-        const availableMidiNotes = Array.from(instrument.buffers.keys());
-        if (availableMidiNotes.length === 0) return { buffer: null, midi: targetMidi };
-        const closestMidi = availableMidiNotes.reduce((prev, curr) => 
+        const availableMidis = Array.from(instrument.buffers.keys());
+        if (availableMidis.length === 0) return { buffer: null, midi: targetMidi };
+        const closestMidi = availableMidis.reduce((prev, curr) => 
             Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev
         );
         return { buffer: instrument.buffers.get(closestMidi) ?? null, midi: closestMidi };
@@ -173,7 +175,7 @@ export class SamplerPlayer {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => {
+        this.activeSources.forEach(source => { 
             try { 
                 source.onended = null;
                 source.stop(); 

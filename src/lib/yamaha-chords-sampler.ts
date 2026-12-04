@@ -4,8 +4,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha Chords Sampler V1.7 — "Eternal Tail Protocol".
- * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
+ * @fileOverview Yamaha Chords Sampler V1.8 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 export class YamahaChordsSampler {
     private audioContext: AudioContext;
@@ -94,6 +94,7 @@ export class YamahaChordsSampler {
             const buffers = this.samples.get(matchedName);
             if (buffers && buffers.length > 0) {
                 const buffer = buffers[Math.floor(Math.random() * buffers.length)];
+                
                 const source = this.audioContext.createBufferSource();
                 source.buffer = buffer;
                 
@@ -103,19 +104,19 @@ export class YamahaChordsSampler {
                 source.connect(noteGain);
                 noteGain.connect(this.preamp);
                 
-                const t0 = startTime + note.time;
+                // #ЗАЧЕМ: Защита от RangeError.
+                const now = this.audioContext.currentTime;
+                const playTime = Math.max(startTime + note.time, now + 0.005);
                 
-                noteGain.gain.setValueAtTime(0, t0);
-                noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
+                noteGain.gain.setValueAtTime(0, playTime);
+                noteGain.gain.linearRampToValueAtTime(velocity, playTime + 0.01);
                 
-                // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
                 const CAP = 12.0;
-                const stopTime = t0 + CAP;
+                const stopTime = playTime + CAP;
                 
-                source.start(t0);
+                source.start(playTime);
                 
-                // Мягкий спад (tau 1.0)
-                noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.0);
+                noteGain.gain.setTargetAtTime(0.0001, playTime + (note.duration || 1.0), 1.0);
                 source.stop(stopTime);
 
                 this.activeSources.add(source);

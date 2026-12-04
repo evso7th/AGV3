@@ -1,10 +1,9 @@
-
 import type { Note, Technique } from "@/types/music";
 import { ACOUSTIC_GUITAR_SOLO_SAMPLES, ACOUSTIC_GUITAR_SLIDE_SAMPLES, type GuitarTechniqueSamples } from "./samples";
 
 /**
- * #ЗАЧЕМ: Соло-сэмплер акустики с сохранением хвостов.
- * #ЧТО: ПЛАН №467 — Полный отказ от обрезания длительности. Ноты затухают сами.
+ * #ЗАЧЕМ: Соло-сэмплер акустики V4.8 — "Timing Resiliency".
+ * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 export class AcousticGuitarSoloSampler {
     private audioContext: AudioContext;
@@ -76,7 +75,10 @@ export class AcousticGuitarSoloSampler {
             const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi, tech);
             if (!buffer) return;
 
-            const startTime = time + note.time;
+            // #ЗАЧЕМ: Защита от RangeError.
+            const now = this.audioContext.currentTime;
+            const startTime = Math.max(time + note.time, now + 0.005);
+            
             const source = this.audioContext.createBufferSource();
             source.buffer = buffer;
             const gainNode = this.audioContext.createGain();
@@ -87,9 +89,7 @@ export class AcousticGuitarSoloSampler {
             gainNode.gain.setValueAtTime(0, startTime);
             gainNode.gain.linearRampToValueAtTime(note.velocity || 0.7, startTime + 0.005);
             
-            // #ЗАЧЕМ: Закон Сохранения Хвостов.
-            // #ЧТО: Удалено принудительное завершение сэмпла. Нота звучит до конца буфера.
-            gainNode.gain.setTargetAtTime(0, startTime + 15.0, 0.8);
+            gainNode.gain.setTargetAtTime(0.0001, startTime + 15.0, 0.8);
             
             source.start(startTime);
             source.onended = () => { try { gainNode.disconnect(); } catch(e){} };

@@ -2,8 +2,8 @@ import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Сэмплер скрипки V4.9 — "Eternal Tail Protocol".
- * #ЧТО: stopTime увеличен до 6с, затухание смягчено.
+ * #ЗАЧЕМ: Сэмплер скрипки V5.0 — "Timing Resiliency".
+ * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 
 type VelocitySample = {
@@ -98,11 +98,13 @@ export class ViolinSamplerPlayer {
             const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi, note.velocity);
             if (!buffer) return;
 
-            const startTime = time + note.time;
+            const now = this.audioContext.currentTime;
+            const playTime = Math.max(time + note.time, now + 0.005);
+            
             const velocity = note.velocity ?? 0.7;
             const duration = note.duration || 1.0;
 
-            if (!isFinite(startTime) || !isFinite(velocity) || !isFinite(note.midi) || !isFinite(sampleMidi)) return;
+            if (!isFinite(velocity) || !isFinite(note.midi) || !isFinite(sampleMidi)) return;
             this.enforceSamplerQuota();
 
             const source = this.audioContext.createBufferSource();
@@ -112,19 +114,18 @@ export class ViolinSamplerPlayer {
             const playbackRate = Math.pow(2, (note.midi - sampleMidi) / 12);
             if (!isFinite(playbackRate)) return;
 
-            gainNode.gain.setValueAtTime(0, startTime);
-            gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
+            gainNode.gain.setValueAtTime(0, playTime);
+            gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
 
             source.connect(gainNode);
             gainNode.connect(this.preamp);
 
             source.playbackRate.value = playbackRate;
 
-            // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
-            const stopTime = startTime + 6.0;
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 1.2); // Скрипка требует долгого спада
+            const stopTime = playTime + 6.0;
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 1.2); 
 
-            source.start(startTime);
+            source.start(playTime);
             source.stop(stopTime);
 
             this.activeSources.add(source);
@@ -162,12 +163,12 @@ export class ViolinSamplerPlayer {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => {
+        this.activeSources.forEach(source => { 
             try { 
                 source.onended = null;
                 source.stop(); 
                 source.disconnect();
-            } catch(e) {}
+            } catch(e) {} 
         });
         this.activeSources.clear();
     }

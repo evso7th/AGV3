@@ -5,8 +5,8 @@ import { vault } from './audio-cache';
 const CHORD_SAMPLE_MAP = ACOUSTIC_GUITAR_CHORD_SAMPLES;
 
 /**
- * @fileOverview Сэмплер аккордов V5.0 — "Eternal Tail Protocol".
- * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
+ * @fileOverview Сэмплер аккордов V5.1 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 export class GuitarChordsSampler {
     private audioContext: AudioContext;
@@ -98,19 +98,20 @@ export class GuitarChordsSampler {
                 const velocity = note.velocity ?? 0.7;
                 
                 source.connect(noteGain).connect(this.preamp);
-                const t0 = startTime + note.time;
-
-                noteGain.gain.setValueAtTime(0, t0);
-                noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
-
-                source.start(t0);
                 
-                // #ЗАЧЕМ: ПЛАН №3700. Увеличение лимита и времени спада.
-                const CAP = 12.0, FADE = 1.5;
-                const stopTime = t0 + CAP;
+                // #ЗАЧЕМ: Защита от RangeError.
+                const now = this.audioContext.currentTime;
+                const playTime = Math.max(startTime + note.time, now + 0.005);
+
+                noteGain.gain.setValueAtTime(0, playTime);
+                noteGain.gain.linearRampToValueAtTime(velocity, playTime + 0.01);
+
+                source.start(playTime);
                 
-                const safeVel = Math.max(velocity, 0.0001);
-                noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.2);
+                const CAP = 12.0;
+                const stopTime = playTime + CAP;
+                
+                noteGain.gain.setTargetAtTime(0.0001, playTime + (note.duration || 1.0), 1.2);
                 
                 source.stop(stopTime);
 

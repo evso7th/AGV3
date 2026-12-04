@@ -3,8 +3,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha CS-80 Sampler V6.5 — "Eternal Tail Protocol".
- * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
+ * @fileOverview Yamaha CS-80 Sampler V6.6 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -138,6 +138,11 @@ export class CS80GuitarSampler {
 
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, tempo: number = 72) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
+        
+        // #ЗАЧЕМ: Защита от RangeError.
+        const now = this.audioContext.currentTime;
+        const playTime = Math.max(startTime, now + 0.005);
+
         this.enforceSamplerQuota();
 
         const source = this.audioContext.createBufferSource();
@@ -151,14 +156,13 @@ export class CS80GuitarSampler {
         const playbackRate = (isFinite(pitchRate) ? pitchRate : 1.0) * tempoScale;
         source.playbackRate.value = playbackRate;
 
-        gainNode.gain.setValueAtTime(0, startTime);
-        gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.01);
+        gainNode.gain.setValueAtTime(0, playTime);
+        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.01);
         
-        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
-        const stopTime = startTime + 6.0;
-        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 1.2); // CS80 требует длинного спада
+        const stopTime = playTime + 6.0;
+        gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 1.2); 
 
-        source.start(startTime);
+        source.start(playTime);
         source.stop(stopTime);
 
         this.activeSources.add(source);
