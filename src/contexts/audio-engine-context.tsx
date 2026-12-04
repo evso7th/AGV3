@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V91.0 — "Absolute Purge Protocol".
- * #ЗАЧЕМ: Гарантированная очистка памяти при завершении сессий и смене треков.
+ * @fileOverview Audio Engine Context V92.0 — "Absolute Purge Protocol".
+ * #ЗАЧЕМ: Гарантированная очистка памяти при завершении сессий и в паузах между треками.
  */
 'use client';
 
@@ -190,17 +190,37 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       calibrationGainsRef.current = calibrationGains;
   }, [calibrationGains]);
 
+  /**
+   * #ЗАЧЕМ: Ультимативная очистка всех звуковых ресурсов.
+   */
   const stopAllSounds = useCallback(() => {
-    // #ЗАЧЕМ: Ультимативная зачистка голосов на фабрике.
+    // 1. Принудительная зачистка голосов на фабрике
     globalAllNotesOff();
     
-    // Остановка всех менеджеров
-    [melodyManagerV2Ref, bassManagerV2Ref, accompanimentManagerV2Ref, harmonyManagerRef, pianoAccompanimentManagerRef].forEach(r => r.current?.allNotesOff());
+    // 2. Остановка и очистка менеджеров
+    const managers = [
+        melodyManagerV2Ref, 
+        bassManagerV2Ref, 
+        accompanimentManagerV2Ref, 
+        harmonyManagerRef, 
+        pianoAccompanimentManagerRef,
+        sfxSynthManagerRef
+    ];
+    managers.forEach(r => r.current?.allNotesOff());
+    
+    // 3. Остановка ритм-секций
     drumMachineRef.current?.stop(); 
     foundryDrumMachineRef.current?.stop();
+    
+    // 4. Остановка сэмплеров
     sparklePlayerRef.current?.stopAll(); 
-    sfxSynthManagerRef.current?.allNotesOff();
-    [blackGuitarSamplerRef, telecasterSamplerRef, darkTelecasterSamplerRef, iCs80SamplerRef].forEach(r => r.current?.stopAll());
+    const samplers = [
+        blackGuitarSamplerRef, 
+        telecasterSamplerRef, 
+        darkTelecasterSamplerRef, 
+        iCs80SamplerRef
+    ];
+    samplers.forEach(r => r.current?.stopAll());
   }, []);
 
   const applyCalibration = useCallback((gains: Record<string, number>) => {
@@ -584,7 +604,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
                 nextBarTimeRef.current = scheduleTime + payload.barDuration;
             } else if (type === 'SUITE_TRANSITION') { 
-                globalAllNotesOff();
+                // #ЗАЧЕМ: Absolute Purge Protocol в паузе между треками.
+                stopAllSounds();
                 triggerVinyl(); 
                 nextBarTimeRef.current = 0; 
                 window.dispatchEvent(new CustomEvent('AG_SUITE_TRANSITION'));
@@ -599,7 +620,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         setIsInitialized(true); setIsInitializing(false); initializationInFlightRef.current = false;
         return true;
     } catch (e) { setIsInitializing(false); initializationInFlightRef.current = false; return false; }
-  }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, triggerVinyl, dnaSourcePreference, scheduleEvents, voiceLimit]);
+  }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, triggerVinyl, dnaSourcePreference, scheduleEvents, voiceLimit, stopAllSounds]);
 
   // #ЗАЧЕМ: Ультимативная очистка всех ресурсов при размонтировании провайдера.
   useEffect(() => {

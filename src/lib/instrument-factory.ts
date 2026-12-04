@@ -1,13 +1,10 @@
 /**
- * @fileOverview Центральная фабрика инструментов V21.0 — "Anti-Hum & Phase Purge Protocol".
- * @version V21.0
+ * @fileOverview Центральная фабрика инструментов V21.5 — "Absolute Purge Protocol".
+ * @version V21.5
  * @updated 2026-12-04
  * 
- * #ЗАЧЕМ: Устранение низкочастотного гула и интермодуляционных искажений в пэдах и органах:
- * - Перевод фазы гармоник органа getOrganWave с real (косинусы) на imag (синусы) для исключения DC-spikes и фазового НЧ-удара на стартах нот.
- * - Внедрение Pre-Drive Voice HPF (90-110 Гц) перед WaveShaper для предотвращения попадания суб-баса в сатуратор.
- * - Перенастройка узла mudCut на 240 Гц для принудительного подавления стоячего резонансного гула.
- * - Повышение барьера HPF_BY_TYPE для органов (95 Гц) и синтезаторов (125 Гц).
+ * #ЗАЧЕМ: Ультимативная очистка всех ресурсов между треками. 
+ * Метод hardKill теперь разрывает все соединения и принудительно освобождает узлы.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -84,27 +81,39 @@ const ROLE_ALIASES: Record<string, string> = {
 };
 const normalizeRole = (r?: string | null) => (r ? (ROLE_ALIASES[r] ?? r) : null);
 
+/**
+ * #ЗАЧЕМ: Деструктивная очистка одного голоса.
+ * #ЧТО: Принудительное разрывание связей и остановка всех источников.
+ */
 export const hardKill = (v: VoiceRecord | any) => {
   if (!v) return;
+  
+  // 1. Разрываем связи AudioParam
   if (v.paramLinks) {
     v.paramLinks.forEach((link: ParamLink) => {
       try { link.src.disconnect(link.param); } catch (e) {}
     });
   }
+
+  // 2. Останавливаем и отключаем все узлы
   if (v.nodes) {
     v.nodes.forEach((n: any) => {
       try {
         if (n.stop) { 
           n.onended = null; 
-          n.stop(); 
+          n.stop(0); 
         }
         n.disconnect();
       } catch (e) {}
     });
   }
+
+  // 3. Обнуляем состояние
   v.nodes = null; v.paramLinks = null; v.voiceState = null; v.instrumentId = null;
   v.disposed = true;
-  fadingVoices.delete(v); globalActiveVoices.delete(v);
+  
+  fadingVoices.delete(v); 
+  globalActiveVoices.delete(v);
 };
 
 export const setGlobalVoiceLimit = (limit: number) => {
@@ -112,11 +121,16 @@ export const setGlobalVoiceLimit = (limit: number) => {
 };
 
 /**
- * #ЗАЧЕМ: Полная зачистка всех активных и гаснущих голосов.
+ * #ЗАЧЕМ: Absolute Purge — полная зачистка всех активных и гаснущих голосов.
  */
 export const globalAllNotesOff = () => {
-  const all = [...Array.from(globalActiveVoices), ...Array.from(fadingVoices)];
-  all.forEach(v => hardKill(v));
+  const active = Array.from(globalActiveVoices);
+  const fading = Array.from(fadingVoices);
+  
+  [...active, ...fading].forEach(v => hardKill(v));
+  
+  globalActiveVoices.clear();
+  fadingVoices.clear();
 };
 
 export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) => {
@@ -238,7 +252,6 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
   const key = `${type}:${q}:norm2`;
   const hit = curveCache.get(key); if (hit) return hit;
   
-  // #ЗАЧЕМ: Защита от переполнения кэша кривых.
   if (curveCache.size > 100) {
       const firstKey = curveCache.keys().next().value;
       if (firstKey) curveCache.delete(firstKey);
@@ -687,7 +700,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   const killOwn = (immediate: boolean) => {
     Array.from(globalActiveVoices).filter(v => v.instrumentId === instrumentId).forEach(v => deepCleanup(v, immediate));
     Array.from(fadingVoices).filter(v => v.instrumentId === instrumentId).forEach(v => hardKill(v));
-    // #ЗАЧЕМ: Принудительный сброс хвоста дилея при полной зачистке.
+    
     if (immediate) {
         feedback.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
         setTimeout(() => feedback.gain.setTargetAtTime(currentPreset.delay?.fb || 0.3, ctx.currentTime + 0.1, 0.1), 200);
