@@ -1,9 +1,10 @@
 /**
- * @fileOverview Центральная фабрика инструментов V24.0 — "Total Definition Integrity".
- * @version V24.0
+ * @fileOverview Центральная фабрика инструментов V25.0 — "Enum Protection & Multi-Osc Sync".
+ * @version V25.0
  * @updated 2026-12-04
  * 
- * #ЗАЧЕМ: Исправление ReferenceError (RELEASE_CAP_DESKTOP) и восстановление DSP-функций.
+ * #ЗАЧЕМ: Устранение Uncaught ReferenceError: 'synth' is not a valid enum value.
+ * #ЧТО: Внедрена валидация OscillatorType и поддержка полей 'osc' / 'oscs'.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -36,6 +37,8 @@ let globalVoiceLimit = 128;
 const STEAL_FADE_SEC = 0.005; 
 const TEXTURE_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
+
+const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 
 // ───── FLAGS & CAPS ─────
 
@@ -94,7 +97,7 @@ const shapeAt = (type: string, x: number, k: number) => {
 
 const getDriveCurve = (type: string, amount: number): Float32Array => {
     const q = Math.round(amount * 100) / 100;
-    const key = `${type}:${q}:v24`;
+    const key = `${type}:${q}:v25`;
     const hit = curveCache.get(key); if (hit) return hit;
     
     const n = 4096, c = new Float32Array(n);
@@ -326,10 +329,16 @@ const createIndependentVoice = (
     oscs.push(osc);
     primarySource = osc;
   } else {
-    const oscDefs = preset.oscs || [{ type: preset.type || 'sawtooth', gain: 0.5 }];
+    // #ЗАЧЕМ: Защита от OscillatorType Enum Error.
+    const rawOscs = preset.oscs || preset.osc || [{ type: 'sawtooth', gain: 0.5 }];
+    const oscDefs = Array.isArray(rawOscs) ? rawOscs : [rawOscs];
+    
     oscDefs.forEach((o: any, idx: number) => {
       const osc = ctx.createOscillator();
-      osc.type = o.type || 'sawtooth';
+      const typeStr = String(o.type || 'sawtooth').toLowerCase();
+      // Валидация типа волны
+      osc.type = VALID_OSC_TYPES.includes(typeStr) ? (typeStr as OscillatorType) : 'sawtooth';
+      
       osc.frequency.setValueAtTime(f0 * Math.pow(2, o.octave || 0), now);
       osc.detune.setValueAtTime((o.detune || 0) + randomDetune, now);
       const g = ctx.createGain();
@@ -384,7 +393,7 @@ const createIndependentVoice = (
 };
 
 const getGuitarWave = (ctx: AudioContext, width: number): PeriodicWave =>
-  getCachedWave(ctx, `g:${Math.round(width * 1e4) / 1e4}:v24`, () => {
+  getCachedWave(ctx, `g:${Math.round(width * 1e4) / 1e4}:v25`, () => {
     const real = new Float32Array(65), imag = new Float32Array(65);
     for (let n = 1; n < 65; n++) {
       let amplitude = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * width);
@@ -411,6 +420,13 @@ const getCachedWave = (ctx: AudioContext, key: string, build: () => PeriodicWave
 };
 
 const waveCache = new WeakMap<AudioContext, Map<string, PeriodicWave>>();
+
+const HPF_BY_TYPE: Record<string, number> = {
+    bass: 35,
+    guitar: 95,
+    organ: 150,
+    synth: 150
+};
 
 export interface InstrumentAPI {
   connect: (dest?: AudioNode) => void;

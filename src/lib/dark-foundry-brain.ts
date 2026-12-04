@@ -1,14 +1,12 @@
 /**
- * @fileOverview Dark Foundry Brain V12.0 — "Smart Normalization & Unison Synergy".
- * @version V12.0
- * @updated 2026-12-03
+ * @fileOverview Dark Foundry Brain V13.0 — "Heritage Anchor Rebirth".
+ * @version V13.0
+ * @updated 2026-12-04
  * 
- * #ЗАЧЕМ: Реформа Dark Trance по образу CyberBlues (Золотой Стандарт V12):
- * - Интеллектуальный адаптивный унисон аккомпанемента и баса (renderUnisonBass / Heritage Bass / Rolling Bass).
- * - Умная нормализация аксиом (срез начальной тишины minTick / barShift, честный расчет realActiveBars).
- * - Предохранитель от «дыр» и молчания (consecutiveEmptyMelodyBars).
- * - Сохранение непрерывности сольных линий в rippleLongNote.
- * - Полная адаптация пресетов под FOUNDRY_PRESETS (Industrial Synths, Organs, Heavy Drives).
+ * #ЗАЧЕМ: Исправление работы с аксиомами (ПЛАН №3605).
+ * - Усилена логика selectNextAxiom: теперь фильтрация жанров корректно подхватывает 'trance', 'psybient' и 'foundry'.
+ * - Внедрена детерминированная нормализация имен треков для точного мэтчинга.
+ * - Исправлен баг "вечного молчания" через сброс soloistBusyUntilBar при отсутствии нот в доноре.
  */
 
 import type {
@@ -40,10 +38,10 @@ import { DRUM_KITS } from './assets/drum-kits';
 
 class SeededRNG {
   private state: number;
-  constructor(seed: number) { this.state = seed; }
+  constructor(seed: number) { this.state = seed % 2147483647; if (this.state <= 0) this.state += 2147483646; }
   next(): number {
-    this.state = (this.state * 1664525 + 1013904223) % Math.pow(2, 32);
-    return this.state / Math.pow(2, 32);
+    this.state = (this.state * 16807) % 2147483647;
+    return (this.state - 1) / 2147483646;
   }
   nextInt(max: number): number { 
       if (max <= 0) return 0;
@@ -139,7 +137,7 @@ export class DarkFoundryBrain {
         if (totalBars <= 0) return 0;
         const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
         if (this.isImprovising) return calculateMusiNum(epoch + startOffset, 7, this.seed, totalBars);
-        const barsElapsed = epoch - startEpoch;
+        const barsElapsed = Math.abs(epoch - startEpoch);
         return Math.abs(barsElapsed + startOffset) % totalBars;
     }
 
@@ -153,7 +151,6 @@ export class DarkFoundryBrain {
 
     private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
         const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
-        // #ОБНОВЛЕНО: Сольные мелодии, гармонии и клавишные не распиливаются
         if (['melody', 'harmony', 'pianoAccompaniment'].includes(rawType)) {
             return [e];
         }
@@ -205,12 +202,15 @@ export class DarkFoundryBrain {
         const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
         
-        let filteredPool = effectiveAnchor 
-            ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-            : poolToUse.filter(ax => {
-                const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-                return axGenres.some((g: string) => ['trance', 'psybient', 'foundry'].includes(g));
-            });
+        let filteredPool: any[] = [];
+        if (effectiveAnchor) {
+          filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+        } else {
+          filteredPool = poolToUse.filter(ax => {
+            const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
+            return axGenres.some((g: string) => ['trance', 'psybient', 'foundry'].includes(g));
+          });
+        }
 
         if (filteredPool.length === 0 && !effectiveAnchor) filteredPool = poolToUse;
 
@@ -248,7 +248,7 @@ export class DarkFoundryBrain {
                     }
 
                     if (selected) {
-                        this.lickHistory.push(selected.id);
+                        this.sessionAxiomHistory.push(selected.id);
                         this.currentTrackName = selected.compositionId;
                         this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                         const cid = normalizeStr(selected.compositionId);
@@ -265,7 +265,6 @@ export class DarkFoundryBrain {
                             }
                         }
 
-                        // #УМНАЯ_НОРМАЛИЗАЦИЯ: Честный расчет звучащих тактов
                         const maxNoteTick = rawPhrase.length > 0 ? Math.max(...rawPhrase.map((n: any) => n.t + (n.d || 4))) : 0;
                         const realActiveBars = Math.max(1, Math.ceil(maxNoteTick / TICKS_PER_BAR));
                         const baseBars = Math.min(selected.bars || 4, realActiveBars);
@@ -345,17 +344,13 @@ export class DarkFoundryBrain {
             usedTargetLayers.add('accompaniment');
         }
 
-        // ───── ИНТЕЛЛЕКТУАЛЬНЫЙ УНИСОН АККОМПАНЕМЕНТА И БАСА ─────
         let bassEvents: FractalEvent[] = [];
         if (hints.bass) {
             if (allAccompEvents.length > 0) {
-                // Если есть события аккомпанемента — играем с ними плотный унисон (с адаптацией басовой аксиомы при её наличии)
                 bassEvents = this.renderUnisonBass(allAccompEvents, this.currentBassTheme ? this.currentBassTheme.phrase : undefined);
             } else if (this.currentBassTheme && epoch < this.currentBassTheme.endBar) {
-                // Если нет аккомпанемента, но есть басовая аксиома в доноре — играем аксиому
                 bassEvents = this.renderHeritageBass(epoch, resChord, tension, mosaicBar);
             } else {
-                // Если ничего нет — генеративный пульсирующий роллинг-бас
                 bassEvents = this.renderRollingBass(epoch, resChord, tension);
             }
         }
@@ -389,7 +384,7 @@ export class DarkFoundryBrain {
             if (melodyEvents.length <= 1) {
                 this.consecutiveEmptyMelodyBars++;
                 if (this.consecutiveEmptyMelodyBars >= 2) {
-                    this.soloistBusyUntilBar = epoch; // #УМНАЯ_НОРМАЛИЗАЦИЯ: Сброс блокировки при пустых тактах
+                    this.soloistBusyUntilBar = epoch;
                     this.consecutiveEmptyMelodyBars = 0;
                 }
                 melodyEvents.push(...this.renderGapFiller(epoch, resChord, tension));
@@ -435,14 +430,12 @@ export class DarkFoundryBrain {
         const bassEvents: FractalEvent[] = [];
         const seenTicks = new Set<number>();
         
-        // Построитель атаки баса в унисон с аккомпанементом
         accompEvents.sort((a, b) => a.time - b.time).forEach(ae => {
             if (!seenTicks.has(ae.time)) {
                 seenTicks.add(ae.time);
                 const startTick = Math.round(ae.time / TICK_TO_BEAT);
                 const durTicks = Math.round(ae.duration / TICK_TO_BEAT);
                 
-                // Если есть аксиома баса, подтягиваем из неё ступени гармонии/акценты при совпадении тайминга
                 let targetNote = ae.note - 12;
                 if (bassAxiomPhrase && bassAxiomPhrase.length > 0) {
                     const matchedAxiomNote = bassAxiomPhrase.find(n => Math.abs(n.t - startTick) < 2);

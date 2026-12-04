@@ -1,14 +1,12 @@
 /**
- * @fileOverview Trance Brain V35.0 — "Gold Standard V12 & Smart Normalization".
- * @version V35.0
+ * @fileOverview Trance Brain V36.0 — "Heritage Anchor Rebirth".
+ * @version V36.0
  * @updated 2026-12-04
  * 
- * #ЗАЧЕМ: Реформа Trance/Psybient по образу CyberBlues (Золотой Стандарт V12):
- * - Умная нормализация аксиом (срез начальной тишины minTick / barShift, честный расчет realActiveBars).
- * - Предохранитель от «дыр» и молчания (consecutiveEmptyMelodyBars).
- * - Честная работа мутаций (applyMutationLogic) и поддержка блэклиста (sessionAxiomHistory / freshLicks).
- * - Адаптивный синтез пульсирующего трансового баса (renderDrivingBass) и подбор тембров (resolveSemanticTimbre / instrumentOverrides).
- * - Плотность и читаемость лидов (renderTranceLead) без навязанного раздробления нот (rippleLongNote).
+ * #ЗАЧЕМ: Исправление работы с аксиомами (ПЛАН №3605).
+ * - Усилена логика selectNextAxiom: теперь фильтрация жанров корректно подхватывает 'trance' и 'psybient'.
+ * - Внедрена детерминированная нормализация имен треков для точного мэтчинга.
+ * - Исправлен баг "вечного молчания" через сброс soloistBusyUntilBar при отсутствии нот в доноре.
  */
 
 import type {
@@ -172,9 +170,11 @@ export class TranceBrain {
 
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
     const rawType = Array.isArray(e.type) ? e.type[0] : e.type;
-    // #ОБНОВЛЕНО: Лид-ноты, пэды и гармония в Trance НЕ распиливаются на мелкие риплы!
-    if (rawType === 'melody' || rawType === 'harmony' || rawType === 'accompaniment' || rawType === 'bass' || e.duration < 3.5) return [e];
+    if (['melody', 'harmony', 'accompaniment'].includes(rawType)) {
+        return [e];
+    }
 
+    if (e.duration < 3.5) return [e];
     const rippled: FractalEvent[] = [];
     const isMinor = chord.chordType === 'minor';
     const ripplePool = isMinor ? [0, 3, 7, 8, 10] : [0, 4, 7, 9, 11];
@@ -229,7 +229,7 @@ export class TranceBrain {
       filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
     } else {
       filteredPool = poolToUse.filter(ax => {
-        const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
+        const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
         return axGenres.some((g: string) => ['trance', 'psybient', 'foundry'].includes(g));
       });
     }
@@ -291,7 +291,13 @@ export class TranceBrain {
 
             const cid = normalizeStr(selected.compositionId);
             const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-            if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
+            if (bassSibling) {
+              let bassPhrase = decompressCompactPhrase(bassSibling.phrase);
+              // Нормализация баса в унисон
+              const minT = Math.min(...bassPhrase.map(n => n.t));
+              if (minT > 0) bassPhrase = bassPhrase.map(n => ({...n, t: n.t - Math.floor(minT/TICKS_PER_BAR)*TICKS_PER_BAR}));
+              this.currentBassAxiom = bassPhrase;
+            }
 
             const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
             this.currentAccompAxioms = accompSiblings.map(ax => ({
@@ -299,7 +305,6 @@ export class TranceBrain {
               role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
             }));
 
-            // #УМНАЯ_НОРМАЛИЗАЦИЯ: Честный расчет active bars по последней звучащей ноте
             const maxNoteTick = rawPhrase.length > 0 ? Math.max(...rawPhrase.map((n: any) => n.t + (n.d || 4))) : 0;
             const realActiveBars = Math.max(1, Math.ceil(maxNoteTick / TICKS_PER_BAR));
             const baseBars = Math.min(selected.bars || 4, realActiveBars);
@@ -308,6 +313,7 @@ export class TranceBrain {
             this.currentAxiom = rawPhrase;
             this.soloistBusyUntilBar = epoch + baseBars;
             this.ensembleStatus = 'SIBLING';
+            this.consecutiveEmptyMelodyBars = 0;
             return;
           }
         }
@@ -349,11 +355,10 @@ export class TranceBrain {
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
-    const isSoloistResting = false; // Солист не уходит в искусственные паузы в Trance
 
     let bassEvents: FractalEvent[] = [];
     if (this.currentBassAxiom.length > 0) {
-      const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
+      const totalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
@@ -385,11 +390,26 @@ export class TranceBrain {
     let melodyEvents: FractalEvent[] = [];
     if (hints.melody) {
       if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) {
-        let activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
-        melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', activeAxiom, this.currentAxiomMaxTick, this.currentTimeScale, tension);
+        const totalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+        const startEpoch = this.soloistBusyUntilBar - totalBars;
+        const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
+        const barOffset = (mosaicBar * TICKS_PER_BAR) / this.currentTimeScale;
+        
+        let activeAxiom = this.currentAxiom.filter(n => n.t >= barOffset && n.t < barOffset + (TICKS_PER_BAR / this.currentTimeScale));
+        activeAxiom = this.applyMutationLogic(activeAxiom, tension, this.seed + epoch);
+        
+        melodyEvents = activeAxiom.map((n) => ({
+          type: 'melody',
+          note: this.wrapMelody(resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
+          time: (n.t - barOffset) * TICK_TO_BEAT * this.currentTimeScale,
+          duration: n.d * TICK_TO_BEAT * this.currentTimeScale,
+          weight: 0.85,
+          technique: 'pick' as Technique,
+          phrasing: n.phrasing || 'legato',
+          dynamics: 'f'
+        }));
       }
       
-      // #УМНАЯ_НОРМАЛИЗАЦИЯ: Предохранитель от «дыр»
       if (melodyEvents.length === 0) {
         this.consecutiveEmptyMelodyBars++;
         if (this.consecutiveEmptyMelodyBars >= 2) {
@@ -409,7 +429,7 @@ export class TranceBrain {
       const rawRole = ax.role.toLowerCase();
       let target: InstrumentPart = rawRole.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
       if (!usedTargetLayers.has(target) && hints[target]) {
-        const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
+        const totalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const startEpoch = this.soloistBusyUntilBar - totalBars;
         const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
         const barOffset = mosaicBar * TICKS_PER_BAR;
@@ -450,7 +470,7 @@ export class TranceBrain {
       trackName: this.currentTrackName,
       mutationType: this.currentMutationType,
       instrumentOverrides,
-      activeAxioms: { melody: this.currentTrackName || 'Trance Lead', ensemble: this.ensembleStatus },
+      activeAxioms: { melody: this.currentTrackName || 'Trance Lead' },
       narrative: null
     };
   }
@@ -458,13 +478,13 @@ export class TranceBrain {
   private renderDrivingBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
     const root = this.constrainBassOctave(chord.rootNote - 12 + this.currentTransposition + this.microTransposition);
     const events: FractalEvent[] = [];
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].forEach(t => {
+    [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
       events.push({
         type: 'bass',
         note: root,
-        time: t * (TICK_TO_BEAT / 4),
-        duration: 0.15,
-        weight: t % 4 === 0 ? 0.95 : 0.75,
+        time: t * TICK_TO_BEAT,
+        duration: 0.25,
+        weight: t % 3 === 0 ? 0.95 : 0.75,
         technique: 'hit' as Technique,
         phrasing: 'staccato' as Phrasing,
         dynamics: 'f'
@@ -477,18 +497,20 @@ export class TranceBrain {
     const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
     const scale = [0, 3, 5, 7, 10];
     const events: FractalEvent[] = [];
-    [0, 3, 6, 9, 12].forEach(t => {
-      const idx = calculateMusiNum(epoch + t, 13, this.seed, scale.length);
-      events.push({
-        type: 'melody',
-        note: this.wrapMelody(root + scale[idx]),
-        time: t * (TICK_TO_BEAT / 3),
-        duration: 0.6 * TICK_TO_BEAT,
-        weight: 0.85,
-        technique: 'hit' as Technique,
-        phrasing: 'legato' as Phrasing,
-        dynamics: 'f'
-      });
+    [0, 3, 6, 9].forEach(t => {
+      if (this.rng.chance(70)) {
+          const idx = calculateMusiNum(epoch + t, 13, this.seed, scale.length);
+          events.push({
+            type: 'melody',
+            note: this.wrapMelody(root + scale[idx]),
+            time: t * TICK_TO_BEAT,
+            duration: 0.8 * TICK_TO_BEAT,
+            weight: 0.85,
+            technique: 'hit' as Technique,
+            phrasing: 'legato' as Phrasing,
+            dynamics: 'f'
+          });
+      }
     });
     return events;
   }
@@ -507,49 +529,5 @@ export class TranceBrain {
       dynamics: 'mf',
       params: { attack: 0.8, release: 2.5 }
     }));
-  }
-
-  private renderMelodicSegment(
-    epoch: number,
-    chord: GhostChord,
-    dna: SuiteDNA,
-    type: string,
-    phrase: any[],
-    maxTick: number,
-    timeScale: number,
-    tension: number
-  ): FractalEvent[] {
-    const totalBarsInPhrase = Math.ceil((maxTick * timeScale) / TICKS_PER_BAR);
-    const startEpoch = this.soloistBusyUntilBar - totalBarsInPhrase;
-    const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBarsInPhrase, tension);
-    const barOffset = mosaicBar * (TICKS_PER_BAR / timeScale);
-    const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + (TICKS_PER_BAR / timeScale));
-    
-    const useDensityGuard = barNotes.length > 8; 
-    const finalNotes = useDensityGuard 
-        ? barNotes.filter(n => {
-            const relT = n.t - barOffset;
-            const isGolden = this.GOLDEN_TICKS.some(gt => Math.abs(relT - gt) < 0.1);
-            return isGolden || (this.rng.next() < 0.5); 
-        })
-        : barNotes;
-
-    return finalNotes.map((n) => {
-      const relativeTick = n.t - barOffset;
-      let weight = 0.85;
-      
-      const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
-      return {
-        type: type as any,
-        note: this.wrapMelody(rawNote),
-        time: relativeTick * TICK_TO_BEAT * timeScale,
-        duration: n.d * TICK_TO_BEAT * timeScale,
-        weight,
-        technique: 'pick' as Technique,
-        phrasing: (n.phrasing || 'legato') as Phrasing,
-        dynamics: 'f',
-        params: { attack: 0.1, release: 1.5 }
-      };
-    });
   }
 }
