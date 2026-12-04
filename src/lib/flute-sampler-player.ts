@@ -1,6 +1,11 @@
 import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
+/**
+ * #ЗАЧЕМ: Сэмплер флейты V4.8 — "Eternal Tail Protocol".
+ * #ЧТО: stopTime увеличен до 6с, затухание смягчено.
+ */
+
 type VelocitySample = {
     velocity: number;
     file: string;
@@ -10,10 +15,6 @@ type SamplerInstrument = {
     buffers: Map<number, { velocity: number; buffer: AudioBuffer }[]>;
 };
 
-/**
- * #ЗАЧЕМ: Сэмплер флейты V4.7 — "Voice Quota & Stop Integrity".
- * #ЧТО: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
- */
 export class FluteSamplerPlayer {
     private audioContext: AudioContext;
     private outputNode: GainNode;
@@ -132,8 +133,9 @@ export class FluteSamplerPlayer {
 
             source.playbackRate.value = playbackRate;
 
-            const stopTime = startTime + duration + 1.0;
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
+            // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+            const stopTime = startTime + 6.0;
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.9);
 
             source.start(startTime);
             source.stop(stopTime);

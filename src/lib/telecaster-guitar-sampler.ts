@@ -6,8 +6,9 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V6.1 — "Strict 12-Voice Limit".
- * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
+ * @fileOverview Сэмплер Telecaster V6.2 — "Eternal Tail Protocol".
+ * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
+ * #ЧТО: stopTime увеличен до 6с, затухание смягчено (tau 0.8).
  */
 
 type SamplerInstrument = {
@@ -206,12 +207,14 @@ export class TelecasterGuitarSampler {
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
         
-        const stopTime = isTransientMode ? startTime + 0.05 : startTime + duration + 2.0;
+        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+        const stopTime = isTransientMode ? startTime + 0.05 : startTime + 6.0;
 
         if (isTransientMode) {
             gainNode.gain.setTargetAtTime(0.0001, startTime + 0.022, 0.005);
         } else {
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
+            // Более мягкий и долгое затухание (tau 0.8 вместо 0.4)
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
         }
         
         source.start(startTime);

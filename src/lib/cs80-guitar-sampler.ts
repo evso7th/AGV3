@@ -3,9 +3,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha CS-80 Sampler V6.4 — "Ground Truth Filename Correction".
- * #ЗАЧЕМ: Финальное исправление генерации имен файлов на основе реальной структуры имен в файловой системе.
- * #ЧТО: `CS80_NOTE_NAMES` заменен на массив, точно соответствующий именам файлов сэмплов.
+ * @fileOverview Yamaha CS-80 Sampler V6.5 — "Eternal Tail Protocol".
+ * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -155,8 +154,9 @@ export class CS80GuitarSampler {
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.01);
         
-        const stopTime = startTime + duration + 2.0;
-        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
+        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+        const stopTime = startTime + 6.0;
+        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 1.2); // CS80 требует длинного спада
 
         source.start(startTime);
         source.stop(stopTime);

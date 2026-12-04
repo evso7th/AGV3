@@ -7,8 +7,8 @@ type SamplerInstrument = {
 };
 
 /**
- * #ЗАЧЕМ: Универсальный сэмплер V4.6 — "Voice Quota & Stop Integrity".
- * #ЧТО: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
+ * #ЗАЧЕМ: Универсальный сэмплер V4.7 — "Eternal Tail Protocol".
+ * #ЧТО: stopTime увеличен до 6с, затухание смягчено (tau 0.8).
  */
 export class SamplerPlayer {
     private audioContext: AudioContext;
@@ -135,8 +135,9 @@ export class SamplerPlayer {
             gainNode.gain.setValueAtTime(0, startTime);
             gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
             
-            const stopTime = startTime + duration + 2.0;
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
+            // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+            const stopTime = startTime + 6.0;
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
             
             source.start(startTime);
             source.stop(stopTime);

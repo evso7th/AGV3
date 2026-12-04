@@ -6,9 +6,9 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Black Acoustic Sampler V6.4 — "Manifest Synchronization".
- * #ЗАЧЕМ: Финальная синхронизация манифеста сэмплов с реально существующими файлами.
- * #ЧТО: `BLACK_GUITAR_MANIFEST` был полностью перестроен на основе фактического содержимого директории `ord/`.
+ * @fileOverview Black Acoustic Sampler V6.5 — "Eternal Tail Protocol".
+ * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
+ * #ЧТО: stopTime увеличен до 6с, затухание смягчено (tau 0.8).
  */
 
 type VelocityLayer = 'p' | 'mf' | 'f';
@@ -265,12 +265,14 @@ export class BlackGuitarSampler {
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.005);
         
-        const stopTime = isTransientMode ? startTime + 0.05 : startTime + duration + 2.0;
+        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+        const stopTime = isTransientMode ? startTime + 0.05 : startTime + 6.0;
 
         if (isTransientMode) {
             gainNode.gain.setTargetAtTime(0.0001, startTime + 0.020, 0.005);
         } else {
-            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
+            // Более мягкое и долгое затухание (tau 0.8 вместо 0.4)
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
         }
         
         source.start(startTime);

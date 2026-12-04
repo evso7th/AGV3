@@ -4,8 +4,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Telecaster Chords Sampler V3.5 — "Velocity Precision Fix".
- * #ЗАЧЕМ: Устранение прямого обращения к .value для гарантии динамики.
+ * @fileOverview Telecaster Chords Sampler V3.6 — "Eternal Tail Protocol".
+ * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
  */
 export class TelecasterChordsSampler {
     private audioContext: AudioContext;
@@ -16,7 +16,7 @@ export class TelecasterChordsSampler {
     private isLoading: boolean = false;
     private preamp: GainNode;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
-    private readonly MAX_CACHED_CHORDS = 24; // Лимит памяти
+    private readonly MAX_CACHED_CHORDS = 24; 
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
@@ -59,7 +59,6 @@ export class TelecasterChordsSampler {
 
     private async loadChordBuffers(chordName: string, urls: string[]) {
         if (!this.samples.has(chordName)) {
-            // Реализация LRU-вытеснения
             if (this.samples.size >= this.MAX_CACHED_CHORDS) {
                 const firstKey = this.samples.keys().next().value;
                 if (firstKey) this.samples.delete(firstKey);
@@ -101,21 +100,18 @@ export class TelecasterChordsSampler {
                 
                 const t0 = startTime + note.time;
                 
-                // #ЗАЧЕМ: Детерминированное управление громкостью.
                 noteGain.gain.setValueAtTime(0, t0);
                 noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
                 
-                const CAP = 10.0;
-                const FADE = 1.0;
+                // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+                const CAP = 12.0;
+                const stopTime = t0 + CAP;
                 
                 source.start(t0);
                 
-                if (buffer.duration > CAP) {
-                    const safeVel = Math.max(velocity, 0.0001);
-                    noteGain.gain.setValueAtTime(safeVel, t0 + CAP - FADE);
-                    noteGain.gain.exponentialRampToValueAtTime(0.0001, t0 + CAP);
-                    source.stop(t0 + CAP + 0.1);
-                }
+                // Мягкий спад (tau 1.0)
+                noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.0);
+                source.stop(stopTime);
 
                 this.activeSources.add(source);
                 source.onended = () => {
@@ -154,7 +150,7 @@ export class TelecasterChordsSampler {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => {
+        this.activeSources.forEach(source => { 
             try { 
                 source.onended = null;
                 source.stop(); 

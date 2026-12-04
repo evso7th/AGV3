@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Dark Telecaster V6.1 — "Strict 12-Voice Limit".
- * #ЗАЧЕМ: ПЛАН №3505. Установка лимита в 12 голосов для электрогитары.
+ * @fileOverview Сэмплер Dark Telecaster V6.2 — "Eternal Tail Protocol".
+ * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
  */
 
 type SamplerInstrument = {
@@ -223,8 +223,9 @@ export class DarkTelecasterSampler {
         gainNode.gain.setValueAtTime(0, startTime);
         gainNode.gain.linearRampToValueAtTime(velocity, startTime + 0.022);
         
-        const stopTime = startTime + duration + 2.0;
-        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.4);
+        // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+        const stopTime = startTime + 6.0;
+        gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 0.8);
 
         source.start(startTime);
         source.stop(stopTime);

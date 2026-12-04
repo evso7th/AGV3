@@ -1,10 +1,10 @@
 /**
- * @fileOverview Центральная фабрика инструментов V25.0 — "Enum Protection & Multi-Osc Sync".
- * @version V25.0
+ * @fileOverview Центральная фабрика инструментов V26.0 — "Eternal Tail Protocol".
+ * @version V26.0
  * @updated 2026-12-04
  * 
- * #ЗАЧЕМ: Устранение Uncaught ReferenceError: 'synth' is not a valid enum value.
- * #ЧТО: Внедрена валидация OscillatorType и поддержка полей 'osc' / 'oscs'.
+ * #ЗАЧЕМ: Устранение "глотания хвостов" (ПЛАН №3700).
+ * #ЧТО: Лимиты релизов увеличены до 4с, чтобы дать инструментам затухнуть естественно.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -47,8 +47,9 @@ const ENABLE_RELEASE_CAP = true;
 const ENABLE_NON_BASS_REVERB = false; 
 const ENABLE_FILTER_LFO = true;
 
-const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 1.6, organ: 0.35, synth: 2.6, bass: 1.2 };
-const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 0.9, organ: 0.25, synth: 1.6, bass: 0.8 };
+// #ЗАЧЕМ: ПЛАН №3700. Увеличиваем лимиты, чтобы хвосты не обрезались.
+const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.0, organ: 1.2, synth: 4.0, bass: 2.5 };
+const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 3.0, organ: 0.8, synth: 3.0, bass: 1.5 };
 
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
@@ -294,10 +295,11 @@ const createIndependentVoice = (
   const noteOffTime = now + Math.max(dur, attackTime + MIN_EVENT);
   const releaseStart = Math.max(noteOffTime, now + attackTime + MIN_EVENT);
 
-  const capTable = globalActiveVoices.size > 80 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
-  const releaseTime = ENABLE_RELEASE_CAP ? Math.min(adsr.r, capTable[type] ?? 2.0) : adsr.r;
+  // #ЗАЧЕМ: ПЛАН №3700. Ослабление лимитов релиза для синтезаторов.
+  const capTable = globalActiveVoices.size > 100 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
+  const releaseTime = ENABLE_RELEASE_CAP ? Math.min(adsr.r, capTable[type] ?? 4.0) : adsr.r;
   const releaseTau = Math.max(releaseTime / 3, 0.02);
-  const expirationTime = releaseStart + releaseTau * 5 + 0.03;
+  const expirationTime = releaseStart + releaseTau * 5 + 0.05;
 
   const balanceKey = (ENABLE_ROLE_BALANCE ? (normalizeRole(role) ?? type) : type);
   const roleMult = (MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0;
@@ -329,14 +331,12 @@ const createIndependentVoice = (
     oscs.push(osc);
     primarySource = osc;
   } else {
-    // #ЗАЧЕМ: Защита от OscillatorType Enum Error.
     const rawOscs = preset.oscs || preset.osc || [{ type: 'sawtooth', gain: 0.5 }];
     const oscDefs = Array.isArray(rawOscs) ? rawOscs : [rawOscs];
     
     oscDefs.forEach((o: any, idx: number) => {
       const osc = ctx.createOscillator();
       const typeStr = String(o.type || 'sawtooth').toLowerCase();
-      // Валидация типа волны
       osc.type = VALID_OSC_TYPES.includes(typeStr) ? (typeStr as OscillatorType) : 'sawtooth';
       
       osc.frequency.setValueAtTime(f0 * Math.pow(2, o.octave || 0), now);
@@ -382,7 +382,7 @@ const createIndependentVoice = (
   voiceGain.gain.setTargetAtTime(0.0001, releaseStart, releaseTau);
 
   const record: VoiceRecord = {
-    nodes, paramLinks, voiceState: { node: voiceGain, startTime: now },
+    nodes, paramLinks: [], voiceState: { node: voiceGain, startTime: now },
     disposed: false, type, role: balanceKey, instrumentId, expirationTime, ctx
   };
 

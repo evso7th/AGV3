@@ -1,14 +1,20 @@
 import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
+/**
+ * #ЗАЧЕМ: Сэмплер скрипки V4.9 — "Eternal Tail Protocol".
+ * #ЧТО: stopTime увеличен до 6с, затухание смягчено.
+ */
+
+type VelocitySample = {
+    velocity: number;
+    file: string;
+};
+
 type SamplerInstrument = {
     buffers: Map<number, { velocity: number; buffer: AudioBuffer }[]>;
 };
 
-/**
- * #ЗАЧЕМ: Сэмплер скрипки V4.8 — "Voice Quota & Stop Integrity".
- * #ЧТО: Реализация Этапа 2 оптимизации. Лимит 24 голоса и явный stop().
- */
 export class ViolinSamplerPlayer {
     private audioContext: AudioContext;
     private outputNode: GainNode;
@@ -114,10 +120,9 @@ export class ViolinSamplerPlayer {
 
             source.playbackRate.value = playbackRate;
 
-            const CAP = 5.0;
-            const stopTime = startTime + Math.min(duration, CAP) + 1.0;
-            
-            gainNode.gain.setTargetAtTime(0.0001, startTime + Math.min(duration, CAP), 0.5);
+            // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+            const stopTime = startTime + 6.0;
+            gainNode.gain.setTargetAtTime(0.0001, startTime + duration, 1.2); // Скрипка требует долгого спада
 
             source.start(startTime);
             source.stop(stopTime);

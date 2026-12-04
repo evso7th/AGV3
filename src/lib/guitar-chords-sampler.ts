@@ -5,8 +5,8 @@ import { vault } from './audio-cache';
 const CHORD_SAMPLE_MAP = ACOUSTIC_GUITAR_CHORD_SAMPLES;
 
 /**
- * @fileOverview Сэмплер аккордов V4.9 — "Velocity Precision Fix".
- * #ЗАЧЕМ: Устранение прямого обращения к .value для гарантии динамики.
+ * @fileOverview Сэмплер аккордов V5.0 — "Eternal Tail Protocol".
+ * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
  */
 export class GuitarChordsSampler {
     private audioContext: AudioContext;
@@ -17,7 +17,7 @@ export class GuitarChordsSampler {
     private isFullyInitialized: boolean = false;
     private isLoading: boolean = false;
     private preamp: GainNode;
-    private hpf: BiquadFilterNode; // #ЗАЧЕМ: Пункт 5. Барьер 150 Гц.
+    private hpf: BiquadFilterNode; 
     private activeSources: Set<AudioBufferSourceNode> = new Set();
     private readonly MAX_CACHED_CHORDS = 24; 
 
@@ -100,18 +100,20 @@ export class GuitarChordsSampler {
                 source.connect(noteGain).connect(this.preamp);
                 const t0 = startTime + note.time;
 
-                // #ЗАЧЕМ: Детерминированное управление громкостью.
                 noteGain.gain.setValueAtTime(0, t0);
                 noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
 
                 source.start(t0);
-                const CAP = 5.0, FADE = 0.6;
-                if (buffer.duration > CAP) {
-                    const safeVel = Math.max(velocity, 0.0001);
-                    noteGain.gain.setValueAtTime(safeVel, t0 + CAP - FADE);
-                    noteGain.gain.exponentialRampToValueAtTime(0.0001, t0 + CAP);
-                    source.stop(t0 + CAP + 0.05);
-                }
+                
+                // #ЗАЧЕМ: ПЛАН №3700. Увеличение лимита и времени спада.
+                const CAP = 12.0, FADE = 1.5;
+                const stopTime = t0 + CAP;
+                
+                const safeVel = Math.max(velocity, 0.0001);
+                noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.2);
+                
+                source.stop(stopTime);
+
                 this.activeSources.add(source);
                 source.onended = () => {
                     this.activeSources.delete(source);

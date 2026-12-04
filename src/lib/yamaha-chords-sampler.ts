@@ -4,8 +4,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha Chords Sampler V1.6 — "Velocity Precision Fix".
- * #ЗАЧЕМ: Устранение прямого обращения к .value для гарантии динамики.
+ * @fileOverview Yamaha Chords Sampler V1.7 — "Eternal Tail Protocol".
+ * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
  */
 export class YamahaChordsSampler {
     private audioContext: AudioContext;
@@ -105,21 +105,18 @@ export class YamahaChordsSampler {
                 
                 const t0 = startTime + note.time;
                 
-                // #ЗАЧЕМ: Детерминированное управление громкостью.
                 noteGain.gain.setValueAtTime(0, t0);
                 noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
                 
-                const CAP = 10.0;
-                const FADE = 1.0;
+                // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
+                const CAP = 12.0;
+                const stopTime = t0 + CAP;
                 
                 source.start(t0);
                 
-                if (buffer.duration > CAP) {
-                    const safeVel = Math.max(velocity, 0.0001);
-                    noteGain.gain.setValueAtTime(safeVel, t0 + CAP - FADE);
-                    noteGain.gain.exponentialRampToValueAtTime(0.0001, t0 + CAP);
-                    source.stop(t0 + CAP + 0.1);
-                }
+                // Мягкий спад (tau 1.0)
+                noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.0);
+                source.stop(stopTime);
 
                 this.activeSources.add(source);
                 source.onended = () => {
