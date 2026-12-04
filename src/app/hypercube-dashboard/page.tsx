@@ -1,10 +1,9 @@
-'use client';
-'use client';
-
 /**
- * @fileOverview DNA Auditor V7.0.3 — "Accessibility Polish".
- * #ЗАЧЕМ: Устранение ворнингов "Missing Description" через sr-only описания.
+ * @fileOverview DNA Auditor V7.1.0 — "Dynamic UI Refresh".
+ * #ЗАЧЕМ: Обновление выпадающих списков для поддержки новых динамических групп гитар.
  */
+
+'use client';
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
@@ -180,23 +179,14 @@ const INSTRUMENT_GROUPS = [
     options: ['telecaster', 'darkTelecaster', 'guitar_shineOn', 'guitar_muffLead', 'reggae_guitar', 'cs80']
   },
   {
-    label: 'Dynamic Leads & Hybrids',
+    label: '⚡ Dynamic Leads & Hybrids',
     color: 'bg-cyan-500/10 text-cyan-400',
     options: ['dynamic_lead', 'dynamic_hybrid_1', 'dynamic_hybrid_2', 'dynamic_black_shine']
   },
   {
-    label: '⚡ Dynamic Basses',
+    label: '⚡ Dynamic Section',
     color: 'bg-indigo-500/10 text-indigo-400',
-    options: [
-      'dyn_bass_jazz_standard', 
-      'dyn_bass_blues_power', 
-      'dyn_bass_sub_morph', 
-      'dyn_bass_reggaedeep', 
-      'dyn_bass_acidspiral',
-      'dyn_bass_blueswarm',
-      'dyn_bass_blueswarmslap',
-      'dyn_bass_808ambient'
-    ]
+    options: ['dynamicOrgan', 'dynamicPad', 'dynamicBass']
   },
   {
     label: 'Bass Section',
@@ -206,12 +196,12 @@ const INSTRUMENT_GROUPS = [
   {
     label: 'Organs',
     color: 'bg-yellow-500/10 text-yellow-500',
-    options: ['dynamicOrgan', 'organ', 'organ_soft_jazz', 'organ_jimmy_smith', 'organ_prog', 'reggae_organ']
+    options: ['organ', 'organ_soft_jazz', 'organ_jimmy_smith', 'organ_prog', 'reggae_organ']
   },
   {
     label: 'Atmospheric Pads',
     color: 'bg-purple-500/10 text-purple-400',
-    options: ['dynamicPad', 'synth', 'synth_ambient_pad_lush', 'synth_cave_pad', 'mellotron']
+    options: ['synth', 'synth_ambient_pad_lush', 'synth_cave_pad', 'mellotron']
   },
   {
     label: 'Piano & Keys',
@@ -240,13 +230,15 @@ const DISPLAY_NAMES: Record<string, string> = {
     'organ_prog': 'Prog Rock B3',
     'reggae_organ': 'Roots Bubbler B3',
     'dynamicOrgan': '⚡ DYNAMIC ORGAN',
+    'dynamicPad': '⚡ DYNAMIC PAD',
+    'dynamicBass': '⚡ DYNAMIC BASS',
     'synth': 'Emerald Pad',
     'synth_ambient_pad_lush': 'Lush Pad',
     'synth_cave_pad': 'Cave Pad (Dark)',
-    'dynamicPad': '⚡ DYNAMIC PAD',
     'theremin': 'Vocal Theremin',
-    'mellotron': 'Majestic Strings',
-    'mellotron_flute_intimate': 'Intimate Flute',
+    'mellotron': 'Mellotron Strings',
+    'violin': 'Solo Violin',
+    'flute': 'Silver Flute',
     'piano': 'Acoustic Piano',
     'guitarChords': 'Acoustic Chords',
     'bass_jazz_warm': 'Warm Jazz Bass',
@@ -269,15 +261,7 @@ const DISPLAY_NAMES: Record<string, string> = {
     'dynamic_hybrid_1': '⚡ BLACK / CS80 / TELE',
     'dynamic_hybrid_2': '⚡ TELE / CS80 / SHINE',
     'dynamic_black_shine': '⚡ BLACK / CS80 / SHINE',
-    'dynamic_piano_dual': '⚡ RHODES / PIANO',
-    'dyn_bass_jazz_standard': '⚡ Jazz: Warm → Fretless',
-    'dyn_bass_blues_power': '⚡ Blues: Warm → Blues → Slap',
-    'dyn_bass_sub_morph': '⚡ Electro: Ambient → 808',
-    'dyn_bass_reggaedeep': '⚡ Reggae: Warm → Dub',
-    'dyn_bass_acidspiral': '⚡ Trance: 808 → Acid',
-    'dyn_bass_blueswarm': '⚡ Blues → Warm',
-    'dyn_bass_blueswarmslap': '⚡ Blues → Warm → Slap',
-    'dyn_bass_808ambient': '⚡ 808 → Ambient'
+    'dynamic_piano_dual': '⚡ RHODES / PIANO'
 };
 
 const CHART_COLORS = ['#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE'];
@@ -654,7 +638,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.0.2</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.1.0</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={handlePushRootToCloud} disabled={isProcessing} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Push Manifests</Button>

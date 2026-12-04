@@ -1,7 +1,7 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.6 — "Dynamic Guitar Groups".
- * #ЗАЧЕМ: Реализация ПЛАНА №4505. Внедрена поддержка динамических гитарных групп.
- * #ЧТО: Теперь аксиомы могут использовать dynamic_lead и динамические гибриды.
+ * @fileOverview Universal Music Theory Utilities V8.7 — "Legacy Compatibility Layer".
+ * #ЗАЧЕМ: ПЛАН №4510. Внедрена поддержка старых имен групп и алиасов.
+ * #ЧТО: Резолвер теперь понимает "lead_morph", "guitar_dynamic" и другие устаревшие ключи.
  */
 
 import type { 
@@ -46,6 +46,16 @@ export const SEMITONE_TO_DEGREE: Record<number, string> = {
     8: 'b6', 9: '6', 10: 'b7', 11: '7', 12: 'R+8', 14: '9', 17: '11'
 };
 
+const DYNAMIC_GROUP_ALIASES: Record<string, string> = {
+    'leadmorph': 'dynamiclead',
+    'guitardynamic': 'dynamiclead',
+    'dynamicguitar': 'dynamiclead',
+    'hybrid1': 'dynamichybrid1',
+    'hybrid2': 'dynamichybrid2',
+    'blackshine': 'dynamicblackshine',
+    'dynamicrhodes': 'dynamic_piano_dual'
+};
+
 /** 
  * #ЗАЧЕМ: Поиск резонансного филлера с защитой от "зацикливания".
  */
@@ -79,7 +89,7 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
 
 /**
  * #ЗАЧЕМ: Резолвер тембров.
- * #ОБНОВЛЕНО (ПЛАН №4505): Внедрена поддержка динамических гитарных групп.
+ * #ОБНОВЛЕНО (ПЛАН №4510): Добавлены алиасы для старых имен групп.
  */
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
     const isMelody = part === 'melody';
@@ -108,7 +118,11 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return 'none';
         }
         
-        const clean = normalizeStr(targetHint);
+        let clean = normalizeStr(targetHint);
+        // Применяем алиасы для старых имен
+        if (DYNAMIC_GROUP_ALIASES[clean]) {
+            clean = DYNAMIC_GROUP_ALIASES[clean];
+        }
 
         // ───── BASS DYNAMICS ─────
         if (part === 'bass') {
@@ -139,7 +153,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return prefix ? 'fosynthcavepad' : 'synth_cave_pad';
         }
 
-        // ───── GUITAR DYNAMICS (NEW) ─────
+        // ───── GUITAR DYNAMICS ─────
         if (clean === 'dynamiclead') {
             return tension < 0.6 ? 'guitar_shineOn' : 'guitar_muffLead';
         }

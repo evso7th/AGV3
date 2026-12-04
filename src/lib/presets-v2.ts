@@ -22,7 +22,7 @@ export const V2_PRESETS = {
     adsr: { a: 0.8, d: 1.2, s: 0.6, r: 1.25 }, 
     lpf: { cutoff: 950, q: 0.8 }, 
     reverbMix: 0,
-    humanize: { pitchCents: 4 } // #ЗАЧЕМ: Легкая нестабильность аналогового синта
+    humanize: { pitchCents: 4 } 
   },
 
   synth_ambient_pad_lush: {
@@ -82,7 +82,7 @@ export const V2_PRESETS = {
     pluckBrightness: 0.9, 
     reverbMix: 0,
     calibrationTrimDb: -2.99,
-    humanize: { pitchCents: 5 } // #ЗАЧЕМ: Имитация неточности прижатия струн
+    humanize: { pitchCents: 5 }
   },
 
   guitar_shineOn: {
@@ -99,7 +99,7 @@ export const V2_PRESETS = {
     pluckBrightness: 0.95,
     vibrato: { rate: 5.2, depthCents: 12, delay: 0.40 },
     calibrationTrimDb: 7.54,
-    humanize: { pitchCents: 6 } // #ЗАЧЕМ: Более выразительное "воющее" соло
+    humanize: { pitchCents: 6 }
   },
 
   guitar_muffLead: {
@@ -116,7 +116,7 @@ export const V2_PRESETS = {
     pluckBrightness: 0.7,
     vibrato: { rate: 5.5, depthCents: 22, delay: 0.30 },
     calibrationTrimDb: 4.5,
-    humanize: { pitchCents: 8 } // #ЗАЧЕМ: Гаражный драйв требует "грязи" в интонации
+    humanize: { pitchCents: 8 }
   },
 
   ep_rhodes: {
@@ -151,7 +151,11 @@ export const V1_TO_V2_PRESET_MAP: Record<string, string> = {
     acousticGuitar: 'guitar_clean',
     lead: 'synth',
     pad: 'synth_ambient_pad_lush',
-    bass: 'bass_jazz'
+    bass: 'bass_jazz',
+    leadmorph: 'dynamic_lead',
+    hybrid1: 'dynamic_hybrid_1',
+    hybrid2: 'dynamic_hybrid_2',
+    blackshine: 'dynamic_black_shine'
 };
 
 export const BASS_PRESET_MAP: Record<string, string> = {
