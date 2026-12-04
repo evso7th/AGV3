@@ -2,7 +2,6 @@
 import type { 
     Mood as FractalMood, 
     InstrumentHints as FractalInstrumentHints, 
-    InstrumentPart as FractalInstrumentPart,
     FractalEvent,
     GhostChord,
     SuiteDNA as FractalSuiteDNA,
@@ -23,7 +22,7 @@ export type SuiteDNA = FractalSuiteDNA & {
     sessionHistory?: string[];
     parentSeeds?: number[]; 
 };
-export type InstrumentPart = FractalInstrumentPart;
+export type InstrumentPart = keyof FractalInstrumentHints;
 
 /**
  * #ЗАЧЕМ: Декларативное сведение.
@@ -120,8 +119,8 @@ export type InstrumentType = BassInstrument | MelodyInstrument | AccompanimentIn
 
 export type BassTechnique = 'arpeggio' | 'portamento' | 'glissando' | 'glide' | 'pulse' | 'riff' | 'long_notes' | 'walking' | 'boogie' | 'syncopated';    
 
-export type Technique = FractalTechnique | BassTechnique | 'pick' | 'harm' | 'slide' | 'hit' | 'ghost' | 'swell' | 'fill' | 'bend' | 'vibrato' | 'sl' | 'h/p' | 'bn' | 'vb' | 'gr' | 'ds';
 export type AccompanimentTechnique = 'choral' | 'alternating-bass-chord' | 'chord-pulsation' | 'arpeggio-fast' | 'arpeggio-slow' | 'alberti-bass' | 'paired-notes' | 'long-chords' | 'power-chords' | 'rhythmic-comp';
+export type Technique = FractalTechnique | BassTechnique | 'pick' | 'harm' | 'slide' | 'hit' | 'ghost' | 'swell' | 'fill' | 'bend' | 'vibrato' | 'sl' | 'h/p' | 'bn' | 'vb' | 'gr' | 'ds';
 
 export type InstrumentSettings = {
   bass: {
