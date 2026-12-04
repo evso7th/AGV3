@@ -1,5 +1,12 @@
-// V2 Presets — Compatible with buildMultiInstrument()
-// #ОБНОВЛЕНО (ПЛАН №3500): Внедрена гуманизация высоты тона (Humanize Protocol).
+/**
+ * @fileOverview V2 Presets Library V2.0 — "Anti-Hum & Harmonic Clarity".
+ * @version V2.0
+ * @updated 2026-12-04
+ * 
+ * #ЗАЧЕМ: Устранение суб-басового гула в классических органах и пэдах:
+ * - Внедрение явных HPF параметров для органов (95 Гц), пэдов (125–130 Гц) и Rhodes (110 Гц).
+ * - Сглаживание резонанса LPF (Q = 0.7) для исключения накопления стоячих волн при аккордовой игре.
+ */
 
 import { BASS_PRESETS } from './bass-presets';
 import { FOUNDRY_PRESETS } from './foundry-presets';
@@ -16,11 +23,12 @@ export const V2_PRESETS = {
     osc: [
       { type: 'sawtooth', detune: -5, octave: 0, gain: 0.4 },
       { type: 'sawtooth', detune: +5, octave: 0, gain: 0.4 },
-      { type: 'sine', detune: 0, octave: -1, gain: 0.3 }
+      { type: 'sine', detune: 0, octave: -1, gain: 0.25 }
     ],
     noise: { on: true, gain: 0.012 },
     adsr: { a: 0.8, d: 1.2, s: 0.6, r: 1.25 }, 
-    lpf: { cutoff: 950, q: 0.8 }, 
+    lpf: { cutoff: 950, q: 0.7 }, 
+    hpf: 125,
     reverbMix: 0,
     humanize: { pitchCents: 4 } 
   },
@@ -32,10 +40,11 @@ export const V2_PRESETS = {
     osc: [
       { type: 'sine', detune: -4, octave: 0, gain: 0.6 },
       { type: 'sawtooth', detune: +4, octave: 0, gain: 0.3 },
-      { type: 'sine', detune: 0, octave: -1, gain: 0.4 }
+      { type: 'sine', detune: 0, octave: -1, gain: 0.25 }
     ],
     adsr: { a: 2.0, d: 2.5, s: 0.6, r: 2.0 }, 
     lpf: { cutoff: 650, q: 0.7 }, 
+    hpf: 130,
     reverbMix: 0,
     humanize: { pitchCents: 2 }
   },
@@ -51,6 +60,7 @@ export const V2_PRESETS = {
     drawbars: [8, 8, 4, 0, 0, 0, 0, 0, 0],
     adsr: { a: 0.05, d: 0.1, s: 0.85, r: 0.8 },
     lpf: 1800,
+    hpf: 95,
     reverbMix: 0,
     leslie: { rate: 5.5, pitchDepth: 0.0002, ampDepth: 0.03, driftPct: 0.18, driftRate: 0.2 },
     humanize: { detuneCents: 2.5, levelPct: 0.05, brightnessPct: 0.06, pitchCents: 3 }
@@ -62,6 +72,7 @@ export const V2_PRESETS = {
     volume: 0.35,
     drawbars: [8, 0, 8, 2, 0, 0, 0, 0, 0],
     lpf: 1400,
+    hpf: 95,
     adsr: { a: 0.03, d: 0.1, s: 0.8, r: 0.6 },
     reverbMix: 0,
     leslie: { rate: 5.0, pitchDepth: 0.0002, ampDepth: 0.025, driftPct: 0.18, driftRate: 0.17 },
@@ -129,6 +140,7 @@ export const V2_PRESETS = {
     ],
     adsr: { a: 0.01, d: 0.3, s: 0.6, r: 1.2 }, 
     lpf: { cutoff: 2400, q: 0.7 }, 
+    hpf: 110,
     reverbMix: 0.05,
     humanize: { pitchCents: 3 }
   }

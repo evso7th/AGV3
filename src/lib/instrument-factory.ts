@@ -1,6 +1,13 @@
 /**
- * @fileOverview Центральная фабрика инструментов V20.5 — "Absolute Purge Protocol".
- * #ЗАЧЕМ: Гарантия полной очистки памяти и аудиографа при смене треков.
+ * @fileOverview Центральная фабрика инструментов V21.0 — "Anti-Hum & Phase Purge Protocol".
+ * @version V21.0
+ * @updated 2026-12-04
+ * 
+ * #ЗАЧЕМ: Устранение низкочастотного гула и интермодуляционных искажений в пэдах и органах:
+ * - Перевод фазы гармоник органа getOrganWave с real (косинусы) на imag (синусы) для исключения DC-spikes и фазового НЧ-удара на стартах нот.
+ * - Внедрение Pre-Drive Voice HPF (90-110 Гц) перед WaveShaper для предотвращения попадания суб-баса в сатуратор.
+ * - Перенастройка узла mudCut на 240 Гц для принудительного подавления стоячего резонансного гула.
+ * - Повышение барьера HPF_BY_TYPE для органов (95 Гц) и синтезаторов (125 Гц).
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -214,10 +221,10 @@ const getGuitarWave = (ctx: AudioContext, width: number): PeriodicWave =>
   });
 
 const getOrganWave = (ctx: AudioContext, drawbars: number[]): PeriodicWave =>
-  getCachedWave(ctx, `o:${drawbars.join(',')}`, () => {
+  getCachedWave(ctx, `o:${drawbars.join(',')}:v2`, () => {
     const real = new Float32Array(17), imag = new Float32Array(17);
     const indices = [1, 3, 2, 4, 6, 8, 10, 12, 16];
-    drawbars.forEach((v: number, i: number) => { if (v > 0) real[indices[i]] = v / 8; });
+    drawbars.forEach((v: number, i: number) => { if (v > 0) imag[indices[i]] = v / 8; });
     return ctx.createPeriodicWave(real, imag);
   });
 
@@ -445,6 +452,14 @@ const createIndependentVoice = (
   const driveType = preset.drive?.type || 'soft';
 
   if (driveAmount > 0.01) {
+    if (type !== 'bass') {
+      const preDriveHpf = ctx.createBiquadFilter();
+      preDriveHpf.type = 'highpass';
+      preDriveHpf.frequency.setValueAtTime(type === 'organ' ? 95 : 110, now);
+      chainHead.connect(preDriveHpf);
+      chainHead = preDriveHpf;
+      nodes.push(preDriveHpf);
+    }
     const shaper = ctx.createWaveShaper();
     shaper.curve = getDriveCurve(driveType, driveAmount);
     shaper.oversample = '2x';
@@ -553,7 +568,7 @@ export interface InstrumentAPI {
   readonly preset: any;
 }
 
-const HPF_BY_TYPE: Record<string, number> = { bass: 35, guitar: 80, organ: 60, synth: 120 };
+const HPF_BY_TYPE: Record<string, number> = { bass: 35, guitar: 85, organ: 95, synth: 125 };
 
 export async function buildMultiInstrument(ctx: AudioContext, {
   type = 'synth',
@@ -592,9 +607,9 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     const now = ctx.currentTime;
     const acoustic = type === 'guitar';
     mudCut.type = 'peaking';
-    mudCut.frequency.setTargetAtTime(400, now, 0.03);
-    mudCut.Q.setTargetAtTime(acoustic ? 2.0 : 1.0, now, 0.03);
-    mudCut.gain.setTargetAtTime(acoustic ? -6.0 : (type === 'bass' ? 0 : -3.5), now, 0.03);
+    mudCut.frequency.setTargetAtTime(type === 'organ' || type === 'synth' ? 240 : 400, now, 0.03);
+    mudCut.Q.setTargetAtTime(acoustic ? 2.0 : 1.2, now, 0.03);
+    mudCut.gain.setTargetAtTime(acoustic ? -6.0 : (type === 'bass' ? 0 : -4.0), now, 0.03);
     hpf.frequency.setTargetAtTime(resolveHpf(p), now, 0.03);
 
     const isElectricGuitar = type === 'guitar' && (p.drive?.amount > 0 || p.drive?.type);

@@ -120,7 +120,7 @@ export type InstrumentType = BassInstrument | MelodyInstrument | AccompanimentIn
 export type BassTechnique = 'arpeggio' | 'portamento' | 'glissando' | 'glide' | 'pulse' | 'riff' | 'long_notes' | 'walking' | 'boogie' | 'syncopated';    
 
 export type AccompanimentTechnique = 'choral' | 'alternating-bass-chord' | 'chord-pulsation' | 'arpeggio-fast' | 'arpeggio-slow' | 'alberti-bass' | 'paired-notes' | 'long-chords' | 'power-chords' | 'rhythmic-comp';
-export type Technique = FractalTechnique | BassTechnique | 'pick' | 'harm' | 'slide' | 'hit' | 'ghost' | 'swell' | 'fill' | 'bend' | 'vibrato' | 'sl' | 'h/p' | 'bn' | 'vb' | 'gr' | 'ds';
+export type Technique = FractalTechnique | BassTechnique | AccompanimentTechnique | 'pick' | 'harm' | 'slide' | 'hit' | 'ghost' | 'swell' | 'fill' | 'bend' | 'vibrato' | 'sl' | 'h/p' | 'bn' | 'vb' | 'gr' | 'ds';
 
 export type InstrumentSettings = {
   bass: {
@@ -198,7 +198,7 @@ export type TimerSettings = {
 };
 
 export type ScoreName = 'evolve' | 'omega' | 'journey' | 'dreamtales' | 'multeity' | 'neuro_f_matrix';
-export type Genre = 'psybient' | 'ambient' | 'progressive' | 'rock' | 'house' | 'rnb' | 'ballad' | 'reggae' | 'blues' | 'celtic' | 'foundry' | 'cyber_blues';
+export type Genre = 'psybient' | 'ambient' | 'progressive' | 'rock' | 'house' | 'rnb' | 'ballad' | 'reggae' | 'blues' | 'celtic' | 'foundry' | 'cyber_blues' | 'trance';
 
 export type MutationType = 'transpose' | 'rhythmic_shift' | 'velocity_curve' | 'inversion' | 'register_shift' | 'voicing_change' | 'retrograde' | 'augmentation';
 

@@ -24,7 +24,7 @@ export type Technique =
   | 'pick' | 'ghost' | 'slap' | 'harmonic' | 'fill' | 'swell' | 'riff' 
   | 'long_notes' | 'boogie' | 'walking' | 'drone' | 'hit' 
   | 'harm' | 'slide' | 'arpeggio' | 'portamento' | 'glissando' | 'glide' 
-  | 'pulse' | 'syncopated' | 'bend' | 'vibrato' | 'vb' | 'power-chords';
+  | 'pulse' | 'syncopated' | 'bend' | 'vibrato' | 'vb' | 'power-chords' | 'sl';
 
 /**
  * Векторные координаты в Гиперкубе (0.0 - 1.0)
