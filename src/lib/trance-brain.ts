@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V40.1 — "Texture Density Update".
- * #ЗАЧЕМ: Увеличение плотности Sparkles до 0.2 по запросу пользователя.
+ * @fileOverview Trance Brain V40.2 — "SFX Density Correction".
+ * #ЗАЧЕМ: Разряжение плотности SFX в 2 раза (до 0.05) по запросу пользователя.
  * #ЧТО: ПЛАН №1290. Sequential Flow + Texture Injection.
  */
 import {
@@ -199,10 +199,11 @@ export class TranceBrain {
   }
 
   private renderAmbientSfx(epoch: number, tension: number): FractalEvent[] {
-    const prob = 0.1;
+    // #ЗАЧЕМ: Снижено с 0.1 до 0.05 по запросу пользователя (разряжено в 2 раза).
+    const prob = 0.05;
     if (calculateMusiNum(epoch, 31, this.seed, 100) / 100 > prob) return [];
     return [{
-      type: 'sfx', note: 60, time: calculateMusiNum(epoch, 7, this.seed, 4), duration: 2.0, weight: 0.7,
+      type: 'sfx', note: 60, time: calculateMusiNum(epoch, 7, this.seed, 4) * TICK_TO_BEAT, duration: 2.0, weight: 0.7,
       technique: 'hit', dynamics: 'p', phrasing: 'legato',
       params: { category: tension > 0.6 ? 'laser' : 'voice' }
     }];
@@ -212,7 +213,7 @@ export class TranceBrain {
     const prob = 0.2;
     if (calculateMusiNum(epoch, 37, this.seed, 100) / 100 > prob) return [];
     return [{
-      type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 11, this.seed, 4), duration: 1.5, weight: 0.6,
+      type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 11, this.seed, 4) * TICK_TO_BEAT, duration: 1.5, weight: 0.6,
       technique: 'hit', dynamics: 'p', phrasing: 'legato'
     }];
   }
@@ -241,7 +242,7 @@ export class TranceBrain {
     const offset = targetOffsetBar * TICKS_PER_BAR;
     return this.currentBassTheme!.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
         type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-        time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pulse', dynamics: 'mf', phrasing: 'legato'
+        time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pulse', dynamics: 'mf', phrasing: 'legate' as any
     }));
   }
 
