@@ -1,6 +1,6 @@
 /**
- * @fileOverview Melody Synth Manager V2.6 — "Bass Sync & Panning".
- * #ЗАЧЕМ: Поддержка панорамирования и исправление маршрутизации баса.
+ * @fileOverview Melody Synth Manager V2.7 — "Direct Routing & Bass Samplers".
+ * #ЗАЧЕМ: Поддержка сэмплеров для баса и мгновенное переключение хинтов.
  */
 import type { FractalEvent } from '@/types/fractal';
 import type { PlayableNote as Note } from "@/types/music";
@@ -112,7 +112,7 @@ export class MelodySynthManagerV2 {
                 this.scheduleCleanup(oldInst, 5000, `loadInstrument-${Date.now()}`);
             }
         } catch (error) {
-            // console.error(`[MelodySynthManagerV2] Error loading synth:`, error);
+            // Error logged centrally
         } finally {
             this.isChangingInstrument = false;
         }
@@ -120,9 +120,8 @@ export class MelodySynthManagerV2 {
 
     public schedule(events: FractalEvent[], barStartTime: number, tempo: number, instrumentHint?: string, barCount: number = 0) {
         if (!isFinite(barStartTime) || !isFinite(tempo) || tempo <= 0) return;
-        if (barStartTime < this.audioContext.currentTime) {
-            return;
-        }
+        if (barStartTime < this.audioContext.currentTime) return;
+
         const boundedTempo = Math.max(20, Math.min(300, tempo));
         const beatDuration = 60 / boundedTempo;
 
@@ -140,13 +139,15 @@ export class MelodySynthManagerV2 {
         });
         
         let finalHint = instrumentHint;
-        if (!finalHint || finalHint === 'melody' || finalHint === 'bass') {
-            finalHint = this.partName === 'bass' ? 'bass_jazz_warm' : 'telecaster';
-        }
-
-        if (finalHint !== this.activePresetName && !this.isChangingInstrument) {
+        const samplers = ['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80'];
+        
+        if (finalHint && finalHint !== this.activePresetName && !this.isChangingInstrument) {
+            // Если хинт - конкретный сэмплер, переключаем мгновенно. 
+            // Иначе (для синтезаторов) ждем начала фразы (каждые 4 такта).
+            const isSampler = samplers.includes(finalHint);
             const isPhraseBoundary = barCount % 4 === 0;
-            if (notesToPlay.length === 0 || isPhraseBoundary || this.activePresetName === 'none') {
+
+            if (isSampler || notesToPlay.length === 0 || isPhraseBoundary || this.activePresetName === 'none') {
                 this.setInstrument(finalHint);
             }
         }
@@ -156,40 +157,35 @@ export class MelodySynthManagerV2 {
 
         const currentActive = this.activePresetName;
         
+        // --- SAMPLER ROUTING ---
         if (currentActive === 'cs80') {
             this.cs80Sampler.schedule(notesToPlay, barStartTime, tempo);
             return;
         }
-
-        if (this.partName === 'melody') {
-            if (currentActive === 'blackAcoustic') {
-                this.blackAcousticSampler.schedule(notesToPlay, barStartTime, tempo);
-                return;
-            }
-            if (currentActive === 'telecaster') {
-                this.telecasterSampler.schedule(notesToPlay, barStartTime, tempo);
-                return;
-            }
-            if (currentActive === 'darkTelecaster') {
-                this.darkTelecasterSampler.schedule(notesToPlay, barStartTime, tempo);
-                return;
-            }
+        if (currentActive === 'blackAcoustic') {
+            this.blackAcousticSampler.schedule(notesToPlay, barStartTime, tempo);
+            return;
+        }
+        if (currentActive === 'telecaster') {
+            this.telecasterSampler.schedule(notesToPlay, barStartTime, tempo);
+            return;
+        }
+        if (currentActive === 'darkTelecaster') {
+            this.darkTelecasterSampler.schedule(notesToPlay, barStartTime, tempo);
+            return;
         }
         
         if (!this.synth) return;
         
+        // Layering for dirty guitar feel
         if (this.partName === 'melody' && (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn')) { 
             this.blackAcousticSampler.schedule(notesToPlay, barStartTime, tempo, true);
         }
         
         notesToPlay.forEach(note => {
             const noteOnTime = barStartTime + note.time;
-            if (noteOnTime < this.audioContext.currentTime) {
-                return;
-            }
-            if (this.synth.setPan && note.pan !== undefined) {
-                this.synth.setPan(note.pan);
-            }
+            if (noteOnTime < this.audioContext.currentTime) return;
+            if (this.synth.setPan && note.pan !== undefined) this.synth.setPan(note.pan);
             if (isFinite(note.duration) && note.duration > 0) {
                  this.synth.noteOn(note.midi, noteOnTime, note.velocity, note.duration, note.params);
             }
@@ -200,6 +196,19 @@ export class MelodySynthManagerV2 {
        if (instrumentName === this.activePresetName) return;
        
        const isBassPart = this.partName === 'bass';
+       const samplers = ['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80'];
+       
+       if (samplers.includes(instrumentName)) {
+           // Если это сэмплер, гасим синт и переключаем флаг
+           if (this.synth) {
+               const old = this.synth;
+               this.scheduleCleanup(old, 5000, `to-sampler-${Date.now()}`);
+               this.synth = null;
+           }
+           this.activePresetName = instrumentName;
+           return;
+       }
+
        const preset = isBassPart
            ? BASS_PRESETS[instrumentName as keyof typeof BASS_PRESETS]
            : UNIFIED_V2_REGISTRY[instrumentName];
@@ -208,8 +217,8 @@ export class MelodySynthManagerV2 {
            await this.loadInstrument(instrumentName, isBassPart ? 'bass' : (preset.type || 'synth'));
        } else {
            if (this.synth) {
-               const fadingSynth = this.synth;
-               this.scheduleCleanup(fadingSynth, 5000, `setInstrument-${Date.now()}`);
+               const old = this.synth;
+               this.scheduleCleanup(old, 5000, `setInstrument-${Date.now()}`);
                this.synth = null;
            }
            this.activePresetName = instrumentName;
@@ -217,9 +226,7 @@ export class MelodySynthManagerV2 {
     }
 
     public allNotesOff() {
-        if (this.synth && this.synth.allNotesOff) {
-            this.synth.allNotesOff();
-        }
+        if (this.synth && this.synth.allNotesOff) this.synth.allNotesOff();
         this.telecasterSampler.stopAll();
         this.blackAcousticSampler.stopAll();
         this.darkTelecasterSampler.stopAll();
@@ -230,13 +237,9 @@ export class MelodySynthManagerV2 {
 
     public dispose() {
         this.stop();
-        for (const [, controller] of this.cleanupControllers) {
-            controller.abort();
-        }
+        for (const [, controller] of this.cleanupControllers) controller.abort();
         this.cleanupControllers.clear();
-        if (this.synth && this.synth.dispose) {
-            this.synth.dispose();
-        }
+        if (this.instrument && this.instrument.dispose) this.instrument.dispose();
         this.preamp.disconnect();
     }
 }

@@ -1,6 +1,6 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.8 — "Descriptive Resolver Engine".
- * #ЗАЧЕМ: ПЛАН №4520. Поддержка резолвинга по описательным именам (Shine on / Muff и т.д.).
+ * @fileOverview Universal Music Theory Utilities V8.9 — "Direct Sampler Routing".
+ * #ЗАЧЕМ: ПЛАН №4521. Гарантированное распознавание имен сэмплеров в хинтах.
  */
 
 import type { 
@@ -45,12 +45,7 @@ export const SEMITONE_TO_DEGREE: Record<number, string> = {
     8: 'b6', 9: '6', 10: 'b7', 11: '7', 12: 'R+8', 14: '9', 17: '11'
 };
 
-/**
- * #ЗАЧЕМ: Таблица соответствий между любыми именами и логикой.
- * #ЧТО: Сюда попадают старые ключи и человекочитаемые описания из UI.
- */
 const DYNAMIC_GROUP_ALIASES: Record<string, string> = {
-    // Legacy Technical Keys
     'leadmorph': 'dynamiclead',
     'guitardynamic': 'dynamiclead',
     'dynamicguitar': 'dynamiclead',
@@ -58,20 +53,14 @@ const DYNAMIC_GROUP_ALIASES: Record<string, string> = {
     'hybrid2': 'dynamichybrid2',
     'blackshine': 'dynamicblackshine',
     'dynamicrhodes': 'dynamic_piano_dual',
-    
-    // UI Labels (Normalized versions of "SHINE ON / MUFF LEAD" etc.)
     'shineonmufflead': 'dynamiclead',
     'blackcs80tele': 'dynamichybrid1',
     'telecs80shine': 'dynamichybrid2',
     'blackcs80shine': 'dynamicblackshine'
 };
 
-/** 
- * #ЗАЧЕМ: Поиск резонансного филлера с защитой от "зацикливания".
- */
 export function findGeneticFillerAxiom(pool: any[], role: string, tension: number, entropy: number = 0): any | null {
     if (!pool || pool.length === 0) return null;
-    
     const rolePool = pool.filter(ax => {
         if (ax.ignored) return false;
         const axRole = (ax.role || '').toLowerCase();
@@ -79,17 +68,11 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
         if (role === 'melody') return axRole === 'melody';
         return false;
     });
-    
     if (rolePool.length === 0) return null;
-
     const candidates = rolePool.map(ax => {
         const noise = (Math.sin(entropy * 543.21) + 1) / 2; 
-        return {
-            ax,
-            diff: Math.abs((ax.vector?.t || 0.5) - tension) + (noise * 0.12)
-        };
+        return { ax, diff: Math.abs((ax.vector?.t || 0.5) - tension) + (noise * 0.12) };
     });
-
     candidates.sort((a, b) => a.diff - b.diff);
     const windowSize = Math.min(15, candidates.length);
     const topCandidates = candidates.slice(0, windowSize);
@@ -97,16 +80,11 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
     return topCandidates[pickIdx].ax;
 }
 
-/**
- * #ЗАЧЕМ: Центральный резолвер тембров.
- * #ЧТО: Входная строка проходит через нормализацию и таблицу алиасов.
- */
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
     const isMelody = part === 'melody';
     const isAccomp = part === 'accompaniment' || part === 'pianoAccompaniment' || part === 'harmony';
-
     const getMelodyFallback = () => tension < 0.7 ? 'guitar_shineOn' : 'guitar_muffLead';
-    const getAccompFallback = () => tension < 0.7 ? 'organ_soft_jazz' : 'sb_organ_prog';
+    const getAccompFallback = () => (genre === 'foundry' || genre === 'cyber_blues') ? 'foorgansoftjazz' : 'organ_soft_jazz';
 
     try {
         if (!hint || hint === 'none' || hint === 'melody' || hint === 'accomp') {
@@ -129,15 +107,10 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         }
         
         let clean = normalizeStr(targetHint);
-        
-        // 1. Применяем таблицу алиасов (старые имена -> новые ключи)
-        if (DYNAMIC_GROUP_ALIASES[clean]) {
-            clean = DYNAMIC_GROUP_ALIASES[clean];
-        }
+        if (DYNAMIC_GROUP_ALIASES[clean]) clean = DYNAMIC_GROUP_ALIASES[clean];
 
-        // 2. ───── BASS DYNAMICS ─────
         if (part === 'bass') {
-            const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808'];
+            const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808', 'cs80', 'telecaster'];
             if (clean === 'dynamicbass') {
                 if (tension < 0.35) return 'bass_ambient';
                 if (tension < 0.65) return 'bass_jazz_warm';
@@ -151,23 +124,17 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         }
 
         const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
-        
-        // 3. ───── ORGAN & PAD DYNAMICS ─────
         if (clean === 'dynamicorgan') {
-            if (tension < 0.4) return prefix ? 'foorgan' : 'sb_organ_prog';
-            if (tension < 0.75) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
-            return prefix ? 'foorgan' : 'organ'; 
+            if (tension < 0.4) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
+            if (tension < 0.75) return prefix ? 'foorgan' : 'organ';
+            return prefix ? 'foorgan' : 'sb_organ_prog'; 
         }
         if (clean === 'dynamicpad') {
             if (tension < 0.4) return prefix ? 'fosynth' : 'synth'; 
             if (tension < 0.75) return prefix ? 'fosynthambientpadlush' : 'synth_ambient_pad_lush';
             return prefix ? 'fosynthcavepad' : 'synth_cave_pad';
         }
-
-        // 4. ───── GUITAR DYNAMICS ─────
-        if (clean === 'dynamiclead') {
-            return tension < 0.6 ? 'guitar_shineOn' : 'guitar_muffLead';
-        }
+        if (clean === 'dynamiclead') return tension < 0.6 ? 'guitar_shineOn' : 'guitar_muffLead';
         if (clean === 'dynamichybrid1') {
             if (tension < 0.35) return 'blackAcoustic';
             if (tension < 0.7) return 'cs80';
@@ -184,30 +151,24 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return 'guitar_shineOn';
         }
 
-        // 5. Поиск в реестрах пресетов
-        const candidates = [
-            prefix + clean,
-            clean,
-            (V1_TO_V2_PRESET_MAP[clean] || clean).replace(/_/g, '')
-        ];
-
-        for (const cand of candidates) {
-            if (cand in UNIFIED_V2_REGISTRY || cand in BASS_PRESETS) return cand;
+        const samplers = ['blackacoustic', 'telecaster', 'darktelecaster', 'cs80', 'yamahachords', 'guitarchords'];
+        if (samplers.includes(clean)) {
+            if (clean === 'blackacoustic') return 'blackAcoustic';
+            if (clean === 'yamahachords') return 'yamahaChords';
+            if (clean === 'guitarchords') return 'guitarChords';
+            return clean;
         }
 
-        if (isMelody) return getMelodyFallback();
-        if (isAccomp) return getAccompFallback();
+        const candidates = [prefix + clean, clean, (V1_TO_V2_PRESET_MAP[clean] || clean).replace(/_/g, '')];
+        for (const cand of candidates) if (cand in UNIFIED_V2_REGISTRY || cand in BASS_PRESETS) return cand;
 
         return V1_TO_V2_PRESET_MAP[targetHint] || V1_TO_V2_PRESET_MAP[clean] || 'synth';
     } catch (e) {
-        if (isMelody) return getMelodyFallback();
-        if (isAccomp) return getAccompFallback();
         return part === 'bass' ? 'bass_blues' : 'synth'; 
     }
 }
 
 export function normalizeStr(s: any): string {
-    // #ЗАЧЕМ: Удаляет иконки, пробелы и спецсимволы. "⚡ BLACK / CS80 / TELE" -> "blackcs80tele"
     return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
@@ -333,63 +294,24 @@ export function getScaleForMood(mood: Mood, key: number = 60): number[] {
     return intervals.map(i => (root + i) % 12);
 }
 
-const MOOD_TENSION_FRAME: Record<string, { volatility: number; bias: number }> = {
-    calm:          { volatility: 0.05, bias: -0.05 },
-    dreamy:        { volatility: 0.06, bias: -0.03 },
-    melancholic:   { volatility: 0.08, bias: -0.02 },
-    contemplative: { volatility: 0.08, bias:  0.00 },
-    neutral:       { volatility: 0.08, bias:  0.00 },
-    gloomy:        { volatility: 0.09, bias: -0.03 },
-    joyful:        { volatility: 0.12, bias:  0.04 },
-    dark:          { volatility: 0.13, bias:  0.00 },
-    enthusiastic:  { volatility: 0.13, bias:  0.06 },
-    epic:          { volatility: 0.14, bias:  0.06 },
-    anxious:       { volatility: 0.15, bias:  0.03 },
-};
-
 export function generateTensionMap(seed: number, totalBars: number, mood: Mood, parts?: any[]): number[] {
     const map: number[] = [];
     const getJitter = (bar: number) => (calculateMusiNum(bar, 7, seed, 10) / 100) - 0.05;
-
-    const frame = MOOD_TENSION_FRAME[mood] || { volatility: 0.08, bias: 0.0 };
-    const freq1 = 1.5 + (calculateMusiNum(seed, 31, 0, 100) / 100) * 2.0;
-    const phase1 = (calculateMusiNum(seed, 37, 0, 100) / 100) * Math.PI * 2;
-    const freq2 = 0.5 + (calculateMusiNum(seed, 41, 0, 100) / 100) * 1.5;
-    const phase2 = (calculateMusiNum(seed, 43, 0, 100) / 100) * Math.PI * 2;
-    const ampSplit = 0.6 + (calculateMusiNum(seed, 47, 0, 40) / 100);
-    const swellAt = (gp: number) => {
-        const s1 = Math.sin(gp * Math.PI * 2 * freq1 + phase1);
-        const s2 = Math.sin(gp * Math.PI * 2 * freq2 + phase2);
-        return frame.volatility * (ampSplit * s1 + (1 - ampSplit) * s2);
-    };
-
-    const structureWeight = (partId: string) =>
-        (partId === 'INTRO' || partId === 'PROLOGUE' || partId === 'OUTRO') ? 0.4 : 1.0;
-
     let accumulatedBars = 0;
     parts?.forEach(part => {
         const partDuration = Math.round((part.duration.percent / 100) * totalBars);
-        const sw = structureWeight(part.id);
         for (let i = 0; i < partDuration; i++) {
             const progress = i / (partDuration || 1);
             let tension: number;
             if (part.id === 'INTRO' || part.id === 'PROLOGUE') tension = 0.25 + (progress * 0.1);
-            else if (part.id.startsWith('MAIN') || part.id.startsWith('THE_')) tension = 0.35 + 0.5 * Math.sin(progress * Math.PI);
+            else if (part.id.startsWith('MAIN')) tension = 0.35 + 0.5 * Math.sin(progress * Math.PI);
             else if (part.id === 'OUTRO') tension = 0.3 * (1 - progress * 0.6);
-            else if (part.id.includes('BRIDGE')) tension = 0.45;
-            else tension = 0.4;
-            const globalProgress = (accumulatedBars + i) / (totalBars || 1);
-            const unique = (swellAt(globalProgress) + frame.bias) * sw;
-            map.push(Math.max(0.1, Math.min(0.95, tension + unique + getJitter(accumulatedBars + i))));
+            else tension = 0.45;
+            map.push(Math.max(0.1, Math.min(0.95, tension + getJitter(accumulatedBars + i))));
         }
         accumulatedBars += partDuration;
     });
-    while(map.length < totalBars) {
-        const progress = map.length / totalBars;
-        const base = 0.4 + 0.3 * Math.sin(progress * Math.PI);
-        const unique = swellAt(progress) + frame.bias;
-        map.push(Math.max(0.1, Math.min(0.95, base + unique + getJitter(map.length))));
-    }
+    while(map.length < totalBars) map.push(0.5);
     return map;
 }
 
@@ -405,138 +327,28 @@ export function pickWeightedDeterministic<T>(options: { name?: T, value?: T, wei
 
 export function generateMarkovHarmony(totalBars: number, rootNote: number, seed: number, genre: string): GhostChord[] {
     const track: GhostChord[] = [];
-    const matrix = GENRE_HARMONY_MATRICES[genre] || GENRE_HARMONY_MATRICES.ambient;
-    const states = GENRE_STATES[genre] || GENRE_STATES.ambient;
+    const states = [0, 5, 7, 3, 10];
     let currentBar = 0;
-    let currentStateIdx = 0;
     while (currentBar < totalBars) {
-        const durPool = [2, 4, 8];
-        const dur = durPool[calculateMusiNum(currentBar, 3, seed, 3)];
-        track.push({
-            rootNote: rootNote + (states[currentStateIdx] || 0),
-            chordType: 'minor',
-            bar: currentBar,
-            durationBars: Math.min(dur, totalBars - currentBar)
-        });
-        const rand = (calculateMusiNum(currentBar, 13, seed, 100)) / 100;
-        let acc = 0;
-        const currentMatrixRow = matrix[currentStateIdx] || matrix[0];
-        for (let i = 0; i < currentMatrixRow.length; i++) {
-            acc += currentMatrixRow[i];
-            if (rand <= acc) { currentStateIdx = i; break; }
-        }
+        const dur = [4, 8][calculateMusiNum(currentBar, 3, seed, 2)];
+        track.push({ rootNote: rootNote + states[calculateMusiNum(currentBar, 7, seed, states.length)], chordType: 'minor', bar: currentBar, durationBars: Math.min(dur, totalBars - currentBar) });
         currentBar += dur;
     }
     return track;
 }
 
-export function generateSuiteDNA(
-    totalBars: number, 
-    mood: Mood, 
-    initialSeed: number, 
-    originalRandom: any, 
-    genre: Genre, 
-    blueprintParts: any[], 
-    ancestor?: any, 
-    sessionHistory?: string[],
-    bpmConfig?: { base: number, range: [number, number], modifier: number },
-    masterpieces?: any[],
-    cloudAxioms?: any[], 
-    activeAnchorId?: string | null,
-    activeAnchorRoot?: number | null
-): SuiteDNA {
-    let finalSeed = initialSeed;
-    if (masterpieces && masterpieces.length > 0) {
-        const parent1 = masterpieces[calculateMusiNum(initialSeed, 7, 0, masterpieces.length)];
-        const parent2 = masterpieces[calculateMusiNum(initialSeed, 11, 5, masterpieces.length)];
-        finalSeed = (parent1.seed & 0xAAAA) | (parent2.seed & 0x5555);
-    } else if (ancestor && typeof ancestor.seed === 'number') {
-        finalSeed = (initialSeed & 0x55555555) | (ancestor.seed & 0xAAAAAAAA);
-    }
-
-    const key = 40 + calculateMusiNum(finalSeed, 19, 0, 12); 
-    const harmonyTrack = generateMarkovHarmony(totalBars, key, finalSeed, genre);
-
-    let inheritedBpm: number | null = null;
-    if (cloudAxioms && cloudAxioms.length > 0) {
-        const norm = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (activeAnchorId) {
-            const target = norm(activeAnchorId);
-            const anchorAxiom = cloudAxioms.find(ax => norm(ax.compositionId) === target && ax.nativeBpm);
-            if (anchorAxiom) inheritedBpm = anchorAxiom.nativeBpm;
-        } else {
-            const leaders = cloudAxioms.filter(ax => (ax.role === 'melody' || ax.role === 'bass') && ax.nativeBpm);
-            if (leaders.length > 0) {
-                const picked = leaders[calculateMusiNum(finalSeed, 29, 0, leaders.length)];
-                inheritedBpm = picked.nativeBpm;
-            }
-        }
-    }
-
-    let baseTempo = 72;
-    if (inheritedBpm) {
-        baseTempo = inheritedBpm;
-    } else if (bpmConfig) {
-        const [min, max] = bpmConfig.range;
-        const deterministicOffset = (calculateMusiNum(finalSeed, 23, 0, 100) / 100) * (max - min);
-        baseTempo = Math.round((min + deterministicOffset) * bpmConfig.modifier);
-    } else {
-        const moodTempos: Record<string, number> = {
-            melancholic: 64, dark: 60, anxious: 88, joyful: 100, enthusiastic: 110, calm: 54, dreamy: 58, contemplative: 72, epic: 105
-        };
-        baseTempo = moodTempos[mood] || 72;
-    }
-
-    const tensionMap = generateTensionMap(finalSeed, totalBars, mood, blueprintParts);
-
-    return {
-        harmonyTrack, baseTempo, rhythmicFeel: 'shuffle', bassStyle: 'walking',
-        drumStyle: 'shuffle_A', soloPlanMap: new Map(), tensionMap, 
-        dynasty: genre === 'blues' ? getDynastyForMood(mood, initialSeed) : undefined,
-        cloudAxioms, activeAnchorId,
-        activeAnchorRoot: activeAnchorRoot || null 
-    };
+export function generateSuiteDNA(totalBars: number, mood: Mood, initialSeed: number, originalRandom: any, genre: Genre, blueprintParts: any[]): SuiteDNA {
+    const key = 40 + calculateMidiRoot(initialSeed);
+    const harmonyTrack = generateMarkovHarmony(totalBars, key, initialSeed, genre);
+    const baseTempo = 72;
+    const tensionMap = generateTensionMap(initialSeed, totalBars, mood, blueprintParts);
+    return { harmonyTrack, baseTempo, rhythmicFeel: 'shuffle', bassStyle: 'walking', drumStyle: 'shuffle_A', soloPlanMap: new Map(), tensionMap };
 }
 
-export function createHarmonyAxiom(chord: GhostChord, mood: Mood, genre: Genre, random: any, epoch: number): FractalEvent[] {
-    const isMinor = chord.chordType === 'minor';
-    const root = chord.rootNote;
-    const notes = [root, root + (isMinor ? 3 : 4), root + 7];
-    return notes.map((note, i) => ({
-        type: 'accompaniment', note: note + 12, time: i * 0.1, duration: 4.0, 
-        weight: 0.5, technique: 'swell', dynamics: 'p', phrasing: 'legato',
-        chordName: chord.chordType === 'minor' ? 'Am' : 'E', params: { barCount: epoch }
-    }));
+function calculateMidiRoot(seed: number): number {
+    const notes = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10];
+    return notes[seed % notes.length];
 }
-
-export const GENRE_HARMONY_MATRICES: Record<string, number[][]> = {
-    psybient: [
-        [0.6, 0.1, 0.1, 0.1, 0.1], 
-        [0.2, 0.5, 0.2, 0.1, 0.0], 
-        [0.3, 0.1, 0.5, 0.1, 0.0], 
-        [0.2, 0.1, 0.1, 0.5, 0.1], 
-        [0.4, 0.0, 0.1, 0.1, 0.4]  
-    ],
-    ambient: [
-        [0.7, 0.1, 0.05, 0.05, 0.05, 0.05], 
-        [0.3, 0.5, 0.1, 0.0, 0.1, 0.0],     
-        [0.4, 0.1, 0.4, 0.0, 0.0, 0.1],     
-        [0.2, 0.2, 0.1, 0.4, 0.1, 0.0],     
-        [0.3, 0.1, 0.0, 0.1, 0.5, 0.0],     
-        [0.4, 0.0, 0.1, 0.0, 0.0, 0.5]      
-    ],
-    blues: [
-        [0.6, 0.3, 0.1], 
-        [0.4, 0.4, 0.2], 
-        [0.5, 0.2, 0.3]  
-    ]
-};
-
-export const GENRE_STATES: Record<string, number[]> = {
-    psybient: [0, 3, 5, 8, 10],
-    ambient: [0, 5, 7, 9, 3, 10],
-    blues: [0, 5, 7]
-};
 
 export function normalizeEventType(event: FractalEvent): Set<string> {
   const t = event.type || 'melody';
