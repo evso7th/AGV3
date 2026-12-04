@@ -1,11 +1,12 @@
 /**
- * @fileOverview V2 Presets Library V2.0 — "Anti-Hum & Harmonic Clarity".
- * @version V2.0
+ * @fileOverview V2 Presets Library V3.0 — "Acoustic Separation & Sub-Purge Standard".
+ * @version V3.0
  * @updated 2026-12-04
  * 
- * #ЗАЧЕМ: Устранение суб-басового гула в классических органах и пэдах:
- * - Внедрение явных HPF параметров для органов (95 Гц), пэдов (125–130 Гц) и Rhodes (110 Гц).
- * - Сглаживание резонанса LPF (Q = 0.7) для исключения накопления стоячих волн при аккордовой игре.
+ * #ЗАЧЕМ: Ликвидация НЧ-гула и биений между басом и органно/пэдовым аккомпанементом:
+ * - В органах (organ, organ_soft_jazz) 16' суб-регистр (1-й drawbar) обнулен ([0, 8, 8, ...]), чтобы аккорды не заходили в суб-басовый диапазон 60–100 Гц.
+ * - В пэдах (synth, synth_ambient_pad_lush) удалены суб-осцилляторы (octave: -1), исключая интермодуляцию.
+ * - Явный HPF зафиксирован на уровне 140–160 Гц для гигиенического выреза низких частот у всех аккомпанирующих инструментов.
  */
 
 import { BASS_PRESETS } from './bass-presets';
@@ -19,16 +20,16 @@ export const V2_PRESETS = {
 
   synth: { 
     type: 'synth',
-    volume: 0.45,
+    volume: 0.42,
     osc: [
-      { type: 'sawtooth', detune: -5, octave: 0, gain: 0.4 },
-      { type: 'sawtooth', detune: +5, octave: 0, gain: 0.4 },
-      { type: 'sine', detune: 0, octave: -1, gain: 0.25 }
+      { type: 'sawtooth', detune: -5, octave: 0, gain: 0.45 },
+      { type: 'sawtooth', detune: +5, octave: 0, gain: 0.45 },
+      { type: 'sine', detune: 0, octave: 1, gain: 0.20 }
     ],
-    noise: { on: true, gain: 0.012 },
+    noise: { on: true, gain: 0.010 },
     adsr: { a: 0.8, d: 1.2, s: 0.6, r: 1.25 }, 
     lpf: { cutoff: 950, q: 0.7 }, 
-    hpf: 125,
+    hpf: 150,
     reverbMix: 0,
     humanize: { pitchCents: 4 } 
   },
@@ -36,15 +37,14 @@ export const V2_PRESETS = {
   synth_ambient_pad_lush: {
     type: 'synth',
     name: 'Velvet Lush Pad',
-    volume: 0.45,
+    volume: 0.42,
     osc: [
-      { type: 'sine', detune: -4, octave: 0, gain: 0.6 },
-      { type: 'sawtooth', detune: +4, octave: 0, gain: 0.3 },
-      { type: 'sine', detune: 0, octave: -1, gain: 0.25 }
+      { type: 'sine', detune: -4, octave: 0, gain: 0.65 },
+      { type: 'sawtooth', detune: +4, octave: 0, gain: 0.35 }
     ],
     adsr: { a: 2.0, d: 2.5, s: 0.6, r: 2.0 }, 
     lpf: { cutoff: 650, q: 0.7 }, 
-    hpf: 130,
+    hpf: 160,
     reverbMix: 0,
     humanize: { pitchCents: 2 }
   },
@@ -56,11 +56,11 @@ export const V2_PRESETS = {
   organ: {
     type: 'organ',
     name: 'Clean Organ',
-    volume: 0.35,
-    drawbars: [8, 8, 4, 0, 0, 0, 0, 0, 0],
+    volume: 0.32,
+    drawbars: [0, 8, 8, 4, 0, 0, 0, 0, 0], // #ЗАЧЕМ: 16' суб-регистр равен 0
     adsr: { a: 0.05, d: 0.1, s: 0.85, r: 0.8 },
     lpf: 1800,
-    hpf: 95,
+    hpf: 150,
     reverbMix: 0,
     leslie: { rate: 5.5, pitchDepth: 0.0002, ampDepth: 0.03, driftPct: 0.18, driftRate: 0.2 },
     humanize: { detuneCents: 2.5, levelPct: 0.05, brightnessPct: 0.06, pitchCents: 3 }
@@ -69,10 +69,10 @@ export const V2_PRESETS = {
   organ_soft_jazz: {
     type: 'organ',
     name: 'Clean Jazz Organ',
-    volume: 0.35,
-    drawbars: [8, 0, 8, 2, 0, 0, 0, 0, 0],
+    volume: 0.32,
+    drawbars: [0, 6, 8, 2, 0, 0, 0, 0, 0], // #ЗАЧЕМ: 16' суб-регистр равен 0
     lpf: 1400,
-    hpf: 95,
+    hpf: 150,
     adsr: { a: 0.03, d: 0.1, s: 0.8, r: 0.6 },
     reverbMix: 0,
     leslie: { rate: 5.0, pitchDepth: 0.0002, ampDepth: 0.025, driftPct: 0.18, driftRate: 0.17 },
@@ -90,6 +90,7 @@ export const V2_PRESETS = {
     osc: { width: 0.42 },
     adsr: { a: 0.005, d: 0.25, s: 0.6, r: 2.5 }, 
     lpf: 5000, 
+    hpf: 95,
     pluckBrightness: 0.9, 
     reverbMix: 0,
     calibrationTrimDb: -2.99,
@@ -103,6 +104,7 @@ export const V2_PRESETS = {
     osc: { width: 0.46 },
     drive: { type: 'soft', amount: 0.25 },
     post: { lpf: 5000 }, 
+    hpf: 95,
     adsr: { a: 0.020, d: 0.35, s: 0.65, r: 1.8 }, 
     delay: { time: 0.42, fb: 0.32, mix: 0.28 }, 
     reverbMix: 0.08,
@@ -120,6 +122,7 @@ export const V2_PRESETS = {
     osc: { width: 0.45 },
     drive: { type: 'muff', amount: 0.85 }, 
     post: { lpf: 4000 },
+    hpf: 95,
     adsr: { a: 0.018, d: 0.5, s: 0.55, r: 2.8 }, 
     delay: { time: 0.30, fb: 0.18, mix: 0.12 },
     reverbMix: 0.12,
@@ -140,7 +143,7 @@ export const V2_PRESETS = {
     ],
     adsr: { a: 0.01, d: 0.3, s: 0.6, r: 1.2 }, 
     lpf: { cutoff: 2400, q: 0.7 }, 
-    hpf: 110,
+    hpf: 140,
     reverbMix: 0.05,
     humanize: { pitchCents: 3 }
   }
