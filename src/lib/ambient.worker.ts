@@ -1,6 +1,6 @@
 /**
- * @file AuraGroove Music Worker V8.3 — "Purity Protocol".
- * #ЗАЧЕМ: Запрет на использование SFX и Sparkles для Блюза и Регги.
+ * @file AuraGroove Music Worker V8.4 — "Cyber Restoration".
+ * #ЗАЧЕМ: Разблокировка атмосферных слоев для Cyber Blues.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -322,7 +322,8 @@ const Scheduler = {
         });
 
         const currentTime = this.barCount * this.barDuration;
-        const isProhibited = ['blues', 'cyber_blues', 'reggae'].includes(this.settings.genre);
+        // #ЗАЧЕМ: ПЛАН №3510. Разрешено для Cyber Blues.
+        const isProhibited = ['blues', 'reggae'].includes(this.settings.genre);
 
         if (!isProhibited && this.settings.textureSettings.sparkles.enabled) {
             if (shouldAddSparkle(currentTime, this.settings.density)) {

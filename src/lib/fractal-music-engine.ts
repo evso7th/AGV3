@@ -58,8 +58,8 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V50.0 — "Purity Protocol".
- * #ЗАЧЕМ: Запрет на использование SFX и Sparkles для Блюза и Регги.
+ * @fileOverview Fractal Music Engine V50.1 — "Selective Purity".
+ * #ЗАЧЕМ: Исключение Cyber Blues из запрета на текстуры.
  */
 export class FractalMusicEngine {
   public config: EngineConfig;
@@ -254,8 +254,8 @@ export class FractalMusicEngine {
     const activeLayers = navInfo.currentPart.layers || {};
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
     
-    // #ЗАЧЕМ: ПЛАН №3510. Запрет на текстуры для Блюза и Регги.
-    const isProhibitedGenre = ['blues', 'cyber_blues', 'reggae'].includes(this.config.genre);
+    // #ЗАЧЕМ: ПЛАН №3510. Запрет на текстуры для Блюза и Регги. (Cyber Blues разрешен).
+    const isProhibitedGenre = ['blues', 'reggae'].includes(this.config.genre);
 
     Object.keys(activeLayers).forEach(layer => {
         const part = layer as InstrumentPart;
