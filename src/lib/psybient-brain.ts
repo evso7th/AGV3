@@ -1,6 +1,8 @@
+
 /**
- * @fileOverview Psybient / Neurospace Brain V38.0 — "Master Riddim Protocol".
- * #ЗАЧЕМ: ПЛАН №3800. Глубокая реформа ударных: приоритет аксиом + вариативный трансовый бит.
+ * @fileOverview Psybient / Neurospace Brain V38.1 — "Master Riddim Protocol".
+ * #ЗАЧЕМ: Исправление TypeError (includes) и оптимизация ударных.
+ * #ЧТО: ПЛАН №3801. Фикс доступа к ролям в аксиомах и уточнение вероятностей SFX/Sparkles (0.1/0.2).
  */
 
 import type {
@@ -229,6 +231,7 @@ export class PsybientBrain {
                         }));
 
                         this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                        this.axiomStartEpoch = epoch;
                         this.soloistBusyUntilBar = epoch + baseBars;
                         return selected.nativeBpm || undefined;
                     }
@@ -284,6 +287,7 @@ export class PsybientBrain {
 
         const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
         const resChord = { ...currentChord, rootNote: resRoot };
+        const kit = DRUM_KITS.reggae.standard;
 
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
@@ -296,9 +300,10 @@ export class PsybientBrain {
                 const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
                     const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
                     const barOffset = localBar * TICKS_PER_BAR;
+                    // #ЗАЧЕМ: ПЛАН №3801. n - это нота, ax - это аксиома. Роль берем из n.role.
                     return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
                         .map(n => ({
-                            type: n.role.includes('kick') ? 'drum_kick_reso' : (n.role.includes('snare') ? 'drum_snare' : 'drum_25693__walter_odington__hackney-hat-1'), 
+                            type: n.role && n.role.includes('kick') ? 'drum_kick_reso' : (n.role && n.role.includes('snare') ? 'drum_snare' : 'drum_25693__walter_odington__hackney-hat-1'), 
                             note: 36, time: (n.t - barOffset) * TICK_TO_BEAT,
                             duration: 0.1, weight: 0.85, technique: 'hit' as Technique,
                             dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
@@ -542,12 +547,13 @@ export class PsybientBrain {
         const events: FractalEvent[] = [];
         if (!this.enableSfx && !this.enableSparkles) return events;
         
+        // #ЗАЧЕМ: Хирургическая операция. Узаконены вероятности 0.1 и 0.2.
         const sfxProb = 0.1;
         const sparkleProb = 0.2;
 
         if (this.enableSparkles && this.random.next() < sparkleProb) {
             events.push({
-                type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 5.0, weight: 0.8,
+                type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
                 params: { category: 'psybient_space', genre: this.genre, mood: this.mood }
             });
@@ -563,5 +569,5 @@ export class PsybientBrain {
     }
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 45) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 72) n -= 12; while (v < 48) v += 12; return v; }
+    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 72) n -= 12; while (v < 48) n += 12; return v; }
 }
