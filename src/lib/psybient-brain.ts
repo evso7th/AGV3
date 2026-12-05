@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V37.1 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов и фиксация работы с наследием.
+ * @fileOverview Psybient / Neurospace Brain V37.2 — "Atmosphere Activation".
+ * #ЗАЧЕМ: Хирургическая активация SFX (0.1) и Sparkles (0.2).
  */
 
 import type {
@@ -55,8 +55,10 @@ export class PsybientBrain {
     private random: { next: () => number; nextInt: (max: number) => number };
     private useHeritage: boolean;
     private isImprovising: boolean = false;
-    private enableSfx: boolean = false;
-    private enableSparkles: boolean = false;
+    
+    // #ЗАЧЕМ: ПЛАН №3512. Активация слоев.
+    public enableSfx: boolean = true;
+    public enableSparkles: boolean = true;
 
     private cloudAxioms: any[] = [];
     private activeAnchorId: string | null = null;
@@ -480,15 +482,19 @@ export class PsybientBrain {
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         if (!this.enableSfx && !this.enableSparkles) return events;
-        const prob = 0.25 + (tension * 0.2);
-        if (this.enableSparkles && this.random.next() < prob) {
+        
+        // #ЗАЧЕМ: ПЛАН №3512. Узаконенные вероятности.
+        const sfxProb = 0.1;
+        const sparkleProb = 0.2;
+
+        if (this.enableSparkles && this.random.next() < sparkleProb) {
             events.push({
                 type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 5.0, weight: 0.8,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
                 params: { category: 'psybient_space', genre: this.genre, mood: this.mood }
             });
         }
-        if (this.enableSfx && this.random.next() < prob) {
+        if (this.enableSfx && this.random.next() < sfxProb) {
             events.push({
                 type: 'sfx', note: 60, time: 0.5 + this.random.next() * 3.0, duration: 4.0, weight: 0.9,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
@@ -499,5 +505,5 @@ export class PsybientBrain {
     }
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 45) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 72) v -= 12; while (v < 48) v += 12; return v; }
+    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 72) n -= 12; while (v < 48) v += 12; return v; }
 }
