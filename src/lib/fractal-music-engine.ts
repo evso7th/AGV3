@@ -7,7 +7,7 @@ import { TranceBrain } from './trance-brain';
 import { ReggaeBrain } from './reggae-brain';
 import { DarkFoundryBrain } from './dark-foundry-brain';
 import { CyberBluesBrain } from './cyber-blues-brain';
-import { generateSuiteDNA, createHarmonyAxiom, pickWeightedDeterministic, resolveSemanticTimbre } from './music-theory';
+import { generateSuiteDNA, createHarmonyAxiom, pickWeightedDeterministic, resolveSemanticTimbre, normalizeStr } from './music-theory';
 import { MelancholicMinorK } from './resonance-matrices';
 
 function seededRandom(seed: number) {
@@ -58,8 +58,8 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V49.0 — "Unified Brain Protocol".
- * #ЗАЧЕМ: Устранение рассинхрона сигнатур мозгов. Все мозги теперь обновляются одинаково.
+ * @fileOverview Fractal Music Engine V50.0 — "Purity Protocol".
+ * #ЗАЧЕМ: Запрет на использование SFX и Sparkles для Блюза и Регги.
  */
 export class FractalMusicEngine {
   public config: EngineConfig;
@@ -105,7 +105,6 @@ export class FractalMusicEngine {
           const axiomHistory = this.config.sessionAxiomHistory || [];
           const selectedIds = this.config.selectedCompositionIds;
 
-          // ───── UNIFIED UPDATE CALL (PLAN №1283) ─────
           const brains = [this.bluesBrain, this.cyberBluesBrain, this.ambientBrain, this.tranceBrain, this.reggaeBrain, this.foundryBrain];
           brains.forEach(b => b?.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds));
       }
@@ -160,7 +159,6 @@ export class FractalMusicEngine {
     const axiomHistory = this.config.sessionAxiomHistory || [];
     const selectedIds = this.config.selectedCompositionIds;
 
-    // Инициализация мозгов
     if (this.config.genre === 'blues') {
         this.bluesBrain = new BluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.bluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
@@ -255,9 +253,16 @@ export class FractalMusicEngine {
 
     const activeLayers = navInfo.currentPart.layers || {};
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
+    
+    // #ЗАЧЕМ: ПЛАН №3510. Запрет на текстуры для Блюза и Регги.
+    const isProhibitedGenre = ['blues', 'cyber_blues', 'reggae'].includes(this.config.genre);
 
     Object.keys(activeLayers).forEach(layer => {
         const part = layer as InstrumentPart;
+        
+        // --- PROHIBITION GUARD ---
+        if (isProhibitedGenre && (part === 'sparkles' || part === 'sfx')) return;
+
         if (activeLayers[part] && !this.activatedParts.has(part)) {
             let shouldActivate = false;
 
@@ -278,9 +283,7 @@ export class FractalMusicEngine {
                 const options = rule ? (rule.instrumentOptions || rule.v2Options || rule.options || []) : [];
 
                 let defaultInst = 'synth';
-                if (part === 'bass') {
-                    defaultInst = 'bass_blues'; 
-                }
+                if (part === 'bass') defaultInst = 'bass_blues'; 
                 else if (part === 'melody') {
                     if (this.config.genre === 'psybient' || this.config.genre === 'foundry') defaultInst = 'synth';
                     else if (this.config.genre === 'reggae') defaultInst = 'telecaster';
@@ -290,12 +293,8 @@ export class FractalMusicEngine {
                     if (this.config.genre === 'reggae') defaultInst = 'organ_prog';
                     else defaultInst = 'synth_ambient_pad_lush';
                 }
-                else if (part === 'harmony') {
-                    defaultInst = 'guitarChords';
-                }
-                else if (part === 'pianoAccompaniment') {
-                    defaultInst = 'ep_rhodes_warm';
-                }
+                else if (part === 'harmony') defaultInst = 'guitarChords';
+                else if (part === 'pianoAccompaniment') defaultInst = 'ep_rhodes_warm';
 
                 this.activeTimbres[part] = pickWeightedDeterministic(options, this.config.seed, this.epoch, 500) || defaultInst;
             }

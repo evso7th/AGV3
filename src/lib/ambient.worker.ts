@@ -1,95 +1,176 @@
-
-
 /**
- * @file AuraGroove Music Worker (Architecture: "The Dynamic Composer")
- *
- * This worker acts as a real-time composer, generating music bar by bar based on settings from the UI.
- * Its goal is to create a continuously evolving piece of music where complexity is controlled by a 'density' parameter.
- * It is completely passive and only composes the next bar when commanded via a 'tick'.
+ * @file AuraGroove Music Worker V8.3 — "Purity Protocol".
+ * #ЗАЧЕМ: Запрет на использование SFX и Sparkles для Блюза и Регги.
  */
-import type { WorkerSettings, ScoreName, Mood, Genre } from '@/types/music';
-import { FractalMusicEngine } from './fractal-music-engine';
-import type { FractalEvent } from '@/types/fractal';
+import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
+import { FractalMusicEngine } from '@/lib/fractal-music-engine';
+import type { FractalEvent, InstrumentHints, NavigationInfo } from '@/types/fractal';
+import { getBlueprint } from '@/lib/blueprints';
+import { normalizeStr, keyToMidiRoot } from '@/lib/music-theory';
+import { ShadowDrummer } from '@/lib/assets/drum-fill-registry';
+import { GeneticMemoryDecorator } from '@/lib/genetic-memory-decorator';
 
-// --- Constants ---
-const PADS_BY_STYLE: Record<ScoreName, string | null> = {
-    dreamtales: 'livecircle.mp3',
-    evolve: 'Tibetan bowls.mp3',
-    omega: 'things.mp3',
-    journey: 'pure_energy.mp3',
-    multeity: 'uneverse.mp3',
-    neuro_f_matrix: 'uneverse.mp3', 
-};
-
-// --- "Sparkle" (In-krap-le-ni-ye) Logic ---
+let fractalMusicEngine: FractalMusicEngine | undefined;
 let lastSparkleTime = -Infinity;
+
+function generateTrueSeed(): number {
+    const array = new Uint32Array(1);
+    self.crypto.getRandomValues(array);
+    return array[0];
+}
 
 function shouldAddSparkle(currentTime: number, density: number): boolean {
     const timeSinceLast = currentTime - lastSparkleTime;
     const minTime = 30; 
     const maxTime = 90;
-
     if (timeSinceLast < minTime) return false;
     if (density > 0.6) return false; 
-
     const chance = ((timeSinceLast - minTime) / (maxTime - minTime)) * (1 - density);
     return Math.random() < chance;
 }
-
-
-// --- FRACTAL ENGINE ---
-let fractalMusicEngine: FractalMusicEngine | undefined;
-
-// --- Scheduler (The Conductor) ---
-let lastPadStyle: ScoreName | null = null;
 
 const Scheduler = {
     loopId: null as any,
     isRunning: false,
     barCount: 0,
-    
+    sessionLickHistory: [] as string[],
+    sessionAxiomHistory: [] as string[], 
+    cloudAxiomPool: [] as any[], 
+    filterRotationIndex: 0,
+    playedTrackHistory: [] as string[],
+    awaitingDirective: false,
+    awaitingSince: 0,
+    bpmLocked: false,
+
     settings: {
         bpm: 75,
         score: 'neuro_f_matrix', 
         genre: 'ambient' as Genre,
-        drumSettings: { pattern: 'composer', enabled: true, volume: 0.5, kickVolume: 1.0 },
+        drumSettings: { pattern: 'composer', enabled: true, kickVolume: 1.0, volume: 0.5 },
         instrumentSettings: { 
-            bass: { name: "glideBass", volume: 0.7, technique: 'portamento' },
-            melody: { name: "acousticGuitarSolo", volume: 0.8 },
-            accompaniment: { name: "guitarChords", volume: 0.7 },
+            bass: { name: "bass_jazz_warm", volume: 0.5, technique: 'walking' as any },
+            melody: { name: "blackAcoustic", volume: 0.5 },
+            accompaniment: { name: "organ_soft_jazz", volume: 0.5 },
+            harmony: { name: "violin", volume: 0.5 },
+            pianoAccompaniment: { name: "piano", volume: 0.5 }
         },
         textureSettings: {
-            sparkles: { enabled: true },
-            pads: { enabled: true }
+            sparkles: { enabled: true, volume: 0.5 },
+            sfx: { enabled: true, volume: 0.5 },
         },
         density: 0.5,
         composerControlsInstruments: true,
+        useHeritage: true, 
         mood: 'melancholic' as Mood,
+        introBars: 8, 
+        sessionLickHistory: [],
+        selectedCompositionIds: [],
+        seed: generateTrueSeed(),
+        route: [],
+        activeRouteIndex: 0
     } as WorkerSettings,
 
     get barDuration() { 
-        return (60 / this.settings.bpm) * 4; // 4 beats per bar
+        const safeBpm = Math.max(30, this.settings.bpm || 75);
+        return (60 / safeBpm) * 4; 
     },
 
-    initializeEngine(settings: WorkerSettings) {
-        fractalMusicEngine = new FractalMusicEngine({
-            tempo: settings.bpm,
-            density: settings.density,
-            lambda: 1.0 - (settings.density * 0.5 + 0.3),
-            organic: settings.density,
-            drumSettings: settings.drumSettings,
-            mood: settings.mood,
-            genre: settings.genre,
-            seed: settings.seed ?? Date.now(),
-        });
-        this.barCount = 0;
-        lastSparkleTime = -Infinity;
-        lastPadStyle = null; // Reset on engine re-creation
+    pickActiveAnchor(): { id: string | null, nativeRoot: number | null } {
+        if (!this.settings.useHeritage) return { id: null, nativeRoot: null }; 
+
+        const manualFilter = this.settings.selectedCompositionIds || [];
+        let pickedId: string | null = null;
+
+        if (manualFilter.length > 0) {
+            const idx = this.filterRotationIndex % manualFilter.length;
+            pickedId = manualFilter[idx];
+        } 
+        else if (this.cloudAxiomPool.length > 0) {
+            const uiGenre = this.settings.genre;
+            const uiMood = this.settings.mood;
+            
+            const matchingAxioms = this.cloudAxiomPool.filter(ax => {
+                const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
+                const moods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
+                
+                let allowedGenres = [uiGenre];
+                if (uiGenre === 'cyber_blues') {
+                    allowedGenres = ['blues', 'trance', 'psybient', 'foundry', 'cyber_blues'];
+                }
+                
+                const genreMatch = genres.some(g => allowedGenres.includes(g));
+                return genreMatch && (moods.length === 0 || moods.includes(uiMood));
+            });
+
+            if (matchingAxioms.length > 0) {
+                const uniqueIds = Array.from(new Set(matchingAxioms.map(ax => normalizeStr(ax.compositionId))));
+                const freshCandidates = uniqueIds.filter(id => !this.playedTrackHistory.includes(id));
+                const pool = freshCandidates.length > 0 ? freshCandidates : uniqueIds;
+                
+                if (freshCandidates.length === 0) {
+                    this.playedTrackHistory = this.playedTrackHistory.filter(id => !uniqueIds.includes(id));
+                }
+
+                pickedId = pool[Math.floor(Math.random() * pool.length)];
+            }
+        }
+
+        if (pickedId) {
+            const normalizedId = normalizeStr(pickedId);
+            if (!this.playedTrackHistory.includes(normalizedId)) {
+                this.playedTrackHistory.push(normalizedId);
+                if (this.playedTrackHistory.length > 100) this.playedTrackHistory.shift();
+                self.postMessage({ type: 'HISTORY_UPDATE', payload: this.playedTrackHistory });
+            }
+
+            const anchorAxiom = this.cloudAxiomPool.find(ax => 
+                normalizeStr(ax.compositionId) === normalizedId && ax.nativeBpm
+            );
+            
+            if (anchorAxiom) {
+                return { id: pickedId, nativeRoot: keyToMidiRoot(anchorAxiom.nativeKey) }; 
+            }
+            return { id: pickedId, nativeRoot: null };
+        }
+
+        return { id: null, nativeRoot: null };
+    },
+
+    initializeEngine(settings: WorkerSettings, resetBarCount: boolean = true) {
+        this.awaitingDirective = false;
+        if (resetBarCount) this.barCount = 0;
+        
+        const blueprint = getBlueprint(settings.genre, settings.mood);
+        const seed = settings.seed || generateTrueSeed();
+        
+        const anchorInfo = this.pickActiveAnchor();
+        const isImprovising = (settings.selectedCompositionIds || []).length === 0;
+
+        const finalSettings = {
+            ...settings,
+            seed: seed,
+            activeAnchorId: anchorInfo.id, 
+            activeAnchorRoot: anchorInfo.nativeRoot, 
+            sessionLickHistory: this.sessionLickHistory,
+            sessionAxiomHistory: this.sessionAxiomHistory, 
+            cloudAxioms: this.cloudAxiomPool,
+            isImprovising: isImprovising
+        };
+
+        fractalMusicEngine = new FractalMusicEngine(finalSettings, blueprint);
+        fractalMusicEngine.initialize(true); 
+        
+        const inheritedBpm = fractalMusicEngine.config.tempo;
+        if (inheritedBpm && inheritedBpm !== this.settings.bpm) {
+            this.settings.bpm = inheritedBpm;
+            self.postMessage({ type: 'BPM_SYNC', payload: inheritedBpm });
+        }
+        
+        this.bpmLocked = true; 
     },
 
     start() {
         if (this.isRunning) return;
-        
         this.isRunning = true;
         
         if (!fractalMusicEngine) {
@@ -98,15 +179,15 @@ const Scheduler = {
 
         const loop = () => {
             if (!this.isRunning) return;
-            this.tick();
-            this.loopId = setTimeout(loop, this.barDuration * 1000);
+            const nextDelay = this.tick();
+            this.loopId = setTimeout(loop, nextDelay);
         };
-        
         loop();
     },
 
     stop() {
         this.isRunning = false;
+        this.bpmLocked = false; 
         if (this.loopId) {
             clearTimeout(this.loopId);
             this.loopId = null;
@@ -114,132 +195,165 @@ const Scheduler = {
     },
     
     reset() {
-        if (this.isRunning) {
-            this.stop();
-        }
-        this.initializeEngine(this.settings);
-        if (this.settings.bpm > 0) {
-            this.start();
-        }
+        this.stop();
+        this.initializeEngine(this.settings, true);
+        this.start();
     },
 
     updateSettings(newSettings: Partial<WorkerSettings>) {
-       const needsRestart = this.isRunning && (newSettings.bpm !== undefined && newSettings.bpm !== this.settings.bpm);
-       const scoreChanged = newSettings.score && newSettings.score !== this.settings.score;
-       const moodChanged = newSettings.mood && newSettings.mood !== this.settings.mood;
-       const genreChanged = newSettings.genre && newSettings.genre !== this.settings.genre;
-       const wasNotInitialized = !fractalMusicEngine;
-       
-       if (needsRestart) this.stop();
-       
-       // Defensive update
-        this.settings = {
-            ...this.settings,
-            ...newSettings,
-            drumSettings: newSettings.drumSettings ? { ...this.settings.drumSettings, ...newSettings.drumSettings } : this.settings.drumSettings,
-            instrumentSettings: newSettings.instrumentSettings ? { ...this.settings.instrumentSettings, ...newSettings.instrumentSettings } : this.settings.instrumentSettings,
-            textureSettings: newSettings.textureSettings ? { ...this.settings.textureSettings, ...newSettings.textureSettings } : this.settings.textureSettings,
-        };
-
-
-       if (wasNotInitialized || scoreChanged || moodChanged || genreChanged) {
-           this.initializeEngine(this.settings);
-       } else if (fractalMusicEngine) {
-           fractalMusicEngine.updateConfig({
-               tempo: this.settings.bpm,
-               density: this.settings.density,
-               organic: this.settings.density,
-               drumSettings: this.settings.drumSettings,
-               lambda: 1.0 - (this.settings.density * 0.5 + 0.3),
-               mood: this.settings.mood,
-               genre: this.settings.genre,
-           });
+       if (this.bpmLocked && newSettings.bpm !== undefined) {
+           delete newSettings.bpm;
        }
+
+       const seedChanged = newSettings.seed !== undefined && newSettings.seed !== this.settings.seed;
+       const filterChanged = newSettings.selectedCompositionIds !== undefined && JSON.stringify(newSettings.selectedCompositionIds) !== JSON.stringify(this.settings.selectedCompositionIds);
+       const genreOrMoodChanged = (newSettings.genre && newSettings.genre !== this.settings.genre) || (newSettings.mood && newSettings.mood !== this.settings.mood);
+       const useHeritageChanged = newSettings.useHeritage !== undefined && newSettings.useHeritage !== this.settings.useHeritage;
+       const routeIndexChanged = newSettings.activeRouteIndex !== undefined && newSettings.activeRouteIndex !== this.settings.activeRouteIndex;
        
-       if (needsRestart) this.start();
+       const forceReset = this.awaitingDirective && (routeIndexChanged || seedChanged);
+       
+       this.settings = { ...this.settings, ...newSettings };
+       
+       if (seedChanged || genreOrMoodChanged || filterChanged || useHeritageChanged || routeIndexChanged || forceReset) {
+           this.bpmLocked = false; 
+           if (filterChanged || genreOrMoodChanged || routeIndexChanged) {
+               this.filterRotationIndex = 0;
+           } else if (seedChanged) {
+               this.filterRotationIndex++;
+           }
+
+           this.initializeEngine(this.settings, seedChanged || genreOrMoodChanged || forceReset);
+       } else if (fractalMusicEngine) {
+           fractalMusicEngine.updateConfig(this.settings);
+       }
     },
 
-    tick() {
-        if (!this.isRunning || !fractalMusicEngine) return;
+    updateCloudAxioms(axioms: any[]) {
+        const wasEmpty = this.cloudAxiomPool.length === 0;
+        this.cloudAxiomPool = axioms || [];
         
-        const density = this.settings.density;
-        let events: FractalEvent[] = [];
+        if (wasEmpty && this.cloudAxiomPool.length > 0 && this.settings.useHeritage) {
+            this.initializeEngine(this.settings, true);
+        } else if (fractalMusicEngine) {
+            fractalMusicEngine.updateConfig({ cloudAxioms: axioms } as any);
+        }
+    },
 
-        if (this.settings.score === 'neuro_f_matrix') {
-            events = fractalMusicEngine.evolve(this.barDuration);
-        } 
+    tick(): number {
+        if (!this.isRunning || !fractalMusicEngine) return 1000;
+
+        const totalBars = fractalMusicEngine.navigator?.totalBars || 144;
         
-        console.log(`[Worker] Tick ${this.barCount}. Generated ${events.length} events.`);
-        
-        self.postMessage({ type: 'SCORE_READY', events: events, barDuration: this.barDuration });
+        if (this.barCount >= totalBars) {
+             if (!this.awaitingDirective) {
+                 self.postMessage({ type: 'SUITE_TRANSITION' });
+                 this.bpmLocked = false;
+                 this.awaitingDirective = true;
+                 this.awaitingSince = Date.now();
+                 return 2000;
+             }
+             
+             if (Date.now() - this.awaitingSince > 4000) {
+                 this.filterRotationIndex++;
+                 this.settings.seed = generateTrueSeed();
+                 this.initializeEngine(this.settings, true);
+                 return 2000;
+             }
+             return 1000; 
+        }
+
+        let payload: any;
+        try {
+            payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
+            
+            if (payload.activeAxioms) {
+                Object.values(payload.activeAxioms).forEach((id: any) => {
+                    if (typeof id === 'string' && id !== 'none' && id.length > 5) {
+                        if (!this.sessionAxiomHistory.includes(id)) {
+                            this.sessionAxiomHistory.push(id);
+                            if (this.sessionAxiomHistory.length > 500) this.sessionAxiomHistory.shift();
+                        }
+                    }
+                });
+                fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
+            }
+        } catch (e) {
+            console.error('[Worker] Evolve Error:', e);
+            this.initializeEngine(this.settings, false);
+            return 1000;
+        }
+
+        const foundChord = fractalMusicEngine.suiteDNA?.harmonyTrack.find(chord => this.barCount >= chord.bar && this.barCount < chord.bar + chord.durationBars);
+        const currentRoot = foundChord?.rootNote || fractalMusicEngine.suiteDNA?.harmonyTrack[0].rootNote || 60;
+
+        const memorizedEvents = GeneticMemoryDecorator.fillGaps(
+            payload.events,
+            this.settings.genre,
+            payload.tension,
+            this.cloudAxiomPool,
+            currentRoot,
+            (this.settings.seed || 0) + this.barCount
+        );
+
+        const decoratedEvents = ShadowDrummer.decorate(
+            memorizedEvents,
+            this.barCount,
+            payload.tension,
+            this.settings.genre,
+            fractalMusicEngine.suiteDNA?.rhythmicFeel || 'straight'
+        );
+
+        self.postMessage({ 
+            type: 'SCORE_READY', 
+            payload: {
+                events: decoratedEvents,
+                instrumentHints: payload.instrumentHints || {},
+                barDuration: this.barDuration,
+                barCount: this.barCount,
+                totalBars: totalBars,
+                actualBpm: Math.round(this.settings.bpm),
+                seed: this.settings.seed,
+                beautyScore: payload.beautyScore,
+                trackName: payload.trackName || 'Generative',
+                sectionName: payload.sectionName || 'Sequence',
+                tension: payload.tension
+            }
+        });
 
         const currentTime = this.barCount * this.barDuration;
-        
-        if (this.settings.textureSettings.sparkles.enabled) {
-            if (shouldAddSparkle(currentTime, density)) {
+        const isProhibited = ['blues', 'cyber_blues', 'reggae'].includes(this.settings.genre);
+
+        if (!isProhibited && this.settings.textureSettings.sparkles.enabled) {
+            if (shouldAddSparkle(currentTime, this.settings.density)) {
                  self.postMessage({ type: 'sparkle', time: 0 });
                  lastSparkleTime = currentTime;
             }
         }
-        
-        if (this.settings.textureSettings.pads.enabled) {
-            const currentStyle = this.settings.score;
-            if (currentStyle !== lastPadStyle) {
-                 const padName = PADS_BY_STYLE[currentStyle];
-                 if (padName) {
-                    const delay = this.barCount === 0 ? 1 : 0;
-                    self.postMessage({ type: 'pad', padName: padName, time: delay });
-                 }
-                lastPadStyle = currentStyle;
-            }
-        }
 
         this.barCount++;
+        return this.barDuration * 1000;
     }
 };
 
-// --- MessageBus (The "Kafka" entry point) ---
-self.onmessage = async (event: MessageEvent) => {
-    if (!event.data || !event.data.command) {
-        return;
-    }
-    
+self.onmessage = (event: MessageEvent) => {
+    if (!event.data || !event.data.command) return;
     const { command, data } = event.data;
-
     try {
         switch (command) {
-            case 'init':
-                Scheduler.updateSettings(data);
-                Scheduler.initializeEngine(data);
+            case 'init': 
+                Scheduler.settings = { ...Scheduler.settings, ...data }; 
+                if (data.sessionLickHistory) Scheduler.sessionLickHistory = data.sessionLickHistory;
+                if (data.sessionAxiomHistory) Scheduler.sessionAxiomHistory = data.sessionAxiomHistory;
+                if (data.playedTrackHistory) Scheduler.playedTrackHistory = data.playedTrackHistory.map((h: any) => normalizeStr(String(h)));
                 break;
-            
-            case 'start':
-                Scheduler.start();
-                break;
-                
-            case 'stop':
-                Scheduler.stop();
-                break;
-
-            case 'reset':
-                Scheduler.reset();
-                break;
-
-            case 'update_settings':
-                Scheduler.updateSettings(data);
-                break;
-                
-            case 'external_impulse':
-                if (fractalMusicEngine) {
-                    fractalMusicEngine.generateExternalImpulse();
-                }
-                break;
-
-            default:
-                 // No-op for unknown commands
-                 break;
+            case 'start': Scheduler.start(); break;
+            case 'stop': Scheduler.stop(); break;
+            case 'reset': Scheduler.reset(); break;
+            case 'update_settings': Scheduler.updateSettings(data); break;
+            case 'update_cloud_axioms': Scheduler.updateCloudAxioms(data); break; 
         }
     } catch (e) {
-        self.postMessage({ type: 'error', error: e instanceof Error ? e.message : String(e) });
+        self.postMessage({ type: 'error', error: String(e) });
     }
 };

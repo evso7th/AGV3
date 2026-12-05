@@ -1,15 +1,6 @@
 /**
- * @fileOverview Reggae Brain V29.0 — "Dub Jazz & Authentic Off-Beat Standard".
- * @version V29.0
- * @updated 2026-12-05
- * 
- * #ЗАЧЕМ: Реформа Reggae / Dub с интеграцией лучших практик блюза V88 и джазовым акцентом (Dub Jazz):
- * - Полное исключение заезженных 1-к-1 цитат (никаких штампов 'I Shot The Sheriff') в пользу изысканной джазовой гармонии (m7, maj9, m11, 7alt).
- * - "Call & Response" и "Shadow Support": клавишный и гитарный диалог, отвечая на соло органным джазовым сканком и клавишной тенью (Dub Echoes).
- * - Интерактивный даб-бас (renderDubWalkingBass / renderDubBassFill): глубинное суб-звучание с хроматическими ходами и триольными филлами во время пауз солиста.
- * - Живой риддим и сбивки (renderReggaeGroove): One Drop / Steppers с вариативными сбивками на бонго, тимбалесах и снейр-римшотах.
- * - Мягкая гигиена тишины (consecutiveEmptyMelodyBars): автосброс блокировки только при 8 тактах полной тишины.
- * - Полная поддержка типов TypeScript без единой ошибки.
+ * @fileOverview Reggae Brain V30.0 — "Purity Protocol".
+ * #ЗАЧЕМ: Запрет на использование SFX и Sparkles.
  */
 
 import type {
@@ -39,23 +30,7 @@ import {
 } from './music-theory';
 import { DRUM_KITS } from './assets/drum-kits';
 
-const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
-  epic: 'light', joyful: 'light', enthusiastic: 'light',
-  dreamy: 'neutral', contemplative: 'neutral', calm: 'neutral',
-  melancholic: 'dark', dark: 'dark', anxious: 'dark', gloomy: 'dark'
-};
-
 const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
-export interface ReggaeBrainConfig {
-    seed?: number;
-    mood?: Mood;
-    genre?: Genre;
-    useHeritage?: boolean;
-    isImprovising?: boolean;
-    cloudAxioms?: any[];
-    activeAnchorId?: string | null;
-}
 
 export class ReggaeBrain {
     private seed: number;
@@ -85,11 +60,9 @@ export class ReggaeBrain {
     private currentMutationType: string = 'none';
     private microTransposition: number = 0;
     private currentTransposition: number = 0; 
-    private lickHistory: string[] = [];
     private sessionAxiomHistory: string[] = [];
     private consecutiveEmptyMelodyBars: number = 0;
 
-    // #ЗАЧЕМ: Вельветовый Стандарт. Ограничение 4-й октавой.
     private readonly MELODY_CEILING = 71;
 
     constructor(seed: number = 1337, mood: Mood = 'calm', genre: Genre = 'reggae', useHeritage: boolean = true) {
@@ -304,7 +277,6 @@ export class ReggaeBrain {
             } else {
                 m = this.renderGapFiller(epoch, resChord, tension);
                 this.consecutiveEmptyMelodyBars++;
-                // #МЯГКАЯ_ГИГИЕНА: Автосброс блокировки только при 8 тактах полной тишины (2 квадрата)
                 if (this.consecutiveEmptyMelodyBars >= 8) {
                     this.soloistBusyUntilBar = epoch;
                     this.consecutiveEmptyMelodyBars = 0;
@@ -373,9 +345,6 @@ export class ReggaeBrain {
             usedTargetLayers.add('harmony');
         }
 
-        // 6. ATMOSPHERIC / DUB FX
-        events.push(...this.renderAtmosphericEvents(epoch, tension));
-
         events.forEach(e => {
             if (!e.params) e.params = {};
             e.params.tension = tension;
@@ -398,7 +367,6 @@ export class ReggaeBrain {
         const events: FractalEvent[] = [];
         const isFourthBar = (epoch % 4 === 3);
 
-        // One Drop: Kick & Snare on Beat 3 (tick 6)
         events.push({
             type: kit.kick[0], note: 36, time: 6 * TICK_TO_BEAT, duration: 0.2, weight: 1.1,
             technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
@@ -415,33 +383,67 @@ export class ReggaeBrain {
             });
         }
 
-        // Hi-Hat Offbeats (1.5, 4.5, 7.5, 10.5 ticks)
         [1.5, 4.5, 7.5, 10.5].forEach(t => {
             events.push({
-                type: kit.hihat[0], note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.75,
-                technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
+                type: kit.hihat[0], note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.35,
+                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing
             });
         });
 
-        // Interactive Fills in pauses / end of square
+        [1.5, 4.5, 7.5, 10.5].forEach((t, i) => {
+            const percSample = (i % 2 === 0) ? 'perc-003' : 'perc-005';
+            events.push({
+                type: percSample as any, note: 60, time: t * TICK_TO_BEAT, duration: 0.15, weight: 0.32,
+                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing, pan: (i % 2 === 0 ? -0.35 : 0.35)
+            });
+        });
+
+        if (tension > 0.3 || isSoloistResting) {
+            const syncTicks = [3.0, 9.0];
+            syncTicks.forEach((t, i) => {
+                const percSample = i === 0 ? 'perc-001' : 'perc-007';
+                events.push({
+                    type: percSample as any, note: 62, time: t * TICK_TO_BEAT, duration: 0.2, weight: 0.42,
+                    technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing, pan: (i === 0 ? 0.4 : -0.4)
+                });
+            });
+        }
+
         if (isFourthBar || isSoloistResting) {
-            const fillType = calculateMusiNum(epoch, 7, this.seed, 3);
+            const fillType = calculateMusiNum(epoch, 7, this.seed, 4);
             if (fillType === 0) {
-                // Timbales / Rimshot Roll
                 [9.0, 9.75, 10.5, 11.25].forEach((t, idx) => {
                     events.push({
                         type: 'drum_snare_ghost_note', note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
-                        weight: 0.5 + (idx * 0.12), technique: 'ghost' as Technique,
+                        weight: 0.45 + (idx * 0.1), technique: 'ghost' as Technique,
                         dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing, pan: -0.4 + (idx * 0.25)
                     });
                 });
             } else if (fillType === 1) {
-                // Bongo / Percussion Accents
+                const percCascade = ['perc-001', 'perc-002', 'perc-004'];
                 [7.5, 9.0, 10.5].forEach((t, idx) => {
                     events.push({
-                        type: 'perc-001', note: 60, time: t * TICK_TO_BEAT, duration: 0.2,
-                        weight: 0.7 + (idx * 0.1), technique: 'hit' as Technique,
-                        dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing, pan: 0.5
+                        type: percCascade[idx] as any, note: 60, time: t * TICK_TO_BEAT, duration: 0.2,
+                        weight: 0.5 + (idx * 0.1), technique: 'hit' as Technique,
+                        dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing, pan: -0.5 + (idx * 0.5)
+                    });
+                });
+            } else if (fillType === 2) {
+                const tubeCascade = ['perc-005', 'perc-008', 'perc-012'];
+                [7.5, 9.0, 10.5].forEach((t, idx) => {
+                    events.push({
+                        type: tubeCascade[idx] as any, note: 64, time: t * TICK_TO_BEAT, duration: 0.2,
+                        weight: 0.55, technique: 'hit' as Technique,
+                        dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing, pan: 0.3 * (idx % 2 === 0 ? 1 : -1)
+                    });
+                });
+            } else if (fillType === 3) {
+                [9.0, 10.5].forEach((t, idx) => {
+                    const sample = idx === 0 ? 'perc-007' : 'perc-010';
+                    events.push({
+                        type: sample as any, note: 58, time: t * TICK_TO_BEAT, duration: 0.25,
+                        weight: 0.6, technique: 'hit' as Technique,
+                        dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing, pan: 0.2
                     });
                 });
             }
@@ -453,12 +455,11 @@ export class ReggaeBrain {
     private renderJazzDubSkank(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): FractalEvent[] {
         const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
         const isMinor = chord.chordType === 'minor';
-        // Изысканные джазовые аккордовые надстройки (m7/m9 или maj7/maj9) вместо плоских триад
         const intervals = isMinor ? [3, 7, 10, 14] : [4, 7, 11, 14];
         const events: FractalEvent[] = [];
         
         const isSoloistBusy = melodyEvents.length > 3;
-        const ticks = isSoloistBusy ? [3, 9] : [3, 6, 9]; // Chop on beats 2 & 4 or 2, 3, 4
+        const ticks = isSoloistBusy ? [3, 9] : [3, 6, 9]; 
 
         ticks.forEach(t => {
             intervals.forEach(interval => {
@@ -466,7 +467,7 @@ export class ReggaeBrain {
                     type: 'accompaniment',
                     note: this.constrainAccompanimentOctave(root + interval),
                     time: t * TICK_TO_BEAT,
-                    duration: 0.25 * TICK_TO_BEAT, // Короткий, сухой джаз-сканк (chop)
+                    duration: 0.25 * TICK_TO_BEAT, 
                     weight: 0.65 + (tension * 0.15),
                     technique: 'hit' as Technique,
                     dynamics: 'mf' as Dynamics,
@@ -485,7 +486,6 @@ export class ReggaeBrain {
         const third = isMinor ? 3 : 4;
         const fifth = 7;
 
-        // Изысканный джаз-даб ход с затактовой репликой и пропуском 1-й доли
         const barPattern = epoch % 4;
         let notesConfig: { t: number, n: number, d: number }[] = [];
 
@@ -517,7 +517,6 @@ export class ReggaeBrain {
         const fillScale = isMinor ? [0, 3, 5, 7, 10, 12] : [0, 4, 5, 7, 9, 12];
         const events: FractalEvent[] = [];
 
-        // Триольный даб-филл на 3-ю и 4-ю доли
         [7.5, 9.0, 10.5].forEach((t, i) => {
             events.push({
                 type: 'bass',
@@ -600,7 +599,6 @@ export class ReggaeBrain {
         const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
         const isMinor = chord.chordType === 'minor';
         
-        // Dub Echoes / Shadow Support: если гитарист играет, клавишник аккуратно зеркалит терцию/нону на затакте
         const events: FractalEvent[] = [];
         if (melodyEvents.length > 0) {
             melodyEvents.forEach((m, idx) => {
@@ -608,7 +606,7 @@ export class ReggaeBrain {
                     events.push({
                         type: 'pianoAccompaniment',
                         note: this.wrapMelody(m.note + (isMinor ? 3 : 4)),
-                        time: m.time + (0.25 * TICK_TO_BEAT), // Мягкое даб-эхо через четверть доли
+                        time: m.time + (0.25 * TICK_TO_BEAT), 
                         duration: 0.4 * TICK_TO_BEAT,
                         weight: 0.5, technique: 'hit' as Technique,
                         dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing
@@ -618,7 +616,6 @@ export class ReggaeBrain {
             return { style: 'Dub Shadow Echoes', events };
         }
 
-        // Если гитара молчит: тихий джаз-укол пианино на 10.5 тик
         const rawNote = root + (isMinor ? 3 : 4);
         return {
             style: 'Dub Offbeat Accent',
@@ -649,27 +646,6 @@ export class ReggaeBrain {
         return events;
     }
 
-    private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
-        const events: FractalEvent[] = [];
-        const prob = 0.22 + (tension * 0.15);
-
-        if (this.random.next() < prob) {
-            events.push({
-                type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.0,
-                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-                params: { category: 'ambient_common', genre: this.genre, mood: this.mood }
-            });
-        }
-        if (this.random.next() < (prob - 0.05)) {
-            events.push({
-                type: 'sfx', note: 60, time: 0.5 + this.random.next() * 3.0, duration: 4.0, weight: 1.1,
-                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-                params: { mood: this.mood, genre: this.genre, rules: { categories: [{ name: 'bongo', weight: 0.7 }, { name: 'voice', weight: 0.3 }] } }
-            });
-        }
-        return events;
-    }
-
-    private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
+    private constrainBassOctave(n: number): number { let v = n; while (v > 47) n -= 12; while (v < 31) n += 12; return v; }
+    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
 }

@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V3.4 — "Heritage Priority & Fixed Bass".
-#ЗАЧЕМ: Исправление исчезновения баса и приоритет хинтов аксиом.
+@fileOverview Cyber Blues Brain V3.5 — "Purity Protocol".
+#ЗАЧЕМ: Запрет на использование SFX и Sparkles.
 */
 import {
   FractalEvent,
@@ -9,7 +9,6 @@ import {
   Mood,
   SuiteDNA,
   NavigationInfo,
-  BluesCognitiveState,
   InstrumentPart,
   Genre
 } from '@/types/music';
@@ -18,15 +17,14 @@ import {
   decompressCompactPhrase,
   calculateMusiNum,
   normalizeStr,
-  repairLegacyPhrase,
-  invertPhrase,
-  retrogradePhrase,
-  applyRhythmicJitter,
   mergeIdenticalNotes,
   keyToMidiRoot,
   resolveSemanticTimbre,
   TICKS_PER_BAR,
-  TICK_TO_BEAT
+  TICK_TO_BEAT,
+  invertPhrase,
+  retrogradePhrase,
+  applyRhythmicJitter
 } from './music-theory';
 import { ShadowBassist } from './shadow-bassist';
 
@@ -152,10 +150,8 @@ export class CyberBluesBrain {
     const events: FractalEvent[] = [];
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    // --- 1. DRUMS & TEXTURES ---
+    // --- 1. DRUMS (TEXTURES PROHIBITED) ---
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension));
-    if (hints.sfx) events.push(...this.renderIndustrialSfx(epoch, tension));
-    if (hints.sparkles) events.push(...this.renderIndustrialSparkles(epoch, tension));
 
     // --- 2. ACCOMPANIMENT ---
     const allAccompEvents: FractalEvent[] = [];
@@ -186,7 +182,7 @@ export class CyberBluesBrain {
         instrumentOverrides.harmony = 'guitarChords'; 
     }
 
-    // --- 4. BASS (SHADOW BASSIST) ---
+    // --- 4. BASS ---
     if (hints.bass) {
         let heritageBass: FractalEvent[] = [];
         if (this.currentBassOffsets.length > 0) {
@@ -195,7 +191,6 @@ export class CyberBluesBrain {
             let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({...n, t: n.t - barOffset}));
             heritageBass = notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(resChord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick', params: { drive: 0.6 } }));
         }
-        // ShadowBassist render ensures bass is never empty and follows the groove
         const finalBass = ShadowBassist.render(allAccompEvents, heritageBass, this.renderHeavyRiffBass(resChord, epoch, tension), (n) => this.constrainBassOctave(n));
         events.push(...finalBass);
     }
@@ -224,28 +219,9 @@ export class CyberBluesBrain {
         instrumentOverrides,
         activeAxioms: {
             melody: this.currentAxiomId || 'none',
-            bass: this.currentBassTheme ? 'heritage' : 'heavy-riff'
+            bass: this.currentBassAxiom.length > 0 ? 'heritage' : 'heavy-riff'
         }
     };
-  }
-
-  private renderIndustrialSfx(epoch: number, tension: number): FractalEvent[] {
-    const prob = 0.1;
-    if (calculateMusiNum(epoch, 31, this.seed, 100) / 100 > prob) return [];
-    return [{
-      type: 'sfx', note: 60, time: calculateMusiNum(epoch, 7, this.seed, 4) * TICK_TO_BEAT, duration: 2.0, weight: 0.7,
-      technique: 'hit', dynamics: 'p', phrasing: 'legato',
-      params: { category: tension > 0.6 ? 'laser' : 'voice' }
-    }];
-  }
-
-  private renderIndustrialSparkles(epoch: number, tension: number): FractalEvent[] {
-    const prob = 0.2;
-    if (calculateMusiNum(epoch, 37, this.seed, 100) / 100 > prob) return [];
-    return [{
-      type: 'sparkle', note: 60, time: calculateMusiNum(epoch, 11, this.seed, 4) * TICK_TO_BEAT, duration: 1.5, weight: 0.6,
-      technique: 'hit', dynamics: 'p', phrasing: 'legato'
-    }];
   }
 
   private applyMutationLogic(phrase: any[]): any[] {
@@ -271,7 +247,7 @@ export class CyberBluesBrain {
         return [0, 6].map(t => ({
             type: 'harmony', note: this.constrainBassOctave(root + 24),
             time: t * TICK_TO_BEAT, duration: 5.0 * TICK_TO_BEAT, weight,
-            technique: 'hit', dynamics: 'mf', phrasing: 'legate' as any, chordName,
+            technique: 'hit', dynamics: 'mf', phrasing: 'legato' as any, chordName,
             params: { drive: 0.4 }
         }));
     }
