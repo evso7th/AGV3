@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V37.2 — "Atmosphere Activation".
- * #ЗАЧЕМ: Хирургическая активация SFX (0.1) и Sparkles (0.2).
+ * @fileOverview Psybient / Neurospace Brain V38.0 — "Master Riddim Protocol".
+ * #ЗАЧЕМ: ПЛАН №3800. Глубокая реформа ударных: приоритет аксиом + вариативный трансовый бит.
  */
 
 import type {
@@ -56,7 +56,6 @@ export class PsybientBrain {
     private useHeritage: boolean;
     private isImprovising: boolean = false;
     
-    // #ЗАЧЕМ: ПЛАН №3512. Активация слоев.
     public enableSfx: boolean = true;
     public enableSparkles: boolean = true;
 
@@ -74,6 +73,7 @@ export class PsybientBrain {
     private currentTimeScale: number = 1;
     private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
     private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
+    private currentDrumAxioms: { phrase: any[], role: string, id: string }[] = [];
 
     private soloistBusyUntilBar: number = -1;
     private soloistRestingUntilBar: number = -1;
@@ -149,6 +149,7 @@ export class PsybientBrain {
         this.currentAccompAxioms = [];
         this.currentBassTheme = null;
         this.currentTheme = null;
+        this.currentDrumAxioms = [];
 
         if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
 
@@ -210,10 +211,16 @@ export class PsybientBrain {
                         this.currentTheme = { phrase: mPhrase, startBar: epoch, endBar: epoch + baseBars, id: selected.id };
 
                         const cid = normalizeStr(selected.compositionId);
+                        
+                        // Sibling Recovery: Bass
                         const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                         if (bassSibling) {
                             this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + baseBars, id: bassSibling.id };
                         }
+
+                        // Sibling Recovery: Drums
+                        const drumSiblings = poolToUse.filter(ax => ax.role.toLowerCase().includes('drums') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                        this.currentDrumAxioms = drumSiblings.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
 
                         const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                         this.currentAccompAxioms = accompSiblings.map(ax => ({
@@ -277,14 +284,31 @@ export class PsybientBrain {
 
         const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
         const resChord = { ...currentChord, rootNote: resRoot };
-        const kit = DRUM_KITS.ambient?.melancholic || DRUM_KITS.reggae?.standard;
 
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
+        // --- 1. DRUMS Overhaul (Heritage + Varied Generative) ---
         if (hints.drums) {
-            events.push(...this.renderPsybientGroove(epoch, tension, kit, isSoloistResting));
+            if (this.currentDrumAxioms.length > 0) {
+                // Play from Heritage Sibling
+                const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
+                    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
+                    const barOffset = localBar * TICKS_PER_BAR;
+                    return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
+                        .map(n => ({
+                            type: n.role.includes('kick') ? 'drum_kick_reso' : (n.role.includes('snare') ? 'drum_snare' : 'drum_25693__walter_odington__hackney-hat-1'), 
+                            note: 36, time: (n.t - barOffset) * TICK_TO_BEAT,
+                            duration: 0.1, weight: 0.85, technique: 'hit' as Technique,
+                            dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
+                        }));
+                });
+                events.push(...axiomEvents as FractalEvent[]);
+            } else {
+                // Play varied Generative Trance Beat with Rock Accents
+                events.push(...this.renderVariedTranceBeat(epoch, tension, isSoloistResting, navInfo.isPartTransition));
+            }
         }
 
         if (hints.accompaniment) {
@@ -302,6 +326,8 @@ export class PsybientBrain {
             }
             if (this.currentPreferredInstrument) {
                 instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'psybient' as Genre);
+            } else {
+                instrumentOverrides.melody = resolveSemanticTimbre('synth', tension, 'melody', 'psybient' as Genre);
             }
             m.forEach(e => e.pan = -0.15);
             events.push(...m);
@@ -339,36 +365,69 @@ export class PsybientBrain {
             mutationType: this.currentMutationType,
             newBpm,
             instrumentOverrides,
-            activeAxioms: { melody: this.currentTheme ? this.currentTheme.id : 'Neurospace Flow' },
+            activeAxioms: { 
+                melody: this.currentTheme ? this.currentTheme.id : 'Neurospace Flow',
+                drums: this.currentDrumAxioms.length > 0 ? 'Heritage Sibling' : 'Varied Gen'
+            },
             narrative: `Psybient Landscape: ${this.currentLandscapeName} (${this.currentTrackName})`
         };
     }
 
-    private renderPsybientGroove(epoch: number, tension: number, kit: any, isSoloistResting: boolean): FractalEvent[] {
+    /**
+     * #ЗАЧЕМ: ПЛАН №3800. Вариативный трансовый бит с роковыми акцентами.
+     * Использует богатую "кухню" перкуссии и глубокий блюзовый кик.
+     */
+    private renderVariedTranceBeat(epoch: number, tension: number, isResting: boolean, isTransition: boolean): FractalEvent[] {
         const events: FractalEvent[] = [];
-        events.push({
-            type: kit.kick?.[0] || 'drum_kick_soft', note: 36, time: 0, duration: 0.25, weight: 1.1,
-            technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
-        });
-        if (tension > 0.4 || epoch % 2 === 1) {
+        const patternSeed = calculateMusiNum(epoch, 13, this.seed, 8); // 8 разных паттернов
+        
+        // 1. KICK (Foundation)
+        // Всегда на 1, 3 (база). На высоком напряжении - каждые четверти.
+        const kickTicks = (tension > 0.6 || isTransition) ? [0, 3, 6, 9] : [0, 6];
+        kickTicks.forEach(t => {
             events.push({
-                type: kit.kick?.[0] || 'drum_kick_soft', note: 36, time: 6 * TICK_TO_BEAT, duration: 0.2, weight: 0.9,
-                technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
+                type: 'drum_kick_reso', note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.15,
+                technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+            });
+        });
+
+        // 2. SNARE (Rock Accents)
+        // Плотные акценты на 3 и 9 тиках (2 и 4 доли).
+        const snareTicks = [3, 9];
+        snareTicks.forEach(t => {
+            const isHeavy = tension > 0.5 || isTransition;
+            events.push({
+                type: isHeavy ? 'drum_snare' : 'drum_snare_ghost_note',
+                note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: isHeavy ? 1.1 : 0.7,
+                technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+            });
+        });
+
+        // 3. HI-HATS & PERCUSSION (The Kitchen)
+        // 16-е рисунки, меняющиеся каждые 4 такта.
+        for (let t = 0; t < 12; t += 1.5) {
+            const isOffBeat = (t % 3 !== 0);
+            const prob = isOffBeat ? 0.8 : 0.4;
+            if (calculateMusiNum(epoch + t, 17, this.seed, 100) < (prob * 100)) {
+                // Чередуем разные хэты и перкуссию из "кухни"
+                const percIdx = calculateMusiNum(epoch + t, 11, this.seed, 15) + 1;
+                const type = isOffBeat ? 'drum_open_hh_top2' : `perc-0${percIdx.toString().padStart(2, '0')}`;
+                events.push({
+                    type: type as any, note: 42, time: t * TICK_TO_BEAT, duration: 0.1, 
+                    weight: isOffBeat ? 0.55 : 0.35, 
+                    technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing
+                });
+            }
+        }
+
+        // 4. CRASH & TRANSITIONS
+        if (isTransition || (epoch % 16 === 0 && tension > 0.7)) {
+            events.push({
+                type: 'drum_crash2', note: 49, time: 0, duration: 3.0, weight: 1.2,
+                technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
             });
         }
-        [3, 9].forEach(t => {
-            events.push({
-                type: kit.snare?.[0] || 'drum_snare_ghost_note', note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: 0.85,
-                technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
-            });
-        });
-        const hatTicks = [1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5];
-        hatTicks.forEach(t => {
-            events.push({
-                type: 'drum_closed_hi_hat_ghost', note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.32,
-                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing
-            });
-        });
+
         return events;
     }
 
@@ -483,7 +542,6 @@ export class PsybientBrain {
         const events: FractalEvent[] = [];
         if (!this.enableSfx && !this.enableSparkles) return events;
         
-        // #ЗАЧЕМ: ПЛАН №3512. Узаконенные вероятности.
         const sfxProb = 0.1;
         const sparkleProb = 0.2;
 
