@@ -7,6 +7,7 @@ import { TranceBrain } from './trance-brain';
 import { ReggaeBrain } from './reggae-brain';
 import { DarkFoundryBrain } from './dark-foundry-brain';
 import { CyberBluesBrain } from './cyber-blues-brain';
+import { PsybientBrain } from './psybient-brain';
 import { generateSuiteDNA, createHarmonyAxiom, pickWeightedDeterministic, resolveSemanticTimbre, normalizeStr } from './music-theory';
 import { MelancholicMinorK } from './resonance-matrices';
 
@@ -58,8 +59,8 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V50.1 — "Selective Purity".
- * #ЗАЧЕМ: Исключение Cyber Blues из запрета на текстуры.
+ * @fileOverview Fractal Music Engine V50.2 — "Neurospace Restoration".
+ * #ЗАЧЕМ: Официальное использование PsybientBrain для жанра Neuro Space.
  */
 export class FractalMusicEngine {
   public config: EngineConfig;
@@ -74,6 +75,7 @@ export class FractalMusicEngine {
   private cyberBluesBrain: CyberBluesBrain | null = null;
   private ambientBrain: AmbientBrain | null = null;
   private tranceBrain: TranceBrain | null = null;
+  private psybientBrain: PsybientBrain | null = null;
   private reggaeBrain: ReggaeBrain | null = null;
   private foundryBrain: DarkFoundryBrain | null = null;
   private previousChord: GhostChord | null = null;
@@ -105,7 +107,7 @@ export class FractalMusicEngine {
           const axiomHistory = this.config.sessionAxiomHistory || [];
           const selectedIds = this.config.selectedCompositionIds;
 
-          const brains = [this.bluesBrain, this.cyberBluesBrain, this.ambientBrain, this.tranceBrain, this.reggaeBrain, this.foundryBrain];
+          const brains = [this.bluesBrain, this.cyberBluesBrain, this.ambientBrain, this.tranceBrain, this.psybientBrain, this.reggaeBrain, this.foundryBrain];
           brains.forEach(b => b?.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds));
       }
 
@@ -159,30 +161,34 @@ export class FractalMusicEngine {
     const axiomHistory = this.config.sessionAxiomHistory || [];
     const selectedIds = this.config.selectedCompositionIds;
 
+    // Сброс всех мозгов
+    this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; 
+    this.tranceBrain = null; this.psybientBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
+
     if (this.config.genre === 'blues') {
         this.bluesBrain = new BluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.bluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
-        this.cyberBluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
     } else if (this.config.genre === 'cyber_blues') {
         this.cyberBluesBrain = new CyberBluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.cyberBluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
-        this.bluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
-    } else if (this.config.genre === 'psybient') {
-        this.tranceBrain = new TranceBrain(this.config.seed, this.config.mood, this.config.genre, useH);
-        this.tranceBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
-        this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
+    } else if (this.config.genre === 'psybient' || this.config.genre === 'trance') {
+        // #ЗАЧЕМ: Для Neurospace (psybient) используем специальный ландшафтный мозг.
+        if (this.config.genre === 'psybient') {
+            this.psybientBrain = new PsybientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
+            this.psybientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
+        } else {
+            this.tranceBrain = new TranceBrain(this.config.seed, this.config.mood, this.config.genre, useH);
+            this.tranceBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
+        }
     } else if (this.config.genre === 'reggae') {
         this.reggaeBrain = new ReggaeBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.reggaeBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
-        this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.foundryBrain = null;
     } else if (this.config.genre === 'foundry') {
         this.foundryBrain = new DarkFoundryBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
-        this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; this.tranceBrain = null; this.reggaeBrain = null;
     } else {
         this.ambientBrain = new AmbientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
-        this.bluesBrain = null; this.cyberBluesBrain = null; this.tranceBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
     }
 
     this.config.tempo = this.suiteDNA.baseTempo;
@@ -254,13 +260,11 @@ export class FractalMusicEngine {
     const activeLayers = navInfo.currentPart.layers || {};
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
     
-    // #ЗАЧЕМ: ПЛАН №3510. Запрет на текстуры для Блюза и Регги. (Cyber Blues разрешен).
     const isProhibitedGenre = ['blues', 'reggae'].includes(this.config.genre);
 
     Object.keys(activeLayers).forEach(layer => {
         const part = layer as InstrumentPart;
         
-        // --- PROHIBITION GUARD ---
         if (isProhibitedGenre && (part === 'sparkles' || part === 'sfx')) return;
 
         if (activeLayers[part] && !this.activatedParts.has(part)) {
@@ -314,7 +318,9 @@ export class FractalMusicEngine {
     this.previousChord = currentChord;
 
     let result: any;
-    if (this.config.genre === 'psybient' && this.tranceBrain) {
+    if (this.config.genre === 'psybient' && this.psybientBrain) {
+        result = this.psybientBrain.generateBar(this.epoch, currentChord, navInfo, this.suiteDNA, instrumentHints);
+    } else if (this.config.genre === 'trance' && this.tranceBrain) {
         result = this.tranceBrain.generateBar(this.epoch, currentChord, navInfo, this.suiteDNA, instrumentHints);
     } else if (this.config.genre === 'reggae' && this.reggaeBrain) {
         result = this.reggaeBrain.generateBar(this.epoch, currentChord, navInfo, this.suiteDNA, instrumentHints);

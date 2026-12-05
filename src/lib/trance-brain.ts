@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.1 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
+ * @fileOverview Trance Brain V36.2 — "Unified Signature Protocol".
+ * #ЗАЧЕМ: Исправление рассинхрона аргументов и добавление хранилища аксиом.
  */
 
 import type {
@@ -49,7 +49,11 @@ export class TranceBrain {
   private genre: Genre = 'psybient';
   private rng: SeededRNG;
 
+  private useHeritage: boolean = true;
+  private cloudAxioms: any[] = [];
+  private activeAnchorId: string | null = null;
   private sessionAnchorId: string | null = null;
+
   private currentTrackName: string = 'Trance State';
   private currentMutationType: string = 'none';
 
@@ -72,17 +76,8 @@ export class TranceBrain {
     this.seed = seed;
     this.mood = mood;
     this.genre = genre;
+    this.useHeritage = useHeritage;
     this.rng = new SeededRNG(seed);
-    this.reseed(seed, mood, { useHeritage });
-  }
-
-  public reseed(seed: number, mood: Mood = 'calm', config: any = {}) {
-    this.seed = seed;
-    this.mood = mood;
-    this.rng = new SeededRNG(seed);
-    this.sessionAnchorId = null;
-    this.sessionAxiomHistory = [];
-    this.soloistBusyUntilBar = -1;
   }
 
   /**
@@ -95,9 +90,13 @@ export class TranceBrain {
     axiomHistory: string[], 
     selectedCompositionIds?: string[]
   ) {
+    this.cloudAxioms = axioms || [];
+    this.useHeritage = useHeritage ?? true;
     this.sessionAxiomHistory = axiomHistory || [];
-    if (activeAnchorId !== undefined) this.sessionAnchorId = activeAnchorId;
-    if (axioms && axioms.length > 0) {
+    if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
+    if (this.activeAnchorId === null) this.sessionAnchorId = null;
+    
+    if (this.cloudAxioms.length > 0 && this.useHeritage) {
         this.soloistBusyUntilBar = -1;
     }
   }
@@ -116,22 +115,36 @@ export class TranceBrain {
     return note;
   }
 
-  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
+  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
     if (totalBars <= 0) return 0;
     const progress = Math.abs(epoch - startEpoch);
     return progress % totalBars;
   }
 
+  private phraseBarCount(phrase: any[]): number {
+    if (!phrase || phrase.length === 0) return 4;
+    const maxT = Math.max(...phrase.map(n => n.t || 0));
+    return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1);
+  }
+
   private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
     this.currentAxiom = []; this.currentBassAxiom = []; this.currentAccompAxioms = [];
-    const pool = (dna.cloudAxioms || []).filter(ax => ax.ignored !== true);
+    
+    if (!this.useHeritage) return;
+    const pool = this.cloudAxioms.filter(ax => ax.ignored !== true);
     if (pool.length === 0) return;
 
-    let effectiveAnchor = dna.activeAnchorId ? normalizeStr(dna.activeAnchorId) : this.sessionAnchorId;
+    let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
     const filteredPool = effectiveAnchor ? pool.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-        : pool.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).some(g => ['trance', 'psybient'].includes(String(g).toLowerCase())));
+        : pool.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).some(g => ['trance', 'psybient', 'neurospace'].includes(String(g).toLowerCase())));
 
     if (filteredPool.length > 0) {
+      if (!effectiveAnchor) {
+          const firstChoice = filteredPool[calculateMusiNum(this.seed + epoch, 17, 0, filteredPool.length)];
+          this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
+          effectiveAnchor = this.sessionAnchorId;
+      }
+
       const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
       if (selected) {
         this.sessionAxiomHistory.push(selected.id);
@@ -160,12 +173,15 @@ export class TranceBrain {
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
 
+    const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+    const mosaicBar = this.getMosaicIndex(epoch, epoch % ensembleTotalBars, ensembleTotalBars);
+
     if (hints.bass) {
-      const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension) : this.renderTranceBass(resChord, epoch);
+      const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderTranceBass(resChord, epoch);
       events.push(...b);
     }
     if (hints.melody) {
-      const m = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension) : this.renderTranceLead(resChord, epoch);
+      const m = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, mosaicBar) : this.renderTranceLead(resChord, epoch);
       events.push(...m);
     }
     return { events, tension, trackName: this.currentTrackName };
@@ -185,19 +201,21 @@ export class TranceBrain {
     }));
   }
 
-  private renderHeritageBass(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-    const barOffset = (epoch % 4) * TICKS_PER_BAR;
-    return this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({
+  private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassAxiom);
+    const offset = localBar * TICKS_PER_BAR;
+    return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
       type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-      time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'hit' as Technique
+      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'hit' as Technique
     }));
   }
 
-  private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-    const barOffset = (epoch % 4) * TICKS_PER_BAR;
-    return this.currentAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({
+  private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentAxiom);
+    const offset = localBar * TICKS_PER_BAR;
+    return this.currentAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
       type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-      time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as Technique
+      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as Technique
     }));
   }
 }
