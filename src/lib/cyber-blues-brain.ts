@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V36.2 — "Sabbath Atmosphere".
- * #ЗАЧЕМ: Активация SFX и Sparkles (0.1 / 0.2) для создания индустриальной атмосферы.
+ * @fileOverview Cyber Blues Brain V36.3 — "Blues Rhythm Integration".
+ * #ЗАЧЕМ: Приведение ударных к эталонному блюзовому звучанию (ритмика и кит).
  */
 
 import type {
@@ -259,7 +259,6 @@ export class CyberBluesBrain {
     const events: FractalEvent[] = [];
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    // #ТЕМА_ПРОТОКОЛ: Сброс темы при смене музыкальной секции (Part Transition)
     if (navInfo.isPartTransition) {
       this.soloistBusyUntilBar = epoch;
       if (!this.activeAnchorId) {
@@ -268,7 +267,6 @@ export class CyberBluesBrain {
       this.currentTransposition = [0, 2, -2, 5, 7, -5][this.random.nextInt(6)];
     }
 
-    // Ритмические мутации фраз каждые 4 такта
     if (epoch % 4 === 0) {
       const mutationRand = this.random.next();
       if (mutationRand < 0.4) this.state.lastMutationType = 'none';
@@ -294,9 +292,9 @@ export class CyberBluesBrain {
     const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-    // --- 1. DRUMS (Heavy Black Sabbath / Led Zeppelin Beat) ---
+    // --- 1. DRUMS (Hybrid Blues Beat - Synchronized with Blues) ---
     if (hints.drums) {
-      events.push(...this.renderHeavyDrums(epoch, tension, isSoloistResting, navInfo.isPartTransition));
+      events.push(...this.renderHybridDrums(epoch, tension, isSoloistResting));
     }
 
     // --- 2. ACCOMPANIMENT & POWER CHORDS ---
@@ -328,7 +326,7 @@ export class CyberBluesBrain {
 
     events.push(...accompEvents);
 
-    // --- 3. HARMONY LAYER (Industrial Organs / Heavy Chords) ---
+    // --- 3. HARMONY LAYER ---
     if (hints.harmony) {
       const harmEvents = this.renderAdaptiveHarmony(resChord, epoch, tension);
       harmEvents.forEach(e => e.pan = 0.3);
@@ -336,13 +334,12 @@ export class CyberBluesBrain {
       instrumentOverrides.harmony = resolveSemanticTimbre('foorgan', tension, 'harmony', 'foundry');
     }
 
-    // --- 4. BASS (UNISON WITH ACCOMPANIMENT / SABBATH HEAVY UNISON GROOVE) ---
+    // --- 4. BASS LAYER ---
     if (hints.bass) {
       let heritageBass: FractalEvent[] = [];
       if (this.currentBassAxiom.length > 0) {
         heritageBass = this.renderHeritageBass(epoch, resChord, tension, mosaicBar);
       }
-      // #ОККЛЮЗИЯ: УНИСОН БАСА И ГИТАРЫ (Black Sabbath / Led Zeppelin Iron Man Unison)
       const unisonBassEvents = this.renderUnisonBass(accompEvents, heritageBass, resChord, epoch, tension);
       unisonBassEvents.forEach(e => e.pan = 0.0);
       events.push(...unisonBassEvents);
@@ -374,7 +371,7 @@ export class CyberBluesBrain {
       events.push(...m);
     }
 
-    // --- 6. ATMOSPHERIC / CYBER SFX & SPARKLES ---
+    // --- 6. ATMOSPHERIC SFX & SPARKLES ---
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     return {
@@ -399,10 +396,6 @@ export class CyberBluesBrain {
     return notes;
   }
 
-  /**
-   * #УНИСОН БАСА И ГИТАРЫ:
-   * Гитара и бас играют рифф в плотный октавный унисон (в стиле Iron Man / Whole Lotta Love).
-   */
   private renderUnisonBass(
     accompEvents: FractalEvent[],
     heritageBass: FractalEvent[],
@@ -418,7 +411,6 @@ export class CyberBluesBrain {
     const root = chord.rootNote - 12 + this.currentTransposition;
 
     if (accompEvents.length > 0) {
-      // Прямое дублирование аккомпанемента/power-chords в бас в октавный унисон
       accompEvents.forEach(acc => {
         if (acc.type === 'accompaniment' || acc.type === 'melody') {
           bassEvents.push({
@@ -437,49 +429,26 @@ export class CyberBluesBrain {
       if (bassEvents.length > 0) return bassEvents;
     }
 
-    // Генеративный унисонный тяжелый рифф (Sabbath / Zeppelin style)
-    const riffPatterns = [
-      // Sabbath "Iron Man" Pentatonic Riff: Root - Root - m3 - P4 - b5 - P4 - m3
-      [
-        { t: 0, n: root }, { t: 3, n: root }, { t: 4.5, n: root + 3 },
-        { t: 6, n: root + 5 }, { t: 7.5, n: root + 6 }, { t: 9, n: root + 5 }, { t: 10.5, n: root + 3 }
-      ],
-      // Zeppelin Heavy Blues Walkdown: Root - m7 - P5 - P4 - m3 - Root
-      [
-        { t: 0, n: root }, { t: 1.5, n: root + 10 }, { t: 3, n: root + 7 },
-        { t: 6, n: root + 5 }, { t: 7.5, n: root + 3 }, { t: 9, n: root }
-      ]
-    ];
-
-    const chosenPattern = riffPatterns[epoch % 2];
-    return chosenPattern.map(p => ({
+    const rootMidi = chord.rootNote - 12 + this.currentTransposition;
+    return [{
       type: 'bass',
-      note: this.constrainBassOctave(p.n),
-      time: p.t * TICK_TO_BEAT,
-      duration: 1.8 * TICK_TO_BEAT,
+      note: this.constrainBassOctave(rootMidi),
+      time: 0,
+      duration: 4.0,
       weight: 1.0,
       technique: 'pick' as Technique,
       dynamics: 'f' as Dynamics,
       phrasing: 'legato' as Phrasing,
       params: { drive: 0.8 }
-    }));
+    }];
   }
 
   private renderBlackSabbathPowerRiff(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
     const root = chord.rootNote + 12 + this.currentTransposition;
-    const intervals = [0, 7, 12]; // Тяжелый квинтаккорд (Power Chord)
-
+    const intervals = [0, 7, 12];
     const riffPatterns = [
-      // Iron Man syncopated power chords
-      [
-        { t: 0, chordOffset: 0 }, { t: 3, chordOffset: 0 }, { t: 4.5, chordOffset: 3 },
-        { t: 6, chordOffset: 5 }, { t: 7.5, chordOffset: 6 }, { t: 9, chordOffset: 5 }, { t: 10.5, chordOffset: 3 }
-      ],
-      // Zeppelin blues rock power chords
-      [
-        { t: 0, chordOffset: 0 }, { t: 1.5, chordOffset: 10 }, { t: 3, chordOffset: 7 },
-        { t: 6, chordOffset: 5 }, { t: 7.5, chordOffset: 3 }, { t: 9, chordOffset: 0 }
-      ]
+      [{ t: 0, chordOffset: 0 }, { t: 3, chordOffset: 0 }, { t: 4.5, chordOffset: 3 }, { t: 6, chordOffset: 5 }, { t: 7.5, chordOffset: 6 }, { t: 9, chordOffset: 5 }, { t: 10.5, chordOffset: 3 }],
+      [{ t: 0, chordOffset: 0 }, { t: 1.5, chordOffset: 10 }, { t: 3, chordOffset: 7 }, { t: 6, chordOffset: 5 }, { t: 7.5, chordOffset: 3 }, { t: 9, chordOffset: 0 }]
     ];
 
     const chosenPattern = riffPatterns[epoch % 2];
@@ -502,33 +471,18 @@ export class CyberBluesBrain {
     const weight = 0.4 + (tension * 0.2);
     const chordName = MIDI_NOTE_NAMES[root % 12] + (chord.chordType === 'minor' ? 'm' : '');
 
-    if (tension > 0.6) {
-      return [0, 3, 6, 9].map(t => ({
-        type: 'harmony',
-        note: this.wrapMelody(root + 12),
-        time: t * TICK_TO_BEAT,
-        duration: 2.0 * TICK_TO_BEAT,
-        weight: weight * 1.2,
-        technique: 'hit' as Technique,
-        dynamics: 'f' as Dynamics,
-        phrasing: 'staccato' as Phrasing,
-        chordName,
-        params: { drive: 0.7 }
-      }));
-    } else {
-      return [0, 6].map(t => ({
-        type: 'harmony',
-        note: this.wrapMelody(root + 12),
-        time: t * TICK_TO_BEAT,
-        duration: 5.0 * TICK_TO_BEAT,
-        weight,
-        technique: 'hit' as Technique,
-        dynamics: 'mf' as Dynamics,
-        phrasing: 'legato' as Phrasing,
-        chordName,
-        params: { drive: 0.5 }
-      }));
-    }
+    return [0, 6].map(t => ({
+      type: 'harmony',
+      note: this.wrapMelody(root + 12),
+      time: t * TICK_TO_BEAT,
+      duration: 5.0 * TICK_TO_BEAT,
+      weight,
+      technique: 'hit' as Technique,
+      dynamics: 'mf' as Dynamics,
+      phrasing: 'legato' as Phrasing,
+      chordName,
+      params: { drive: 0.5 }
+    }));
   }
 
   private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
@@ -591,7 +545,7 @@ export class CyberBluesBrain {
   private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
     const root = chord.rootNote + 12 + this.currentTransposition;
-    const scale = [0, 3, 5, 6, 7, 10]; // Блюзовый пентатонический лад с b5
+    const scale = [0, 3, 5, 6, 7, 10];
     const offbeats = [0, 3, 6, 9];
     const count = calculateMusiNum(epoch, 7, this.seed, 2) + 1;
 
@@ -613,54 +567,64 @@ export class CyberBluesBrain {
     return events;
   }
 
-  private renderHeavyDrums(epoch: number, tension: number, isSoloistResting: boolean, isPartTransition: boolean): FractalEvent[] {
-    const events: FractalEvent[] = [];
-
-    // Heavy Kick on Beat 1 and syncopated beat 3/4
-    events.push({
-      type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.25,
-      technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
-    });
-
-    if (tension > 0.4 || epoch % 2 === 1) {
-      events.push({
-        type: 'drum_kick_reso', note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.1,
-        technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+  /**
+   * #ЗАЧЕМ: ПЛАН №4000. Синхронизация ритмики Cyber Blues с эталонным блюзом.
+   */
+  private renderHybridDrums(epoch: number, tension: number, isSoloistResting: boolean): FractalEvent[] {
+      const events: FractalEvent[] = [];
+      
+      // 1. Kick Foundation (Beat 1 and optional Beat 3 syncopation)
+      events.push({ 
+          type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, 
+          weight: 1.05, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing 
       });
-    }
+      
+      if (tension > 0.6 || this.random.next() < 0.4) {
+          events.push({ 
+              type: 'drum_kick_reso', note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, 
+              weight: 0.9, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing 
+          });
+      }
 
-    // Heavy Snare on Beats 2 & 4 (3 & 9 ticks)
-    [3, 9].forEach(t => {
-      events.push({
-        type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.2,
-        technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+      // 2. Backbeat Snare (Beats 2 & 4)
+      [3, 9].forEach(t => events.push({ 
+          type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, 
+          weight: 0.95, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing 
+      }));
+
+      // 3. Ghost Snares (Shuffle feel)
+      [1, 2, 4, 5, 7, 8, 10, 11].forEach(t => { 
+          if (this.random.next() < (tension > 0.7 ? 0.65 : 0.45)) {
+              events.push({ 
+                  type: 'drum_snare_ghost_note', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, 
+                  weight: 0.1 + (this.random.next() * 0.2), technique: 'ghost' as Technique 
+              });
+          }
       });
-    });
 
-    // Driving closed hi-hat ghost notes
-    [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
-      events.push({
-        type: 'drum_closed_hi_hat_ghost', note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.4,
-        technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing
-      });
-    });
+      // 4. Constant Hats (Shuffle Grid)
+      [0, 3, 6, 9].forEach(t => events.push({ 
+          type: 'drum_25693__walter_odington__hackney-hat-1', note: 42, time: t * TICK_TO_BEAT, duration: 0.1, 
+          weight: 0.35, technique: 'hit' as Technique 
+      }));
 
-    // Heavy Crash on Section Transition
-    if (isPartTransition) {
-      events.push({
-        type: 'drum_crash2', note: 49, time: 0, duration: 3.0, weight: 1.3,
-        technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
-      });
-    }
-
-    return events;
+      // 5. Tom Fills (Phrasing landmarks)
+      const isFourthBar = epoch % 4 === 3;
+      if (isFourthBar || isSoloistResting) {
+          const tomSequence = ['drum_Sonor_Classix_High_Tom', 'drum_Sonor_Classix_Mid_Tom', 'drum_Sonor_Classix_Low_Tom'];
+          [9, 10, 11].forEach((t, i) => events.push({ 
+              type: tomSequence[i] as any, note: 40, time: t * TICK_TO_BEAT, duration: 0.5, 
+              weight: (0.8 + i * 0.1), technique: 'hit' as Technique, pan: -0.8 + (i * 0.8) 
+          }));
+      }
+      
+      return events;
   }
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
     if (!this.enableSfx && !this.enableSparkles) return events;
 
-    // #ЗАЧЕМ: Хирургическая операция. Узаконены вероятности 0.1 и 0.2.
     const sfxProb = 0.1;
     const sparkleProb = 0.2;
 
@@ -694,3 +658,4 @@ export class CyberBluesBrain {
     return v;
   }
 }
+
