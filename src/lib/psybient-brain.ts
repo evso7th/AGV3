@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V38.2 — "Donor Fidelity Protocol".
- * #ЗАЧЕМ: Устранение "прыжков" между треками-донорами при переходах.
+ * @fileOverview Psybient / Neurospace Brain V38.3 — "TypeError Safeguard".
+ * #ЗАЧЕМ: Защита от undefined при обращении к ролям аксиом.
  */
 
 import type {
@@ -166,7 +166,7 @@ export class PsybientBrain {
 
         if (filteredPool.length > 0) {
             let basePool = filteredPool.filter(ax => ax.role === 'melody');
-            if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role.toLowerCase().includes('accomp'));
+            if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
 
             if (basePool.length > 0) {
                 if (!effectiveAnchor) {
@@ -175,7 +175,7 @@ export class PsybientBrain {
                         this.sessionAnchorId = normalizeStr(first.compositionId);
                         effectiveAnchor = this.sessionAnchorId;
                         filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
-                        basePool = filteredPool.filter(ax => ax.role === 'melody' || ax.role.toLowerCase().includes('accomp'));
+                        basePool = filteredPool.filter(ax => ax.role === 'melody' || (ax.role && ax.role.toLowerCase().includes('accomp')));
                     }
                 }
 
@@ -212,17 +212,15 @@ export class PsybientBrain {
 
                         const cid = normalizeStr(selected.compositionId);
                         
-                        // Sibling Recovery: Bass
                         const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                         if (bassSibling) {
                             this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + baseBars, id: bassSibling.id };
                         }
 
-                        // Sibling Recovery: Drums
-                        const drumSiblings = poolToUse.filter(ax => ax.role.toLowerCase().includes('drums') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                        const drumSiblings = poolToUse.filter(ax => ax.role && ax.role.toLowerCase().includes('drums') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                         this.currentDrumAxioms = drumSiblings.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
 
-                        const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                        const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                         this.currentAccompAxioms = accompSiblings.map(ax => ({
                             phrase: decompressCompactPhrase(ax.phrase),
                             role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
@@ -259,7 +257,6 @@ export class PsybientBrain {
 
         if (navInfo.isPartTransition) {
             this.soloistBusyUntilBar = epoch;
-            // #ЗАЧЕМ: УДАЛЕН СБРОС sessionAnchorId. Донор теперь фиксирован для всей сюиты.
             this.currentTransposition = [0, 2, -2, 5, 7, -5][calculateMusiNum(epoch, 23, this.seed, 6)];
             this.microTransposition = 0;
         }
@@ -285,16 +282,13 @@ export class PsybientBrain {
 
         const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
         const resChord = { ...currentChord, rootNote: resRoot };
-        const kit = DRUM_KITS.reggae.standard;
 
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
+        const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
-        // --- 1. DRUMS Overhaul (Heritage + Varied Generative) ---
         if (hints.drums) {
             if (this.currentDrumAxioms.length > 0) {
-                // Play from Heritage Sibling
                 const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
                     const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
                     const barOffset = localBar * TICKS_PER_BAR;
@@ -308,7 +302,6 @@ export class PsybientBrain {
                 });
                 events.push(...axiomEvents as FractalEvent[]);
             } else {
-                // Play varied Generative Trance Beat with Rock Accents
                 events.push(...this.renderVariedTranceBeat(epoch, tension, isSoloistResting, navInfo.isPartTransition));
             }
         }
@@ -377,8 +370,6 @@ export class PsybientBrain {
 
     private renderVariedTranceBeat(epoch: number, tension: number, isResting: boolean, isTransition: boolean): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const patternSeed = calculateMusiNum(epoch, 13, this.seed, 8); 
-        
         const kickTicks = (tension > 0.6 || isTransition) ? [0, 3, 6, 9] : [0, 6];
         kickTicks.forEach(t => {
             events.push({
@@ -386,7 +377,6 @@ export class PsybientBrain {
                 technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
             });
         });
-
         const snareTicks = [3, 9];
         snareTicks.forEach(t => {
             const isHeavy = tension > 0.5 || isTransition;
@@ -396,7 +386,6 @@ export class PsybientBrain {
                 technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
             });
         });
-
         for (let t = 0; t < 12; t += 1.5) {
             const isOffBeat = (t % 3 !== 0);
             const prob = isOffBeat ? 0.8 : 0.4;
@@ -410,14 +399,12 @@ export class PsybientBrain {
                 });
             }
         }
-
         if (isTransition || (epoch % 16 === 0 && tension > 0.7)) {
             events.push({
                 type: 'drum_crash2', note: 49, time: 0, duration: 3.0, weight: 1.2,
                 technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
             });
         }
-
         return events;
     }
 
@@ -501,7 +488,7 @@ export class PsybientBrain {
                 if (idx % 2 === 0) {
                     events.push({
                         type: 'pianoAccompaniment', note: this.wrapMelody(m.note + (isMinor ? 3 : 4)),
-                        time: m.time + (0.5 * TICK_TO_BEAT), duration: 1.0 * TICK_TO_BEAT,
+                        time: m.time + (0.25 * TICK_TO_BEAT), duration: 1.0 * TICK_TO_BEAT,
                         weight: 0.4, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
                     });
                 }
@@ -531,15 +518,13 @@ export class PsybientBrain {
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         if (!this.enableSfx && !this.enableSparkles) return events;
-        
         const sfxProb = 0.1;
         const sparkleProb = 0.2;
-
         if (this.enableSparkles && this.random.next() < sparkleProb) {
             events.push({
                 type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-                params: { category: 'psybient_space', genre: this.genre, mood: this.mood }
+                params: { category: 'light', genre: this.genre, mood: this.mood }
             });
         }
         if (this.enableSfx && this.random.next() < sfxProb) {
@@ -554,4 +539,6 @@ export class PsybientBrain {
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 45) v -= 12; while (v < 28) v += 12; return v; }
     private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 72) n -= 12; while (v < 48) n += 12; return v; }
+    private axiomStartEpoch: number = 0;
 }
+
