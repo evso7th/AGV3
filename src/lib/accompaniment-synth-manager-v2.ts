@@ -35,8 +35,8 @@ export class AccompanimentSynthManagerV2 {
         this.blackAcousticSampler = blackAcousticSampler;
 
         this.preamp = this.audioContext.createGain();
-        // #ЗАЧЕМ: Нормализация начальной громкости.
-        this.preamp.gain.value = 1.0;
+        // #ЗАЧЕМ: Тонкая настройка начальной громкости.
+        this.preamp.gain.value = 0.5;
         this.preamp.connect(this.destination);
     }
 
