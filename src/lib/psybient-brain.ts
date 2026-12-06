@@ -1,8 +1,6 @@
-
 /**
- * @fileOverview Psybient / Neurospace Brain V38.1 — "Master Riddim Protocol".
- * #ЗАЧЕМ: Исправление TypeError (includes) и оптимизация ударных.
- * #ЧТО: ПЛАН №3801. Фикс доступа к ролям в аксиомах и уточнение вероятностей SFX/Sparkles (0.1/0.2).
+ * @fileOverview Psybient / Neurospace Brain V38.2 — "Donor Fidelity Protocol".
+ * #ЗАЧЕМ: Устранение "прыжков" между треками-донорами при переходах.
  */
 
 import type {
@@ -261,7 +259,7 @@ export class PsybientBrain {
 
         if (navInfo.isPartTransition) {
             this.soloistBusyUntilBar = epoch;
-            if (!this.activeAnchorId) this.sessionAnchorId = null;
+            // #ЗАЧЕМ: УДАЛЕН СБРОС sessionAnchorId. Донор теперь фиксирован для всей сюиты.
             this.currentTransposition = [0, 2, -2, 5, 7, -5][calculateMusiNum(epoch, 23, this.seed, 6)];
             this.microTransposition = 0;
         }
@@ -300,7 +298,6 @@ export class PsybientBrain {
                 const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
                     const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
                     const barOffset = localBar * TICKS_PER_BAR;
-                    // #ЗАЧЕМ: ПЛАН №3801. n - это нота, ax - это аксиома. Роль берем из n.role.
                     return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
                         .map(n => ({
                             type: n.role && n.role.includes('kick') ? 'drum_kick_reso' : (n.role && n.role.includes('snare') ? 'drum_snare' : 'drum_25693__walter_odington__hackney-hat-1'), 
@@ -378,16 +375,10 @@ export class PsybientBrain {
         };
     }
 
-    /**
-     * #ЗАЧЕМ: ПЛАН №3800. Вариативный трансовый бит с роковыми акцентами.
-     * Использует богатую "кухню" перкуссии и глубокий блюзовый кик.
-     */
     private renderVariedTranceBeat(epoch: number, tension: number, isResting: boolean, isTransition: boolean): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const patternSeed = calculateMusiNum(epoch, 13, this.seed, 8); // 8 разных паттернов
+        const patternSeed = calculateMusiNum(epoch, 13, this.seed, 8); 
         
-        // 1. KICK (Foundation)
-        // Всегда на 1, 3 (база). На высоком напряжении - каждые четверти.
         const kickTicks = (tension > 0.6 || isTransition) ? [0, 3, 6, 9] : [0, 6];
         kickTicks.forEach(t => {
             events.push({
@@ -396,8 +387,6 @@ export class PsybientBrain {
             });
         });
 
-        // 2. SNARE (Rock Accents)
-        // Плотные акценты на 3 и 9 тиках (2 и 4 доли).
         const snareTicks = [3, 9];
         snareTicks.forEach(t => {
             const isHeavy = tension > 0.5 || isTransition;
@@ -408,13 +397,10 @@ export class PsybientBrain {
             });
         });
 
-        // 3. HI-HATS & PERCUSSION (The Kitchen)
-        // 16-е рисунки, меняющиеся каждые 4 такта.
         for (let t = 0; t < 12; t += 1.5) {
             const isOffBeat = (t % 3 !== 0);
             const prob = isOffBeat ? 0.8 : 0.4;
             if (calculateMusiNum(epoch + t, 17, this.seed, 100) < (prob * 100)) {
-                // Чередуем разные хэты и перкуссию из "кухни"
                 const percIdx = calculateMusiNum(epoch + t, 11, this.seed, 15) + 1;
                 const type = isOffBeat ? 'drum_open_hh_top2' : `perc-0${percIdx.toString().padStart(2, '0')}`;
                 events.push({
@@ -425,7 +411,6 @@ export class PsybientBrain {
             }
         }
 
-        // 4. CRASH & TRANSITIONS
         if (isTransition || (epoch % 16 === 0 && tension > 0.7)) {
             events.push({
                 type: 'drum_crash2', note: 49, time: 0, duration: 3.0, weight: 1.2,
@@ -547,7 +532,6 @@ export class PsybientBrain {
         const events: FractalEvent[] = [];
         if (!this.enableSfx && !this.enableSparkles) return events;
         
-        // #ЗАЧЕМ: Хирургическая операция. Узаконены вероятности 0.1 и 0.2.
         const sfxProb = 0.1;
         const sparkleProb = 0.2;
 

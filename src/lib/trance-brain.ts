@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.2 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов и добавление хранилища аксиом.
+ * @fileOverview Trance Brain V36.3 — "Donor Fidelity Protocol".
+ * #ЗАЧЕМ: Устранение "прыжков" между треками-донорами при переходах.
  */
 
 import type {
@@ -80,9 +80,6 @@ export class TranceBrain {
     this.rng = new SeededRNG(seed);
   }
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
-   */
   public updateCloudAxioms(
     axioms: any[], 
     activeAnchorId: string | null, 
@@ -172,6 +169,12 @@ export class TranceBrain {
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
+
+    if (navInfo.isPartTransition) {
+      this.soloistBusyUntilBar = epoch;
+      // #ЗАЧЕМ: УДАЛЕН СБРОС sessionAnchorId. Донор теперь фиксирован для всей сюиты.
+      this.currentTransposition = [0, 2, -2, 5, 7, -5][calculateMusiNum(epoch, 23, this.seed, 6)];
+    }
 
     const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
     const mosaicBar = this.getMosaicIndex(epoch, epoch % ensembleTotalBars, ensembleTotalBars);

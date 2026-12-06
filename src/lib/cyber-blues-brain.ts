@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V36.3 — "Blues Rhythm Integration".
- * #ЗАЧЕМ: Приведение ударных к эталонному блюзовому звучанию (ритмика и кит).
+ * @fileOverview Cyber Blues Brain V36.4 — "Donor Fidelity Protocol".
+ * #ЗАЧЕМ: Устранение "прыжков" между треками-донорами при переходах.
  */
 
 import type {
@@ -261,9 +261,7 @@ export class CyberBluesBrain {
 
     if (navInfo.isPartTransition) {
       this.soloistBusyUntilBar = epoch;
-      if (!this.activeAnchorId) {
-        this.sessionAnchorId = null;
-      }
+      // #ЗАЧЕМ: УДАЛЕН СБРОС sessionAnchorId. Теперь донор сохраняется всю пьесу.
       this.currentTransposition = [0, 2, -2, 5, 7, -5][this.random.nextInt(6)];
     }
 
@@ -567,13 +565,9 @@ export class CyberBluesBrain {
     return events;
   }
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №4000. Синхронизация ритмики Cyber Blues с эталонным блюзом.
-   */
   private renderHybridDrums(epoch: number, tension: number, isSoloistResting: boolean): FractalEvent[] {
       const events: FractalEvent[] = [];
       
-      // 1. Kick Foundation (Beat 1 and optional Beat 3 syncopation)
       events.push({ 
           type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, 
           weight: 1.05, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing 
@@ -586,13 +580,11 @@ export class CyberBluesBrain {
           });
       }
 
-      // 2. Backbeat Snare (Beats 2 & 4)
       [3, 9].forEach(t => events.push({ 
           type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, 
           weight: 0.95, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing 
       }));
 
-      // 3. Ghost Snares (Shuffle feel)
       [1, 2, 4, 5, 7, 8, 10, 11].forEach(t => { 
           if (this.random.next() < (tension > 0.7 ? 0.65 : 0.45)) {
               events.push({ 
@@ -602,13 +594,11 @@ export class CyberBluesBrain {
           }
       });
 
-      // 4. Constant Hats (Shuffle Grid)
       [0, 3, 6, 9].forEach(t => events.push({ 
           type: 'drum_25693__walter_odington__hackney-hat-1', note: 42, time: t * TICK_TO_BEAT, duration: 0.1, 
           weight: 0.35, technique: 'hit' as Technique 
       }));
 
-      // 5. Tom Fills (Phrasing landmarks)
       const isFourthBar = epoch % 4 === 3;
       if (isFourthBar || isSoloistResting) {
           const tomSequence = ['drum_Sonor_Classix_High_Tom', 'drum_Sonor_Classix_Mid_Tom', 'drum_Sonor_Classix_Low_Tom'];
@@ -658,4 +648,3 @@ export class CyberBluesBrain {
     return v;
   }
 }
-
