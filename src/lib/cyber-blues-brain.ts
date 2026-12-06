@@ -1,6 +1,7 @@
 /**
- * @fileOverview Cyber Blues Brain V37.5 — "Airy Drive & Atmospheric Restoration".
- * #ЗАЧЕМ: Разряжение плотности (60% шанс аккордов) и активация текстур (SFX 0.1, Sparkles 0.2).
+ * @fileOverview Cyber Blues Brain V38.0 — "Unison Sovereignty".
+ * #ЗАЧЕМ: Бас принудительно играет в унисон с аккомпанементом (ПЛАН №4100).
+ * #ЧТО: Внедрение метода renderUnisonBass и перестройка очередности генерации.
  */
 
 import type {
@@ -186,7 +187,7 @@ export class CyberBluesBrain {
 
       if (filteredPool.length > 0) {
           let basePool = filteredPool.filter(ax => ax.role === 'melody');
-          if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role.toLowerCase().includes('accomp'));
+          if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
 
           if (basePool.length > 0) {
               if (!effectiveAnchor) {
@@ -195,7 +196,7 @@ export class CyberBluesBrain {
                       this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
                       effectiveAnchor = this.sessionAnchorId;
                       filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
-                      basePool = filteredPool.filter(ax => ax.role === 'melody' || ax.role.toLowerCase().includes('accomp'));
+                      basePool = filteredPool.filter(ax => ax.role === 'melody' || (ax.role && ax.role.toLowerCase().includes('accomp')));
                   }
               }
 
@@ -296,12 +297,44 @@ export class CyberBluesBrain {
     const ensembleAnchor = this.axiomStartEpoch || 0;
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
+    // --- 1. GENERATE ACCOMPANIMENT FIRST (FOR UNISON REFERENCE) ---
+    let accompanimentEvents: FractalEvent[] = [];
+    this.currentAccompAxioms.forEach((ax) => {
+        const role = ax.role.toLowerCase(); 
+        let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
+        if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
+            const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
+            if (rendered.length > 0) {
+                if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
+                accompanimentEvents.push(...rendered);
+                usedTargetLayers.add(target);
+            }
+        }
+    });
+
+    if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
+        const powerChords = this.renderPowerChordAccompaniment(epoch, resChord, tension);
+        powerChords.forEach(e => e.pan = 0.15);
+        accompanimentEvents.push(...powerChords);
+        usedTargetLayers.add('accompaniment');
+    }
+    events.push(...accompanimentEvents);
+
+    // --- 2. GENERATE BASS (UNISON PROTOCOL) ---
     if (hints.bass) {
-        const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderHeavyRiffBass(resChord, epoch, tension);
+        let b: FractalEvent[] = [];
+        if (accompanimentEvents.length > 0) {
+            // UNISON ACTIVE: Bass follows accompaniment rhythm and root
+            b = this.renderUnisonBass(accompanimentEvents, tension);
+        } else {
+            // STANDARD BASS: Heritage or Riff
+            b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderHeavyRiffBass(resChord, epoch, tension);
+        }
         events.push(...b);
         instrumentOverrides.bass = resolveSemanticTimbre('bass_rock_pick', tension, 'bass', 'cyber_blues');
     }
 
+    // --- 3. MELODY & ATMOSPHERE ---
     if (hints.melody && !isSoloistResting) {
         let m: FractalEvent[] = [];
         if (this.currentAxiom.length > 0) {
@@ -313,43 +346,40 @@ export class CyberBluesBrain {
         instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument || 'guitar_muffLead', tension, 'melody', 'cyber_blues');
     }
 
-    this.currentAccompAxioms.forEach((ax) => {
-        const role = ax.role.toLowerCase(); 
-        let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
-        if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
-            const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
-            if (rendered.length > 0) {
-                if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
-                events.push(...rendered);
-                usedTargetLayers.add(target);
-            }
-        }
-    });
-
-    if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-        const powerChords = this.renderPowerChordAccompaniment(epoch, resChord, tension);
-        powerChords.forEach(e => e.pan = 0.15);
-        events.push(...powerChords);
-        usedTargetLayers.add('accompaniment');
-    }
-
-    // #ЗАЧЕМ: АКТИВАЦИЯ ТЕКСТУР ДЛЯ CYBER BLUES С ЗАДАННЫМИ ВЕРОЯТНОСТЯМИ.
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     return {
         events, tension, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
-        activeAxioms: { melody: isSoloistResting ? 'Breath' : this.currentTrackName },
+        activeAxioms: { melody: isSoloistResting ? 'Breath' : this.currentTrackName, ensemble: accompanimentEvents.length > 0 ? 'Unison' : 'Divergent' },
         narrative: `Cyber-Blues Drive: ${this.currentTrackName}`
     };
   }
 
   /**
-   * #ЗАЧЕМ: ПЛАН №4100. Снижение плотности аккомпанемента.
-   * Теперь аккорды вступают с вероятностью 0.6, оставляя место для других голосов.
+   * #ЗАЧЕМ: Реализация Унисона. Бас дублирует пульс аккомпанемента.
    */
-  private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-      if (this.random.next() > 0.6) return []; // Surgical reduction of density
+  private renderUnisonBass(accEvents: FractalEvent[], tension: number): FractalEvent[] {
+      const timeMap = new Map<number, FractalEvent>();
+      accEvents.forEach(e => {
+          const roundedTime = Math.round(e.time * 100) / 100;
+          if (!timeMap.has(roundedTime)) timeMap.set(roundedTime, e);
+      });
 
+      return Array.from(timeMap.values()).map(e => ({
+          type: 'bass',
+          note: this.constrainBassOctave(e.note - 12), // Octave below accompaniment
+          time: e.time,
+          duration: e.duration * 0.9, 
+          weight: 1.15, // Bass must be stronger
+          technique: 'pick',
+          dynamics: 'f',
+          phrasing: 'staccato',
+          params: { drive: 0.75, isUnison: true }
+      }));
+  }
+
+  private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+      if (this.random.next() > 0.6) return []; 
       const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const intervals = [0, 7, 12];
       const events: FractalEvent[] = [];
@@ -424,31 +454,17 @@ export class CyberBluesBrain {
       }));
   }
 
-  /**
-   * #ЗАЧЕМ: Хирургическая установка вероятностей атмосферных слоев.
-   * SFX: 0.1 (10%), Sparkles: 0.2 (20%).
-   */
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
-      if (this.random.next() < 0.2) { // 20% Sparkles
+      if (this.random.next() < 0.2) { 
           events.push({ 
-            type: 'sparkle', 
-            note: 60, 
-            time: this.random.next() * 3.5, 
-            duration: 4.0, 
-            weight: 0.8, 
-            technique: 'hit' as Technique, 
+            type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
             params: { category: 'dark', genre: 'cyber_blues', mood: this.mood } 
           });
       }
-      if (this.random.next() < 0.1) { // 10% SFX
+      if (this.random.next() < 0.1) { 
           events.push({ 
-            type: 'sfx', 
-            note: 60, 
-            time: 0.5 + this.random.next() * 3.0, 
-            duration: 4.0, 
-            weight: 0.9, 
-            technique: 'hit' as Technique, 
+            type: 'sfx', note: 60, time: 0.5 + this.random.next() * 3.0, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, 
             params: { mood: this.mood, genre: 'foundry', rules: { categories: [{ name: 'laser', weight: 0.5 }, { name: 'voice', weight: 0.5 }] } } 
           });
       }
@@ -462,4 +478,3 @@ export class CyberBluesBrain {
   private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
   private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
 }
-
