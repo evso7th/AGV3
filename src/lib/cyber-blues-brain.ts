@@ -261,7 +261,6 @@ export class CyberBluesBrain {
 
     if (navInfo.isPartTransition) {
       this.soloistBusyUntilBar = epoch;
-      // #ЗАЧЕМ: УДАЛЕН СБРОС sessionAnchorId. Теперь донор сохраняется всю пьесу.
       this.currentTransposition = [0, 2, -2, 5, 7, -5][this.random.nextInt(6)];
     }
 
