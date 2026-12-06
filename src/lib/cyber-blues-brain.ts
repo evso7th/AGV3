@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V36.4 — "Donor Fidelity Protocol".
- * #ЗАЧЕМ: Устранение "прыжков" между треками-донорами при переходах.
+ * @fileOverview Cyber Blues Brain V36.5 — "Atmospheric Restoration".
+ * #ЗАЧЕМ: Хирургическая активация SFX (0.1) и Sparkles (0.2) для Cyber Blues.
  */
 
 import type {
@@ -106,6 +106,10 @@ export class CyberBluesBrain {
       this.genre = (typeof arg3 === 'string') ? (arg3 as Genre) : 'cyber_blues';
       this.useHeritage = typeof arg4 === 'boolean' ? arg4 : (typeof arg8 === 'boolean' ? arg8 : true);
       if (Array.isArray(arg4)) this.cloudAxioms = arg4;
+      
+      // Позиционная активация текстур
+      this.enableSfx = true;
+      this.enableSparkles = true;
     }
     this.random = this.createSeededRandom(seed);
     this.state = { lastMutationType: 'none', lastTension: 0.5 };
@@ -385,14 +389,6 @@ export class CyberBluesBrain {
     };
   }
 
-  private applyMutationLogic(phrase: any[], epoch: number): any[] {
-    let notes = [...phrase];
-    if (this.state.lastMutationType === 'inversion') notes = invertPhrase(notes);
-    else if (this.state.lastMutationType === 'retrograde') notes = retrogradePhrase(notes);
-    else if (this.state.lastMutationType === 'jitter') notes = applyRhythmicJitter(notes, this.seed + epoch);
-    return notes;
-  }
-
   private renderUnisonBass(
     accompEvents: FractalEvent[],
     heritageBass: FractalEvent[],
@@ -621,7 +617,7 @@ export class CyberBluesBrain {
       events.push({
         type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8,
         technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-        params: { category: 'cyber_industrial', genre: 'foundry', mood: this.mood }
+        params: { category: 'dark', genre: 'cyber_blues', mood: this.mood }
       });
     }
 
@@ -632,7 +628,7 @@ export class CyberBluesBrain {
         params: {
           mood: this.mood,
           genre: 'foundry',
-          rules: { categories: [{ name: 'dark', weight: 0.5 }, { name: 'laser', weight: 0.3 }, { name: 'voice', weight: 0.2 }] }
+          rules: { categories: [{ name: 'laser', weight: 0.5 }, { name: 'voice', weight: 0.5 }] }
         }
       });
     }
