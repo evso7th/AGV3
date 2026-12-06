@@ -1,6 +1,11 @@
 import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
+/**
+ * @fileOverview Sparkle Player V3.5 — "Pool Restoration".
+ * #ЗАЧЕМ: ПЛАН №4105. Реанимация пулов сэмплов для тяжелых жанров.
+ */
+
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
     'light': [
         '/assets/music/sparkles/180181__ecfike__slow-motion-music_(1).ogg',

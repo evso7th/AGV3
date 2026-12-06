@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V37.0 — "Donor Fidelity & Atmospheric Restoration".
- * #ЗАЧЕМ: Устранение скачков между донорами и активация текстур (SFX 0.1, Sparkles 0.2).
+ * @fileOverview Cyber Blues Brain V37.5 — "Airy Drive & Atmospheric Restoration".
+ * #ЗАЧЕМ: Разряжение плотности (60% шанс аккордов) и активация текстур (SFX 0.1, Sparkles 0.2).
  */
 
 import type {
@@ -90,6 +90,7 @@ export class CyberBluesBrain {
   private currentTransposition: number = 0;
   private microTransposition: number = 0;
   private sessionAxiomHistory: string[] = [];
+  private axiomStartEpoch: number = 0;
 
   private readonly MELODY_CEILING = 71;
   private state: { lastMutationType: string; lastTension: number };
@@ -154,7 +155,7 @@ export class CyberBluesBrain {
       }
   }
 
-  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
+  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number = 0.5): number {
       if (totalBars <= 0) return 0;
       const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
       if (this.config.isImprovising) {
@@ -232,7 +233,6 @@ export class CyberBluesBrain {
 
                       const baseBars = selected.bars || 4;
                       this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                      this.currentAxiom = rawPhrase;
                       this.soloistBusyUntilBar = epoch + baseBars;
                       this.ensembleStatus = 'SIBLING';
                       return selected.nativeBpm || undefined;
@@ -333,7 +333,7 @@ export class CyberBluesBrain {
         usedTargetLayers.add('accompaniment');
     }
 
-    // #ЗАЧЕМ: АКТИВАЦИЯ ТЕКСТУР ДЛЯ CYBER BLUES.
+    // #ЗАЧЕМ: АКТИВАЦИЯ ТЕКСТУР ДЛЯ CYBER BLUES С ЗАДАННЫМИ ВЕРОЯТНОСТЯМИ.
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     return {
@@ -343,7 +343,13 @@ export class CyberBluesBrain {
     };
   }
 
+  /**
+   * #ЗАЧЕМ: ПЛАН №4100. Снижение плотности аккомпанемента.
+   * Теперь аккорды вступают с вероятностью 0.6, оставляя место для других голосов.
+   */
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+      if (this.random.next() > 0.6) return []; // Surgical reduction of density
+
       const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const intervals = [0, 7, 12];
       const events: FractalEvent[] = [];
@@ -377,7 +383,7 @@ export class CyberBluesBrain {
       const root = chord.rootNote - 12 + this.currentTransposition;
       const riff = [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root + 3 }];
       return riff.map(p => ({
-          type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 2.5 * TICK_TO_BEAT,
+          type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 2.0 * TICK_TO_BEAT,
           weight: 0.95, technique: 'pick', params: { drive: 0.7 }
       }));
   }
@@ -418,16 +424,42 @@ export class CyberBluesBrain {
       }));
   }
 
+  /**
+   * #ЗАЧЕМ: Хирургическая установка вероятностей атмосферных слоев.
+   * SFX: 0.1 (10%), Sparkles: 0.2 (20%).
+   */
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
-      if (this.random.next() < 0.2) events.push({ type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, params: { category: 'dark', genre: 'cyber_blues', mood: this.mood } });
-      if (this.random.next() < 0.1) events.push({ type: 'sfx', note: 60, time: this.random.next() * 3.0, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, params: { mood: this.mood, genre: 'foundry', rules: { categories: [{ name: 'laser', weight: 0.5 }, { name: 'voice', weight: 0.5 }] } } });
+      if (this.random.next() < 0.2) { // 20% Sparkles
+          events.push({ 
+            type: 'sparkle', 
+            note: 60, 
+            time: this.random.next() * 3.5, 
+            duration: 4.0, 
+            weight: 0.8, 
+            technique: 'hit' as Technique, 
+            params: { category: 'dark', genre: 'cyber_blues', mood: this.mood } 
+          });
+      }
+      if (this.random.next() < 0.1) { // 10% SFX
+          events.push({ 
+            type: 'sfx', 
+            note: 60, 
+            time: 0.5 + this.random.next() * 3.0, 
+            duration: 4.0, 
+            weight: 0.9, 
+            technique: 'hit' as Technique, 
+            params: { mood: this.mood, genre: 'foundry', rules: { categories: [{ name: 'laser', weight: 0.5 }, { name: 'voice', weight: 0.5 }] } } 
+          });
+      }
       return events;
   }
 
-  private phraseBarCount(phrase: any[]): number { return Math.max(1, Math.floor(Math.max(...phrase.map(n => n.t)) / TICKS_PER_BAR) + 1); }
+  private phraseBarCount(phrase: any[]): number { 
+      if (!phrase || phrase.length === 0) return 4;
+      return Math.max(1, Math.floor(Math.max(...phrase.map(n => n.t)) / TICKS_PER_BAR) + 1); 
+  }
   private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
-  private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
-  private axiomStartEpoch: number = 0;
+  private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
 }
 

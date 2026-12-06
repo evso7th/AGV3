@@ -59,8 +59,8 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V50.2 — "Neurospace Restoration".
- * #ЗАЧЕМ: Официальное использование PsybientBrain для жанра Neuro Space.
+ * @fileOverview Fractal Music Engine V50.5 — "Atmospheric Bypass".
+ * #ЗАЧЕМ: Разблокировка слоев sparkles и sfx для Cyber Blues.
  */
 export class FractalMusicEngine {
   public config: EngineConfig;
@@ -172,7 +172,6 @@ export class FractalMusicEngine {
         this.cyberBluesBrain = new CyberBluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.cyberBluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     } else if (this.config.genre === 'psybient' || this.config.genre === 'trance') {
-        // #ЗАЧЕМ: Для Neurospace (psybient) используем специальный ландшафтный мозг.
         if (this.config.genre === 'psybient') {
             this.psybientBrain = new PsybientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
             this.psybientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
@@ -260,6 +259,7 @@ export class FractalMusicEngine {
     const activeLayers = navInfo.currentPart.layers || {};
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
     
+    // #ЗАЧЕМ: ПЛАН №4100. Cyber Blues теперь разрешен для атмосферных слоев.
     const isProhibitedGenre = ['blues', 'reggae'].includes(this.config.genre);
 
     Object.keys(activeLayers).forEach(layer => {

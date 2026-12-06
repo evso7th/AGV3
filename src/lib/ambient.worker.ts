@@ -1,5 +1,5 @@
 /**
- * @file AuraGroove Music Worker V8.4 — "Cyber Restoration".
+ * @file AuraGroove Music Worker V8.5 — "Cyber Restoration".
  * #ЗАЧЕМ: Разблокировка атмосферных слоев для Cyber Blues.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
@@ -322,7 +322,7 @@ const Scheduler = {
         });
 
         const currentTime = this.barCount * this.barDuration;
-        // #ЗАЧЕМ: ПЛАН №3510. Разрешено для Cyber Blues.
+        // #ЗАЧЕМ: ПЛАН №4100. Разрешено для Cyber Blues.
         const isProhibited = ['blues', 'reggae'].includes(this.settings.genre);
 
         if (!isProhibited && this.settings.textureSettings.sparkles.enabled) {
