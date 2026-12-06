@@ -1,6 +1,7 @@
 /**
- * @fileOverview Единый пульт управления громкостью AuraGroove (V5.7).
+ * @fileOverview Единый пульт управления громкостью AuraGroove (V5.8).
  * #ЗАЧЕМ: Централизованный контроль трех уровней усиления: Hardware, Role и Genre.
+ * #ОБНОВЛЕНО (ПЛАН №3900): Глобальное восстановление громкости после отката.
  */
 
 import type { Genre, SoundMix } from '@/types/music';
@@ -11,30 +12,29 @@ export const MIXER_SETTINGS = {
    * Выравнивает разные источники звука до их попадания в микс.
    */
   samplerDefaults: {
-    master: 0.85,
-    acoustic: 0.25,
-    electric: 0.15,
-    piano: 0.45,
-    orchestral: 0.5,
+    master: 1.0,      // Поднято с 0.85
+    acoustic: 0.85,   // Поднято с 0.25
+    electric: 0.75,   // Поднято с 0.15
+    piano: 0.80,      // Поднято с 0.45
+    orchestral: 0.85, // Поднято с 0.5
     chords: 1.2,
     bass: 1.0,
-    cs80: 0.4
+    cs80: 0.75        // Поднято с 0.4
   },
 
   /**
    * 2. Баланс ролей (Role Weight).
    * Определяет "вес" инструмента в пространстве.
-   * Бас усилен до 1.60 для фундаментальности.
    */
   roleBalance: {
-    bass: 0.60,
+    bass: 1.40,        // Усилено для фундаментальности (было 0.60)
     melody: 1.05,
-    accompaniment: 1.25,
+    accompaniment: 1.15,
     drums: 1.00,       
-    sparkles: 0.80,
-    sfx: 0.80,
-    harmony: 0.60,
-    pianoAccompaniment: 0.85,
+    sparkles: 0.85,
+    sfx: 0.85,
+    harmony: 0.70,
+    pianoAccompaniment: 0.90,
   } as Record<string, number>,
 
   /**

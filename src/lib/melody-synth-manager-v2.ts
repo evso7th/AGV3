@@ -1,6 +1,7 @@
 /**
  * @fileOverview Melody Synth Manager V2.7 — "Direct Routing & Bass Samplers".
  * #ЗАЧЕМ: Поддержка сэмплеров для баса и мгновенное переключение хинтов.
+ * #ОБНОВЛЕНО: Нормализация начального преампа до 1.0.
  */
 import type { FractalEvent } from '@/types/fractal';
 import type { PlayableNote as Note } from "@/types/music";
@@ -48,7 +49,8 @@ export class MelodySynthManagerV2 {
         this.partName = partName;
 
         this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 0.1;
+        // #ЗАЧЕМ: Нормализация начальной громкости.
+        this.preamp.gain.value = 1.0;
         this.preamp.connect(this.destination);
     }
 
@@ -239,7 +241,7 @@ export class MelodySynthManagerV2 {
         this.stop();
         for (const [, controller] of this.cleanupControllers) controller.abort();
         this.cleanupControllers.clear();
-        if (this.instrument && this.instrument.dispose) this.instrument.dispose();
+        if (this.synth && this.synth.dispose) this.synth.dispose();
         this.preamp.disconnect();
     }
 }

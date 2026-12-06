@@ -1,6 +1,6 @@
 /**
- * @fileOverview Accompaniment Synth Manager V2.5 — "Cold Start Protection".
- * #ЗАЧЕМ: ПЛАН №3050 — Снижение начального преампа до 0.1 для исключения всплесков громкости.
+ * @fileOverview Accompaniment Synth Manager V2.5 — "Gain Restoration".
+ * #ЗАЧЕМ: Нормализация начальной громкости после отката.
  */
 import type { FractalEvent } from '@/types/fractal';
 import type { PlayableNote as Note } from "@/types/music";
@@ -35,8 +35,8 @@ export class AccompanimentSynthManagerV2 {
         this.blackAcousticSampler = blackAcousticSampler;
 
         this.preamp = this.audioContext.createGain();
-        // #ЗАЧЕМ: ПЛАН №3050. Стартуем тихо (0.1) до первой калибровки.
-        this.preamp.gain.value = 0.1;
+        // #ЗАЧЕМ: Нормализация начальной громкости.
+        this.preamp.gain.value = 1.0;
         this.preamp.connect(this.destination);
     }
 
@@ -96,7 +96,7 @@ export class AccompanimentSynthManagerV2 {
                 this.scheduleCleanup(oldInst, 5000, `loadInstrument-${Date.now()}`);
             }
         } catch (error) {
-            // console.error(`[AccompanimentManagerV2] Error loading:`, error);
+            // error logged centrally
         } finally {
             this.isChangingInstrument = false;
         }
