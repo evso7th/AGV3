@@ -1,11 +1,9 @@
-
 import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V4.0 — "Global Reservoir Protocol".
- * #ЗАЧЕМ: ПЛАН №4110. Объединение всех спарклов в единый пул без категорий.
- * #ЧТО: Внедрена история для предотвращения повторов и полная очистка логики фильтров.
+ * @fileOverview Sparkle Player V4.5 — "Global Reservoir Protocol".
+ * #ЗАЧЕМ: ПЛАН №4110. Повышение слышимости текстур (Preamp Boost).
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -103,6 +101,7 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/516479__gregorquendel__deep-space-ambience_(2).ogg',
         '/assets/music/sparkles/861358__qubodup__vespa-driveby-tunnel_(1).ogg',
         '/assets/music/sparkles/516496__gregorquendel__ambience-musical-space-guitar_(2).ogg',
+        '/assets/music/sparkles/eliwynnmusic_cco1_license.txt',
         '/assets/music/sparkles/528388__deleted_user_6725533__microfreak-pad-14_(1).ogg',
         '/assets/music/sparkles/516493__gregorquendel__ambience-musical-cosmic-shift-02_(1).ogg',
         '/assets/music/sparkles/516477__gregorquendel__ambience-cosmic-rain-01_(1).ogg',
@@ -136,6 +135,7 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/516497__gregorquendel__ambience-musical-glitch-cosmic-drift_(1).ogg',
         '/assets/music/sparkles/396351__waveplaysfx__ambient-bass-bassy-liquidy-phasing-sfx.ogg',
         '/assets/music/sparkles/256444__adeathy__ambience_01_black_(1).ogg',
+        '/assets/music/sparkles/cvltiv8r_cco1_license.txt',
         '/assets/music/sparkles/413597__sergeyionov__cr-water-sonar_(1).ogg',
         '/assets/music/sparkles/414892__erokia__gis-sweden-electronic-minute-no-26-affordance-2-414229-erokia-remix-3_(1).ogg',
         '/assets/music/sparkles/506285__fartmuffin__bird-chirps-short.ogg',
@@ -153,10 +153,10 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/294463__deleted_user_4798915__sfx-robotic-take-me-to-your-leader_(1)_(1).ogg',
         '/assets/music/sparkles/528390__deleted_user_6725533__microfreak-pad-18_(1).ogg',
         '/assets/music/sparkles/799324__cvltiv8r__ambient-drone-_ety__y_rh__fh_d_yh_fu-by-cvltiv8r_(1).ogg',
+        '/assets/music/sparkles/adeathy_readme_CC0license.txt',
         '/assets/music/sparkles/799339__cvltiv8r__ambient-drone-fg-h-jk-fg-gg-g-g-by-cvltiv8r_(1).ogg',
         '/assets/music/sparkles/516493__gregorquendel__ambience-musical-cosmic-shift-02_(2).ogg',
         '/assets/music/sparkles/528395__deleted_user_6725533__microfreak-pad-7_(1).ogg',
-        // DROPS & CHORDS ADDED TO POOL
         '/assets/music/droplets/EPstein.ogg',
         '/assets/music/droplets/Fearsome.ogg',
         '/assets/music/droplets/Confusion.ogg',
@@ -184,7 +184,8 @@ export class SparklePlayer {
         this.gainNode = this.audioContext.createGain();
         
         this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 1.25; 
+        // #ЗАЧЕМ: Увеличение слышимости текстур.
+        this.preamp.gain.value = 2.5; 
 
         this.hpf = this.audioContext.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -221,7 +222,6 @@ export class SparklePlayer {
     public playRandomSparkle(time: number) {
         if (!this.isInitialized || this.pool.length === 0) return;
 
-        // --- ANTI-REPEAT ALGORITHM ---
         let pickedIdx: number = -1;
         let attempts = 0;
         

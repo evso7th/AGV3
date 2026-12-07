@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V127.5 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
+ * @fileOverview Ambient Brain V127.6 — "Unified Signature Protocol".
+ * #ЗАЧЕМ: Исправление рассинхрона имен слоев (sparkle vs sparkles).
  */
 import type {
     FractalEvent,
@@ -74,9 +74,6 @@ export class AmbientBrain {
         };
     }
 
-    /**
-     * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
-     */
     public updateCloudAxioms(
         axioms: any[], 
         activeAnchorId: string | null, 
@@ -316,4 +313,3 @@ export class AmbientBrain {
         return [{ type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + this.microTransposition), time: 0, duration: 3.5 * TICK_TO_BEAT, weight: 0.55, technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing }];
     }
 }
-

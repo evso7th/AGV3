@@ -1,6 +1,11 @@
 import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
+/**
+ * @fileOverview SFX Manager V4.1 — "Presence Boost".
+ * #ЗАЧЕМ: Увеличение слышимости спецэффектов в тяжелых миксах.
+ */
+
 const REAL_SFX_FILES: Record<string, string[]> = {
     'voice': [
         '/assets/music/voices/pixabay/freesound_community-know-more-103229.mp3',
@@ -43,7 +48,8 @@ export class SfxSynthManager {
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
         this.preamp = this.context.createGain();
-        this.preamp.gain.value = 1.35; 
+        // #ЗАЧЕМ: Увеличение слышимости спецэффектов.
+        this.preamp.gain.value = 2.0; 
 
         this.hpf = this.context.createBiquadFilter();
         this.hpf.type = 'highpass';
@@ -127,7 +133,6 @@ export class SfxSynthManager {
     }
     
     private playSample(pool: AudioBuffer[], time: number, velocity: number = 1.0) {
-        // #ЗАЧЕМ: Защита от RangeError.
         const now = this.context.currentTime;
         const playTime = Math.max(time, now + 0.005);
         

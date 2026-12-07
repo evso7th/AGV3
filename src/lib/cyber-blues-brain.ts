@@ -1,7 +1,7 @@
 /**
- * @fileOverview Cyber Blues Brain V39.2 — "Unified Signature Protocol".
+ * @fileOverview Cyber Blues Brain V39.3 — "Unified Signature Protocol".
  * #ЗАЧЕМ: Исправление рассинхрона аргументов и блокировки генерации.
- * #ЧТО: Внедрение унисона, тяжелой ритмики и атмосферных слоев (SFX 0.1 / SP 0.2).
+ * #ЧТО: Внедрение унисона, тяжелой ритмики и атмосферных слоев (SFX 0.15 / SP 0.3).
  */
 
 import type {
@@ -103,6 +103,7 @@ export class CyberBluesBrain {
   ) {
     this.seed = seed;
     this.mood = mood;
+    this.genre = genre || 'cyber_blues';
     this.random = this.createSeededRandom(seed);
     this.state = { lastMutationType: 'none', lastTension: 0.5 };
 
@@ -134,9 +135,6 @@ export class CyberBluesBrain {
     return v;
   }
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
-   */
   public updateCloudAxioms(
       axioms: any[], 
       activeAnchorId: string | null, 
@@ -300,7 +298,6 @@ export class CyberBluesBrain {
     const ensembleAnchor = this.axiomStartEpoch || 0;
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
-    // --- 1. GENERATE ACCOMPANIMENT FIRST (FOR UNISON REFERENCE) ---
     let accompanimentEvents: FractalEvent[] = [];
     this.currentAccompAxioms.forEach((ax) => {
         const role = ax.role.toLowerCase(); 
@@ -323,7 +320,6 @@ export class CyberBluesBrain {
     }
     events.push(...accompanimentEvents);
 
-    // --- 2. GENERATE BASS (UNISON PROTOCOL) ---
     if (hints.bass) {
         let b: FractalEvent[] = [];
         if (accompanimentEvents.length > 0) {
@@ -335,7 +331,6 @@ export class CyberBluesBrain {
         instrumentOverrides.bass = resolveSemanticTimbre('bass_rock_pick', tension, 'bass', 'cyber_blues');
     }
 
-    // --- 3. MELODY & ATMOSPHERE ---
     if (hints.melody && !isSoloistResting) {
         let m: FractalEvent[] = [];
         if (this.currentAxiom.length > 0) {
@@ -436,9 +431,10 @@ export class CyberBluesBrain {
   }
 
   private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-      const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
+      let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch + 1);
+      const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
       const offset = localBar * TICKS_PER_BAR;
-      return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
           type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
           time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, 
           dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.6 }
@@ -457,14 +453,15 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
-      if (this.random.next() < 0.2) { 
+      // #ЗАЧЕМ: Уточненные вероятности 0.15 / 0.3 и тип 'sparkles'
+      if (this.random.next() < 0.3) { 
           events.push({ 
-            type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
+            type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
             dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
             params: { category: 'dark', genre: 'cyber_blues', mood: this.mood } 
           });
       }
-      if (this.random.next() < 0.1) { 
+      if (this.random.next() < 0.15) { 
           events.push({ 
             type: 'sfx', note: 60, time: 0.5 + this.random.next() * 3.0, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, 
             dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
@@ -481,4 +478,3 @@ export class CyberBluesBrain {
   private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
   private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
 }
-

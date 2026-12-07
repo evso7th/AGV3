@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V92.0 — "Absolute Purge Protocol".
- * #ЗАЧЕМ: Гарантированная очистка памяти при завершении сессий и в паузах между треками.
+ * @fileOverview Audio Engine Context V92.5 — "Absolute Purge Protocol".
+ * #ЗАЧЕМ: Исправление рассинхрона имен слоев (sparkle vs sparkles).
  */
 'use client';
 
@@ -190,14 +190,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       calibrationGainsRef.current = calibrationGains;
   }, [calibrationGains]);
 
-  /**
-   * #ЗАЧЕМ: Ультимативная очистка всех звуковых ресурсов.
-   */
   const stopAllSounds = useCallback(() => {
-    // 1. Принудительная зачистка голосов на фабрике
     globalAllNotesOff();
-    
-    // 2. Остановка и очистка менеджеров
     const managers = [
         melodyManagerV2Ref, 
         bassManagerV2Ref, 
@@ -207,12 +201,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         sfxSynthManagerRef
     ];
     managers.forEach(r => r.current?.allNotesOff());
-    
-    // 3. Остановка ритм-секций
     drumMachineRef.current?.stop(); 
     foundryDrumMachineRef.current?.stop();
-    
-    // 4. Остановка сэмплеров
     sparklePlayerRef.current?.stopAll(); 
     const samplers = [
         blackGuitarSamplerRef, 
@@ -326,19 +316,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       }
   }, [stopAllSounds, triggerStreamPulse]);
 
-  useEffect(() => {
-    const onRemotePlay = () => handleTogglePlay(true);
-    const onRemotePause = () => handleTogglePlay(false);
-
-    window.addEventListener('AG_REMOTE_PLAY', onRemotePlay);
-    window.addEventListener('AG_REMOTE_PAUSE', onRemotePause);
-    
-    return () => {
-        window.removeEventListener('AG_REMOTE_PLAY', onRemotePlay);
-        window.removeEventListener('AG_REMOTE_PAUSE', onRemotePause);
-    };
-  }, [handleTogglePlay]);
-
   const setCalibrationGain = useCallback((key: string, val: number) => {
       setCalibrationGains(prev => {
           const next = { ...prev, [key]: val };
@@ -422,7 +399,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         pianoAccompanimentManagerRef.current.schedule(events, barStartTime, tempo, barCount); 
     }
     
-    if (sparklePlayerRef.current) events.filter(e => e.type === 'sparkle').forEach(s => sparklePlayerRef.current!.playRandomSparkle(barStartTime + (s.time * (60/tempo)), s.params?.genre, s.params?.mood, s.params?.category)); 
+    // #ЗАЧЕМ: Унификация типа 'sparkles'.
+    if (sparklePlayerRef.current) events.filter(e => e.type === 'sparkles').forEach(s => sparklePlayerRef.current!.playRandomSparkle(barStartTime + (s.time * (60/tempo)))); 
     if (sfxSynthManagerRef.current) sfxSynthManagerRef.current.trigger(events, barStartTime, tempo);
   }, []);
 
@@ -573,7 +551,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             bassManagerV2Ref.current.init(),
             harmonyManagerRef.current.init(true),
             pianoAccompanimentManagerRef.current.init(),
-            sparklePlayerRef.current.init(5),
+            sparklePlayerRef.current.init(),
             sfxSynthManagerRef.current.init(5)
         ];
 
@@ -604,11 +582,13 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
                 nextBarTimeRef.current = scheduleTime + payload.barDuration;
             } else if (type === 'SUITE_TRANSITION') { 
-                // #ЗАЧЕМ: Absolute Purge Protocol в паузе между треками.
                 stopAllSounds();
                 triggerVinyl(); 
                 nextBarTimeRef.current = 0; 
                 window.dispatchEvent(new CustomEvent('AG_SUITE_TRANSITION'));
+            } else if (type === 'sparkles' && e.data.time !== undefined) {
+                // #ЗАЧЕМ: Унификация типа 'sparkles'.
+                sparklePlayerRef.current?.playRandomSparkle(nextBarTimeRef.current + e.data.time);
             }
         };
         
@@ -622,7 +602,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     } catch (e) { setIsInitializing(false); initializationInFlightRef.current = false; return false; }
   }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, triggerVinyl, dnaSourcePreference, scheduleEvents, voiceLimit, stopAllSounds]);
 
-  // #ЗАЧЕМ: Ультимативная очистка всех ресурсов при размонтировании провайдера.
   useEffect(() => {
     return () => {
         if (workerRef.current) workerRef.current.terminate();

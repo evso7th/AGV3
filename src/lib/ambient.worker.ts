@@ -1,7 +1,6 @@
-
 /**
- * @file AuraGroove Music Worker V8.6 — "Global Sparkle Protocol".
- * #ЗАЧЕМ: Упрощение вызова спарклов для работы с глобальным пулом.
+ * @file AuraGroove Music Worker V8.7 — "Absolute Sparkle Protocol".
+ * #ЗАЧЕМ: Унификация типа 'sparkles' для всех триггеров.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -22,10 +21,10 @@ function generateTrueSeed(): number {
 
 function shouldAddSparkle(currentTime: number, density: number): boolean {
     const timeSinceLast = currentTime - lastSparkleTime;
-    const minTime = 25; // Слегка участили
-    const maxTime = 75;
+    const minTime = 20; // Слегка участили (было 25)
+    const maxTime = 60; // Было 75
     if (timeSinceLast < minTime) return false;
-    if (density > 0.7) return false; 
+    if (density > 0.85) return false; 
     const chance = ((timeSinceLast - minTime) / (maxTime - minTime)) * (1.1 - density);
     return Math.random() < chance;
 }
@@ -323,10 +322,10 @@ const Scheduler = {
         });
 
         const currentTime = this.barCount * this.barDuration;
-        // #ЗАЧЕМ: ПЛАН №4110. Разрешено для всех жанров через глобальный SparklePlayer.
+        // #ЗАЧЕМ: Унификация типа 'sparkles'.
         if (this.settings.textureSettings.sparkles.enabled) {
             if (shouldAddSparkle(currentTime, this.settings.density)) {
-                 self.postMessage({ type: 'sparkle', time: 0 });
+                 self.postMessage({ type: 'sparkles', time: 0 });
                  lastSparkleTime = currentTime;
             }
         }

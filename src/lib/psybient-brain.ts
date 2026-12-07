@@ -1,5 +1,5 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V39.0 — "Unified Signature Protocol".
+ * @fileOverview Psybient / Neurospace Brain V39.1 — "Atmospheric Parity Fix".
  * #ЗАЧЕМ: Исправление рассинхрона аргументов и восстановление атмосферы.
  */
 
@@ -251,14 +251,15 @@ export class PsybientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.2) {
+        // #ЗАЧЕМ: Уточненные вероятности и тип 'sparkles'
+        if (this.random.next() < 0.25) {
             events.push({
-                type: 'sparkle', note: 60, time: 0, duration: 4.0, weight: 0.8,
+                type: 'sparkles', note: 60, time: 0, duration: 4.0, weight: 0.8,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
                 params: { category: 'light', genre: 'psybient', mood: this.mood }
             });
         }
-        if (this.random.next() < 0.1) {
+        if (this.random.next() < 0.12) {
             events.push({
                 type: 'sfx', note: 60, time: 1.0, duration: 4.0, weight: 0.9,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
@@ -271,4 +272,3 @@ export class PsybientBrain {
     private constrainBassOctave(n: number): number { let v = n; while (v > 45) v -= 12; while (v < 28) v += 12; return v; }
     private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 72) n -= 12; while (v < 48) n += 12; return v; }
 }
-
