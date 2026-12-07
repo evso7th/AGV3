@@ -1,7 +1,7 @@
 /**
- * @fileOverview Cyber Blues Brain V40.5 — "Absolute Persistence & Safety".
- * #ЗАЧЕМ: Устранение крашей при пустом пуле и фиксация донора на всю пьесу.
- * #ЧТО: Внедрены защитные гварды и убран сброс состояния при переходах.
+ * @fileOverview Cyber Blues Brain V40.8 — "Stability Lock".
+ * #ЗАЧЕМ: Устранение крашей при пустом пуле и фиксация донора.
+ * #ЧТО: Согласованность переменных и защитные гварды.
  */
 
 import type {
@@ -130,7 +130,9 @@ export class CyberBluesBrain {
 
   private wrapMelody(midi: number): number {
     let v = midi;
+    if (isNaN(v)) return 60;
     while (v > this.MELODY_CEILING) v -= 12;
+    while (v < 48) v += 12;
     return v;
   }
 
@@ -156,7 +158,7 @@ export class CyberBluesBrain {
   }
 
   private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
-      if (totalBars <= 0) return 0;
+      if (totalBars <= 0 || isNaN(totalBars)) return 0;
       const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
       if (this.config.isImprovising) {
           return calculateMusiNum(epoch + startOffset, 11, this.seed, totalBars);
@@ -168,13 +170,9 @@ export class CyberBluesBrain {
   private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
-      // #ЗАЧЕМ: Если аксиома уже играет — не сбрасываем её до завершения фразы.
       if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) return undefined;
 
-      this.currentAxiom = []; this.currentBassAxiom = []; this.currentAccompAxioms = [];
-      this.currentNativeRoot = null; this.currentPreferredInstrument = null; this.ensembleStatus = 'ADAPTIVE';
-
-      const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
+      const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
       let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
@@ -217,6 +215,7 @@ export class CyberBluesBrain {
                   }
 
                   if (selected) {
+                      this.currentAxiom = []; this.currentBassAxiom = []; this.currentAccompAxioms = [];
                       this.currentTrackName = selected.compositionId;
                       this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                       this.currentPreferredInstrument = selected.preferredInstrument || null;
@@ -227,7 +226,7 @@ export class CyberBluesBrain {
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                      const accompSiblings = poolToUse.filter(ax => (ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano'))) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                      const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       this.currentAccompAxioms = accompSiblings.map(ax => ({
                           phrase: decompressCompactPhrase(ax.phrase),
                           role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
@@ -367,7 +366,7 @@ export class CyberBluesBrain {
           technique: 'pulse' as Technique,
           dynamics: 'f' as Dynamics,
           phrasing: 'staccato' as Phrasing,
-          params: { drive: 0.75, isUnison: true }
+          params: { ...e.params, drive: 0.75, isUnison: true }
       }));
   }
 
@@ -479,6 +478,18 @@ export class CyberBluesBrain {
       for (const n of phrase) if (n.t > maxT) maxT = n.t;
       return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1); 
   }
-  private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
-  private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
+  private constrainBassOctave(n: number): number { 
+      let v = n; 
+      if (isNaN(v)) return 36;
+      while (v > 47) v -= 12; 
+      while (v < 31) v += 12; 
+      return v; 
+  }
+  private constrainAccompanimentOctave(n: number): number { 
+      let v = n; 
+      if (isNaN(v)) return 48;
+      while (v > 71) v -= 12; 
+      while (v < 48) v += 12; 
+      return v; 
+  }
 }

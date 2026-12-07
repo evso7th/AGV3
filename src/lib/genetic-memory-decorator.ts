@@ -1,7 +1,7 @@
 /**
- * @fileOverview Genetic Memory Decorator V3.4 — "Diversity Engine".
- * #ЗАЧЕМ: Реализация ПЛАНА №3205. Внедрение энтропии для выбора филлеров.
- * #ЧТО: Теперь филлеры выбираются из ТОП-20 подходящих мастерписов, что устраняет "эффект заезженной пластинки".
+ * @fileOverview Genetic Memory Decorator V3.6 — "Total Resilience Protocol".
+ * #ЗАЧЕМ: Предотвращение накопления ошибок между сессиями.
+ * #ЧТО: Метод reset() для полной очистки статических состояний.
  */
 import { FractalEvent } from '@/types/music';
 import { 
@@ -23,6 +23,14 @@ let pianoFillerState: FillerState | null = null;
 let melodyFillerState: FillerState | null = null;
 
 export class GeneticMemoryDecorator {
+    /**
+     * #ЗАЧЕМ: Полный сброс состояния при регенерации.
+     */
+    public static reset() {
+        pianoFillerState = null;
+        melodyFillerState = null;
+    }
+
     public static fillGaps(
         events: FractalEvent[],
         genre: string,
@@ -38,23 +46,27 @@ export class GeneticMemoryDecorator {
         if (hasPiano) {
             pianoFillerState = null;
         } else {
-            if (pianoFillerState && pianoFillerState.iteration > 0 && pianoFillerState.iteration % 2 === 0 && pianoFillerState.currentBar === 0) {
-                // ПЛАН №3205: Передаем entropy для ротации
-                const candidate = findGeneticFillerAxiom(cloudAxioms, 'pianoAccompaniment', tension, entropy);
-                if (candidate && candidate.id !== pianoFillerState.axiom.id) {
-                    pianoFillerState = this.createState(candidate);
+            try {
+                if (pianoFillerState && pianoFillerState.iteration > 0 && pianoFillerState.iteration % 2 === 0 && pianoFillerState.currentBar === 0) {
+                    const candidate = findGeneticFillerAxiom(cloudAxioms, 'pianoAccompaniment', tension, entropy);
+                    if (candidate && candidate.id !== pianoFillerState.axiom.id) {
+                        pianoFillerState = this.createState(candidate);
+                    }
                 }
-            }
 
-            if (!pianoFillerState) {
-                const best = findGeneticFillerAxiom(cloudAxioms, 'pianoAccompaniment', tension, entropy);
-                if (best) pianoFillerState = this.createState(best);
-            }
-            if (pianoFillerState) {
-                const filler = this.renderCurrentBar(pianoFillerState, 'pianoAccompaniment', rootNote, 24);
-                if (filler.length > 0) events.push(...filler);
-                this.advanceState(pianoFillerState);
-                if (pianoFillerState.iteration >= 16) pianoFillerState = null; 
+                if (!pianoFillerState) {
+                    const best = findGeneticFillerAxiom(cloudAxioms, 'pianoAccompaniment', tension, entropy);
+                    if (best) pianoFillerState = this.createState(best);
+                }
+                if (pianoFillerState) {
+                    const filler = this.renderCurrentBar(pianoFillerState, 'pianoAccompaniment', rootNote, 24);
+                    if (filler.length > 0) events.push(...filler);
+                    this.advanceState(pianoFillerState);
+                    if (pianoFillerState.iteration >= 16) pianoFillerState = null; 
+                }
+            } catch (e) {
+                console.warn('[Decorator] Piano filler failed:', e);
+                pianoFillerState = null;
             }
         }
 
@@ -64,27 +76,31 @@ export class GeneticMemoryDecorator {
             const isStagnant = isFoundry || genre === 'psybient' ? (melodyEvents.length <= 1) : (melodyEvents.length === 0);
 
             if (isStagnant) {
-                if (melodyFillerState && melodyFillerState.iteration > 0 && melodyFillerState.iteration % 2 === 0 && melodyFillerState.currentBar === 0) {
-                    // ПЛАН №3205: Передаем entropy для ротации
-                    const candidate = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 42);
-                    if (candidate && candidate.id !== melodyFillerState.axiom.id) {
-                        melodyFillerState = this.createState(candidate);
+                try {
+                    if (melodyFillerState && melodyFillerState.iteration > 0 && melodyFillerState.iteration % 2 === 0 && melodyFillerState.currentBar === 0) {
+                        const candidate = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 42);
+                        if (candidate && candidate.id !== melodyFillerState.axiom.id) {
+                            melodyFillerState = this.createState(candidate);
+                        }
                     }
-                }
 
-                if (!melodyFillerState) {
-                    const best = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 42);
-                    if (best) melodyFillerState = this.createState(best);
-                }
-                if (melodyFillerState) {
-                    const filler = this.renderCurrentBar(melodyFillerState, 'melody', rootNote, 12, true, isFoundry ? 0.65 : 0.5);
-                    if (filler.length > 0) events.push(...filler);
-                    else melodyFillerState = null; 
-                    
-                    if (melodyFillerState) {
-                        this.advanceState(melodyFillerState);
-                        if (melodyFillerState.iteration >= 16) melodyFillerState = null;
+                    if (!melodyFillerState) {
+                        const best = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 42);
+                        if (best) melodyFillerState = this.createState(best);
                     }
+                    if (melodyFillerState) {
+                        const filler = this.renderCurrentBar(melodyFillerState, 'melody', rootNote, 12, true, isFoundry ? 0.65 : 0.5);
+                        if (filler.length > 0) events.push(...filler);
+                        else melodyFillerState = null; 
+                        
+                        if (melodyFillerState) {
+                            this.advanceState(melodyFillerState);
+                            if (melodyFillerState.iteration >= 16) melodyFillerState = null;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('[Decorator] Melody filler failed:', e);
+                    melodyFillerState = null;
                 }
             } else {
                 melodyFillerState = null;
@@ -109,6 +125,7 @@ export class GeneticMemoryDecorator {
     }
 
     private static renderCurrentBar(state: FillerState, type: string, root: number, octShift: number, isTrance: boolean = false, weightMult: number = 0.6): FractalEvent[] {
+        if (!state.axiom || !state.axiom.phrase) return [];
         const phrase = decompressCompactPhrase(state.axiom.phrase);
         const barOffset = state.currentBar * TICKS_PER_BAR;
         const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
