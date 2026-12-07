@@ -1,7 +1,7 @@
 /**
- * @fileOverview Cyber Blues Brain V41.2 — "Unison Protocol 2.0".
+ * @fileOverview Cyber Blues Brain V42.0 — "Rigid Unison 3.0".
  * #ЗАЧЕМ: Реализация жесткой сцепки баса и аккомпанемента.
- * #ЧТО: Ритмическое заимствование и квантизация баса по сетке гитары.
+ * #ЧТО: Бас полностью заимствует временную сетку у гитары (0.6 density).
  */
 
 import type {
@@ -173,7 +173,7 @@ export class CyberBluesBrain {
       if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
-      let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
+      let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
       if (effectiveAnchor) {
@@ -297,7 +297,7 @@ export class CyberBluesBrain {
     const ensembleAnchor = this.axiomStartEpoch || 0;
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-    // --- ACCUMULATE ACCOMPANIMENT FOR UNISON ---
+    // ───── 1. CALCULATE ACCOMPANIMENT FIRST (FOR UNISON GRID) ─────
     let allAccompForUnison: FractalEvent[] = [];
     this.currentAccompAxioms.forEach((ax) => {
         const role = ax.role.toLowerCase(); 
@@ -319,18 +319,12 @@ export class CyberBluesBrain {
     }
     events.push(...allAccompForUnison);
 
-    // --- BASS UNISON LOGIC ---
+    // ───── 2. BASS UNISON (FOLLOW THE GRID) ─────
     if (hints.bass) {
         let b: FractalEvent[] = [];
-        // Если есть аккомпанемент - играем в унисон
         if (allAccompForUnison.length > 0) {
-            // Если есть басовая аксиома - адаптируем её ритм под унисон
-            if (this.currentBassAxiom.length > 0) {
-                b = this.renderHeritageUnisonBass(epoch, resChord, tension, mosaicBar, allAccompForUnison);
-            } else {
-                // Если аксиомы нет - генерируем чистый унисон
-                b = this.renderPureUnisonBass(allAccompForUnison, tension);
-            }
+            // #ЗАЧЕМ: Если есть аккомпанемент - бас ОБЯЗАН играть в унисон по его времени.
+            b = this.renderRigidUnisonBass(epoch, resChord, tension, mosaicBar, allAccompForUnison);
         } else {
             // Если аккомпанемента нет - играем аксиому или рифф
             b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderHeavyRiffBass(resChord, epoch, tension);
@@ -363,50 +357,55 @@ export class CyberBluesBrain {
   }
 
   /**
-   * Чистый генеративный унисон на основе ритма гитары
+   * #ЗАЧЕМ: Реализация жесткого унисона. 
+   * Бас играет в те же моменты времени, что и гитара.
    */
-  private renderPureUnisonBass(accEvents: FractalEvent[], tension: number): FractalEvent[] {
-      const timeMap = new Map<number, FractalEvent>();
+  private renderRigidUnisonBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number, accEvents: FractalEvent[]): FractalEvent[] {
+      // Собираем уникальные временные метки из аккомпанемента
+      const timeMap = new Map<number, number>();
       accEvents.forEach(e => {
           const roundedTime = Math.round(e.time * 100) / 100;
-          if (!timeMap.has(roundedTime)) timeMap.set(roundedTime, e);
+          if (!timeMap.has(roundedTime)) timeMap.set(roundedTime, e.duration);
       });
 
-      return Array.from(timeMap.values()).map(e => ({
+      const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
+      
+      // Если есть басовая аксиома - берем из нее ноты, но подставляем время гитары
+      if (this.currentBassAxiom.length > 0) {
+          const baseHeritage = this.renderHeritageBass(epoch, chord, tension, mosaicBar);
+          return Array.from(timeMap.entries()).map(([time, dur], idx) => {
+              const hNote = baseHeritage[idx % baseHeritage.length];
+              return {
+                  type: 'bass',
+                  note: hNote ? hNote.note : this.constrainBassOctave(root),
+                  time: time,
+                  duration: dur * 0.9,
+                  weight: 1.1,
+                  technique: 'pulse' as Technique,
+                  dynamics: 'f' as Dynamics,
+                  phrasing: 'staccato' as Phrasing,
+                  params: { drive: 0.8, isUnison: true }
+              };
+          });
+      }
+
+      // Если аксиомы нет - чистый генеративный унисон
+      return Array.from(timeMap.entries()).map(([time, dur]) => ({
           type: 'bass',
-          note: this.constrainBassOctave(e.note - 12),
-          time: e.time,
-          duration: e.duration * 0.9, 
-          weight: 1.15,
+          note: this.constrainBassOctave(root),
+          time: time,
+          duration: dur * 0.9,
+          weight: 1.1,
           technique: 'pulse' as Technique,
           dynamics: 'f' as Dynamics,
           phrasing: 'staccato' as Phrasing,
-          params: { ...e.params, drive: 0.85, isUnison: true }
+          params: { drive: 0.85, isUnison: true }
       }));
   }
 
-  /**
-   * Адаптация басовой аксиомы под ритм аккомпанемента
-   */
-  private renderHeritageUnisonBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number, accEvents: FractalEvent[]): FractalEvent[] {
-      const baseHeritage = this.renderHeritageBass(epoch, chord, tension, mosaicBar);
-      const accGrid = new Set(accEvents.map(e => Math.round(e.time * 100) / 100));
-      
-      // Квантуем наследственный бас по сетке аккомпанемента
-      return baseHeritage.map(b => {
-          const roundedB = Math.round(b.time * 100) / 100;
-          const hasSync = accGrid.has(roundedB);
-          return {
-              ...b,
-              weight: hasSync ? 1.1 : 0.6, // Акцентируем ноты, совпадающие с гитарой
-              params: { ...b.params, drive: hasSync ? 0.9 : 0.4, isUnison: hasSync }
-          };
-      });
-  }
-
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-      // #ЗАЧЕМ: Увеличение плотности для Cyber Blues.
-      if (this.random.next() > 0.85) return []; 
+      // #ЗАЧЕМ: ПЛАН №4200. Плотность возвращена к 0.6.
+      if (this.random.next() > 0.6) return []; 
       const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const intervals = [0, 7, 12];
       const events: FractalEvent[] = [];
@@ -494,7 +493,7 @@ export class CyberBluesBrain {
           events.push({ 
             type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
             dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-            params: { category: 'dark', genre: 'cyber_blues', mood: this.mood } 
+            params: { category: 'all' } 
           });
       }
       if (this.random.next() < 0.15) { 
