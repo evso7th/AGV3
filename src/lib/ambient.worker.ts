@@ -1,6 +1,7 @@
+
 /**
- * @file AuraGroove Music Worker V8.5 — "Cyber Restoration".
- * #ЗАЧЕМ: Разблокировка атмосферных слоев для Cyber Blues.
+ * @file AuraGroove Music Worker V8.6 — "Global Sparkle Protocol".
+ * #ЗАЧЕМ: Упрощение вызова спарклов для работы с глобальным пулом.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -21,11 +22,11 @@ function generateTrueSeed(): number {
 
 function shouldAddSparkle(currentTime: number, density: number): boolean {
     const timeSinceLast = currentTime - lastSparkleTime;
-    const minTime = 30; 
-    const maxTime = 90;
+    const minTime = 25; // Слегка участили
+    const maxTime = 75;
     if (timeSinceLast < minTime) return false;
-    if (density > 0.6) return false; 
-    const chance = ((timeSinceLast - minTime) / (maxTime - minTime)) * (1 - density);
+    if (density > 0.7) return false; 
+    const chance = ((timeSinceLast - minTime) / (maxTime - minTime)) * (1.1 - density);
     return Math.random() < chance;
 }
 
@@ -322,10 +323,8 @@ const Scheduler = {
         });
 
         const currentTime = this.barCount * this.barDuration;
-        // #ЗАЧЕМ: ПЛАН №4100. Разрешено для Cyber Blues.
-        const isProhibited = ['blues', 'reggae'].includes(this.settings.genre);
-
-        if (!isProhibited && this.settings.textureSettings.sparkles.enabled) {
+        // #ЗАЧЕМ: ПЛАН №4110. Разрешено для всех жанров через глобальный SparklePlayer.
+        if (this.settings.textureSettings.sparkles.enabled) {
             if (shouldAddSparkle(currentTime, this.settings.density)) {
                  self.postMessage({ type: 'sparkle', time: 0 });
                  lastSparkleTime = currentTime;

@@ -3,8 +3,9 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V3.5 — "Pool Restoration".
- * #ЗАЧЕМ: ПЛАН №4105. Реанимация пулов сэмплов для тяжелых жанров.
+ * @fileOverview Sparkle Player V4.0 — "Global Reservoir Protocol".
+ * #ЗАЧЕМ: ПЛАН №4110. Объединение всех спарклов в единый пул без категорий.
+ * #ЧТО: Внедрена история для предотвращения повторов и полная очистка логики фильтров.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -154,7 +155,16 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/799324__cvltiv8r__ambient-drone-_ety__y_rh__fh_d_yh_fu-by-cvltiv8r_(1).ogg',
         '/assets/music/sparkles/799339__cvltiv8r__ambient-drone-fg-h-jk-fg-gg-g-g-by-cvltiv8r_(1).ogg',
         '/assets/music/sparkles/516493__gregorquendel__ambience-musical-cosmic-shift-02_(2).ogg',
-        '/assets/music/sparkles/528395__deleted_user_6725533__microfreak-pad-7_(1).ogg'
+        '/assets/music/sparkles/528395__deleted_user_6725533__microfreak-pad-7_(1).ogg',
+        // DROPS & CHORDS ADDED TO POOL
+        '/assets/music/droplets/EPstein.ogg',
+        '/assets/music/droplets/Fearsome.ogg',
+        '/assets/music/droplets/Confusion.ogg',
+        '/assets/music/droplets/GlassBell.ogg',
+        '/assets/music/droplets/Koto1.ogg',
+        '/assets/music/droplets/vibes_a.ogg',
+        '/assets/music/droplets/SweetHarpRev1.ogg',
+        '/assets/music/droplets/belldom.ogg'
     ]
 };
 
@@ -163,9 +173,10 @@ export class SparklePlayer {
     private gainNode: GainNode;
     private hpf: BiquadFilterNode;
     private preamp: GainNode;
-    private categoryBuffers: Map<string, AudioBuffer[]> = new Map();
+    private pool: AudioBuffer[] = [];
+    private history: number[] = [];
+    private readonly MAX_HISTORY = 15;
     public isInitialized = false;
-    private isFullyInitialized = false;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
@@ -184,41 +195,17 @@ export class SparklePlayer {
         this.gainNode.connect(destination);
     }
 
-    private enforceSamplerQuota(maxAllowed = 24) {
-        if (this.activeSources.size < maxAllowed) return;
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { 
-                oldest.onended = null;
-                oldest.stop(); 
-            } catch (e) {}
-            this.activeSources.delete(oldest);
-        }
-    }
+    async init() {
+        if (this.isInitialized) return;
 
-    async init(limitPerCategory: number = -1) {
-        if (this.isFullyInitialized) return;
-
-        const categories = Object.keys(REAL_SPARKLE_FILES);
-        const loadTasks: Promise<void>[] = [];
-
-        for (const cat of categories) {
-            if (!this.categoryBuffers.has(cat)) this.categoryBuffers.set(cat, []);
-            const bufferTarget = this.categoryBuffers.get(cat)!;
-            
-            const urls = REAL_SPARKLE_FILES[cat];
-            const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
-
-            targetUrls.forEach((url: string) => {
-                loadTasks.push(this.loadSample(url).then(buf => {
-                    if (buf) bufferTarget.push(buf);
-                }));
-            });
-        }
+        const urls = REAL_SPARKLE_FILES['all'];
+        const loadTasks = urls.map((url: string) => this.loadSample(url).then(buf => {
+            if (buf) this.pool.push(buf);
+        }));
 
         await Promise.all(loadTasks);
         this.isInitialized = true;
-        if (limitPerCategory === -1) this.isFullyInitialized = true;
+        console.log(`[SparkleVault] Global reservoir active: ${this.pool.length} diamonds ready.`);
     }
     
     private async loadSample(url: string): Promise<AudioBuffer | null> {
@@ -231,30 +218,28 @@ export class SparklePlayer {
         }
     }
 
-    public playRandomSparkle(time: number, genre?: Genre, mood?: Mood, category?: string) {
-        if (!this.isInitialized) return;
+    public playRandomSparkle(time: number) {
+        if (!this.isInitialized || this.pool.length === 0) return;
 
-        let targetPool: AudioBuffer[] = [];
-        const m = String(mood || 'neutral').toLowerCase();
-        const g = String(genre || 'ambient').toLowerCase();
+        // --- ANTI-REPEAT ALGORITHM ---
+        let pickedIdx: number = -1;
+        let attempts = 0;
         
-        if (category && this.categoryBuffers.has(category)) {
-            targetPool = this.categoryBuffers.get(category)!;
-        } 
-        
-        if (targetPool.length === 0) {
-            targetPool = this.categoryBuffers.get('all') || [];
+        while (attempts < 10) {
+            pickedIdx = Math.floor(Math.random() * this.pool.length);
+            if (!this.history.includes(pickedIdx)) break;
+            attempts++;
         }
 
-        if (targetPool.length === 0) return;
-        
+        this.history.push(pickedIdx);
+        if (this.history.length > this.MAX_HISTORY) this.history.shift();
+
+        const buffer = this.pool[pickedIdx];
         const now = this.audioContext.currentTime;
         const playTime = Math.max(time, now + 0.005);
         
         if (!isFinite(playTime)) return;
-        this.enforceSamplerQuota();
-        
-        const buffer = targetPool[Math.floor(Math.random() * targetPool.length)];
+
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const voiceGain = this.audioContext.createGain();
