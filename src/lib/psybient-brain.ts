@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V39.1 — "Atmospheric Parity Fix".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов и восстановление атмосферы.
+ * @fileOverview Psybient / Neurospace Brain V40.2 — "State Coherence Fix".
+ * #ЗАЧЕМ: Устранение TypeError и синхронизация сигнатур.
  */
 
 import type {
@@ -41,7 +41,6 @@ export class PsybientBrain {
     private genre: Genre;
     private random: any;
     private useHeritage: boolean;
-    private isImprovising: boolean = false;
     
     public enableSfx: boolean = true;
     public enableSparkles: boolean = true;
@@ -51,18 +50,15 @@ export class PsybientBrain {
     private sessionAnchorId: string | null = null; 
 
     private currentTrackName: string = 'Psybient Odyssey';
-    private currentLandscapeName: string = 'Nebula Valley';
     private currentNativeRoot: number | null = null;
     private currentPreferredInstrument: string | null = null;
     
-    private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string, bars: number } | null = null;
+    private currentAxiom: any[] = [];
     private currentAxiomMaxTick: number = 0;
-    private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string, bars: number } | null = null;
+    private currentBassAxiom: any[] = [];
     private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
-    private currentDrumAxioms: { phrase: any[], role: string, id: string }[] = [];
 
     private soloistBusyUntilBar: number = -1;
-    private soloistRestingUntilBar: number = -1;
     private currentMutationType: string = 'none';
     private currentTransposition: number = 0; 
     private microTransposition: number = 0;
@@ -95,13 +91,10 @@ export class PsybientBrain {
     private wrapMelody(midi: number): number {
         let v = midi;
         while (v > this.MELODY_CEILING) v -= 12;
-        while (v < 55) v += 12;
+        while (v < 48) v += 12;
         return v;
     }
 
-    /**
-     * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
-     */
     public updateCloudAxioms(
         axioms: any[], 
         activeAnchorId: string | null, 
@@ -120,7 +113,7 @@ export class PsybientBrain {
         }
     }
 
-    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number = 0.5): number {
+    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
         return (epoch - startEpoch) % totalBars;
     }
@@ -134,9 +127,8 @@ export class PsybientBrain {
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
         this.currentAccompAxioms = [];
-        this.currentBassTheme = null;
-        this.currentTheme = null;
-        this.currentDrumAxioms = [];
+        this.currentBassAxiom = [];
+        this.currentAxiom = [];
 
         if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
 
@@ -168,24 +160,21 @@ export class PsybientBrain {
                 if (selected) {
                     this.sessionAxiomHistory.push(selected.id);
                     this.currentTrackName = selected.compositionId;
-                    this.currentLandscapeName = LANDSCAPE_NAMES[calculateMusiNum(epoch + this.seed, 19, 0, LANDSCAPE_NAMES.length)];
                     this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                     this.currentPreferredInstrument = selected.preferredInstrument || null;
 
                     const baseBars = selected.bars || 4;
-                    const mPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
-                    this.currentTheme = { phrase: mPhrase, startBar: epoch, endBar: epoch + baseBars, id: selected.id, bars: baseBars };
+                    this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
 
                     const cid = normalizeStr(selected.compositionId);
                     const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                    if (bassSibling) {
-                        this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + baseBars, id: bassSibling.id, bars: baseBars };
-                    }
+                    if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
                     this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
                         .map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
 
                     this.axiomStartEpoch = epoch;
+                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
                     this.soloistBusyUntilBar = epoch + baseBars;
                     return selected.nativeBpm || undefined;
                 }
@@ -206,12 +195,16 @@ export class PsybientBrain {
 
         if (hints.drums) events.push(...this.renderVariedTranceBeat(epoch, tension));
 
-        if (hints.melody && this.currentTheme) {
-            const localBar = (epoch - this.currentTheme.startBar) % this.currentTheme.bars;
-            const barOffset = localBar * TICKS_PER_BAR;
-            const m = this.currentTheme.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({
+        const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+        const ensembleAnchor = this.axiomStartEpoch || 0;
+        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
+
+        if (hints.melody && this.currentAxiom.length > 0) {
+            const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentAxiom);
+            const offset = localBar * TICKS_PER_BAR;
+            const m = this.currentAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
                 type: 'melody', note: this.wrapMelody(resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-                time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, 
+                time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, 
                 technique: 'swell' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
             }));
             events.push(...m as FractalEvent[]);
@@ -251,7 +244,6 @@ export class PsybientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        // #ЗАЧЕМ: Уточненные вероятности и тип 'sparkles'
         if (this.random.next() < 0.25) {
             events.push({
                 type: 'sparkles', note: 60, time: 0, duration: 4.0, weight: 0.8,
@@ -270,5 +262,4 @@ export class PsybientBrain {
     }
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 45) v -= 12; while (v < 28) v += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 72) n -= 12; while (v < 48) n += 12; return v; }
 }

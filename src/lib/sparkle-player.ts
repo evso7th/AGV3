@@ -157,14 +157,14 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/799339__cvltiv8r__ambient-drone-fg-h-jk-fg-gg-g-g-by-cvltiv8r_(1).ogg',
         '/assets/music/sparkles/516493__gregorquendel__ambience-musical-cosmic-shift-02_(2).ogg',
         '/assets/music/sparkles/528395__deleted_user_6725533__microfreak-pad-7_(1).ogg',
-        '/assets/music/droplets/EPstein.ogg',
-        '/assets/music/droplets/Fearsome.ogg',
-        '/assets/music/droplets/Confusion.ogg',
-        '/assets/music/droplets/GlassBell.ogg',
-        '/assets/music/droplets/Koto1.ogg',
-        '/assets/music/droplets/vibes_a.ogg',
-        '/assets/music/droplets/SweetHarpRev1.ogg',
-        '/assets/music/droplets/belldom.ogg'
+       ///assets/music/droplets/EPstein.ogg',
+       ///assets/music/droplets/Fearsome.ogg',
+       ///assets/music/droplets/Confusion.ogg',
+       ///assets/music/droplets/GlassBell.ogg',
+       ///assets/music/droplets/Koto1.ogg',
+       ///assets/music/droplets/vibes_a.ogg',
+       ///assets/music/droplets/SweetHarpRev1.ogg',
+       ///assets/music/droplets/belldom.ogg'
     ]
 };
 

@@ -59,7 +59,7 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V50.5 — "Atmospheric Bypass".
+ * @fileOverview Fractal Music Engine V50.6 — "Atmospheric Bypass".
  * #ЗАЧЕМ: Разблокировка слоев sparkles и sfx для Cyber Blues.
  */
 export class FractalMusicEngine {

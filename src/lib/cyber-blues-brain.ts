@@ -1,7 +1,7 @@
 /**
- * @fileOverview Cyber Blues Brain V39.3 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов и блокировки генерации.
- * #ЧТО: Внедрение унисона, тяжелой ритмики и атмосферных слоев (SFX 0.15 / SP 0.3).
+ * @fileOverview Cyber Blues Brain V40.1 — "State Coherence Fix".
+ * #ЗАЧЕМ: Устранение тишины из-за рассинхрона переменных currentAxiom/currentTheme.
+ * #ЧТО: Синхронизация логики выбора и исполнения Наследия.
  */
 
 import type {
@@ -58,9 +58,9 @@ export const DEFAULT_CONFIG: CyberBluesBrainConfig = {
   useHeritage: true,
   isImprovising: false,
   emotion: {
-    melancholy: 0.35,
+    melancholy: 0.45,
     darkness: 0.85,
-    aggression: 0.75
+    aggression: 0.80
   }
 };
 
@@ -103,13 +103,12 @@ export class CyberBluesBrain {
   ) {
     this.seed = seed;
     this.mood = mood;
-    this.genre = genre || 'cyber_blues';
     this.random = this.createSeededRandom(seed);
     this.state = { lastMutationType: 'none', lastTension: 0.5 };
 
     this.config = {
       ...DEFAULT_CONFIG,
-      genre: genre,
+      genre: genre || 'cyber_blues',
       useHeritage: useHeritage,
       isImprovising: true,
       emotion: {
@@ -156,7 +155,7 @@ export class CyberBluesBrain {
       }
   }
 
-  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number = 0.5): number {
+  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
       if (totalBars <= 0) return 0;
       const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
       if (this.config.isImprovising) {
@@ -203,7 +202,7 @@ export class CyberBluesBrain {
               if (basePool.length > 0) {
                   const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
                   const tension = dna.tensionMap?.[epoch] ?? 0.5;
-                  const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
+                  const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars);
                   const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
                   const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
 
@@ -219,8 +218,9 @@ export class CyberBluesBrain {
                       this.currentTrackName = selected.compositionId;
                       this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                       this.currentPreferredInstrument = selected.preferredInstrument || null;
-                      let rawPhrase = decompressCompactPhrase(selected.phrase);
-                      if (selected.role === 'melody') rawPhrase = mergeIdenticalNotes(rawPhrase);
+                      
+                      // #ЗАЧЕМ: ПЛАН №40.1. Использование currentAxiom вместо currentTheme.
+                      this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
 
                       const cid = normalizeStr(selected.compositionId);
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
@@ -296,7 +296,7 @@ export class CyberBluesBrain {
 
     const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
     const ensembleAnchor = this.axiomStartEpoch || 0;
-    const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
+    const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
     let accompanimentEvents: FractalEvent[] = [];
     this.currentAccompAxioms.forEach((ax) => {
@@ -453,7 +453,6 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
-      // #ЗАЧЕМ: Уточненные вероятности 0.15 / 0.3 и тип 'sparkles'
       if (this.random.next() < 0.3) { 
           events.push({ 
             type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
@@ -473,7 +472,9 @@ export class CyberBluesBrain {
 
   private phraseBarCount(phrase: any[]): number { 
       if (!phrase || phrase.length === 0) return 4;
-      return Math.max(1, Math.floor(Math.max(...phrase.map(n => n.t)) / TICKS_PER_BAR) + 1); 
+      let maxT = 0;
+      for (const n of phrase) if (n.t > maxT) maxT = n.t;
+      return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1); 
   }
   private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
   private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
