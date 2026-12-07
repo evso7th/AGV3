@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V40.2 — "State Coherence Fix".
- * #ЗАЧЕМ: Устранение TypeError и синхронизация сигнатур.
+ * @fileOverview Psybient / Neurospace Brain V40.5 — "Zero-Crash Standard".
+ * #ЗАЧЕМ: Устранение крашей при пустом пуле аксиом.
  */
 
 import type {
@@ -29,12 +29,6 @@ import {
     applyRhythmicJitter
 } from './music-theory';
 
-const LANDSCAPE_NAMES = [
-  'Nebula Valley', 'Crystal Canopy', 'Quantum Drift', 'Solar Eclipse', 
-  'Emerald Oasis', 'Bioluminescent Reef', 'Astral Horizon', 'Cosmic Tides',
-  'Ether Sanctuary', 'Prism Dunes'
-];
-
 export class PsybientBrain {
     private seed: number;
     private mood: Mood;
@@ -56,12 +50,10 @@ export class PsybientBrain {
     private currentAxiom: any[] = [];
     private currentAxiomMaxTick: number = 0;
     private currentBassAxiom: any[] = [];
-    private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
 
     private soloistBusyUntilBar: number = -1;
     private currentMutationType: string = 'none';
     private currentTransposition: number = 0; 
-    private microTransposition: number = 0;
     private sessionAxiomHistory: string[] = [];
     private axiomStartEpoch: number = 0;
 
@@ -126,11 +118,10 @@ export class PsybientBrain {
     }
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
-        this.currentAccompAxioms = [];
+        if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
+
         this.currentBassAxiom = [];
         this.currentAxiom = [];
-
-        if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
 
         const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
@@ -143,41 +134,33 @@ export class PsybientBrain {
             });
 
         if (filteredPool.length > 0) {
-            let basePool = filteredPool.filter(ax => ax.role === 'melody');
-            if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
-
-            if (basePool.length > 0) {
-                if (!effectiveAnchor) {
-                    const first = basePool[calculateMusiNum(this.seed + epoch, 13, 0, basePool.length)];
-                    if (first) {
-                        this.sessionAnchorId = normalizeStr(first.compositionId);
-                        effectiveAnchor = this.sessionAnchorId;
-                    }
+            if (!effectiveAnchor) {
+                const first = filteredPool[calculateMusiNum(this.seed + epoch, 17, 0, filteredPool.length)];
+                if (first) {
+                    this.sessionAnchorId = normalizeStr(first.compositionId);
+                    effectiveAnchor = this.sessionAnchorId;
                 }
+            }
 
-                const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
+            const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
 
-                if (selected) {
-                    this.sessionAxiomHistory.push(selected.id);
-                    this.currentTrackName = selected.compositionId;
-                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-                    this.currentPreferredInstrument = selected.preferredInstrument || null;
+            if (selected) {
+                this.sessionAxiomHistory.push(selected.id);
+                this.currentTrackName = selected.compositionId;
+                this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                this.currentPreferredInstrument = selected.preferredInstrument || null;
 
-                    const baseBars = selected.bars || 4;
-                    this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
+                const baseBars = selected.bars || 4;
+                this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
 
-                    const cid = normalizeStr(selected.compositionId);
-                    const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                    if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
+                const cid = normalizeStr(selected.compositionId);
+                const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                    this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
-                        .map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
-
-                    this.axiomStartEpoch = epoch;
-                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                    this.soloistBusyUntilBar = epoch + baseBars;
-                    return selected.nativeBpm || undefined;
-                }
+                this.axiomStartEpoch = epoch;
+                this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                this.soloistBusyUntilBar = epoch + baseBars;
+                return selected.nativeBpm || undefined;
             }
         }
         this.currentTrackName = 'Neurospace Journey';
@@ -204,7 +187,7 @@ export class PsybientBrain {
             const offset = localBar * TICKS_PER_BAR;
             const m = this.currentAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
                 type: 'melody', note: this.wrapMelody(resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-                time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, 
+                time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, 
                 technique: 'swell' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
             }));
             events.push(...m as FractalEvent[]);
@@ -246,7 +229,7 @@ export class PsybientBrain {
         const events: FractalEvent[] = [];
         if (this.random.next() < 0.25) {
             events.push({
-                type: 'sparkles', note: 60, time: 0, duration: 4.0, weight: 0.8,
+                type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
                 params: { category: 'light', genre: 'psybient', mood: this.mood }
             });

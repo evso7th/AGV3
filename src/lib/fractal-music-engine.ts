@@ -59,8 +59,9 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V50.6 — "Atmospheric Bypass".
- * #ЗАЧЕМ: Разблокировка слоев sparkles и sfx для Cyber Blues.
+ * @fileOverview Fractal Music Engine V50.8 — "Safety Lottery Protocol".
+ * #ЗАЧЕМ: Устранение тишины при старте.
+ * #ЧТО: Бас или Ударные теперь гарантированно активируются на Bar 0.
  */
 export class FractalMusicEngine {
   public config: EngineConfig;
@@ -124,17 +125,25 @@ export class FractalMusicEngine {
     const pool: InstrumentPart[] = ['bass', 'melody', 'accompaniment', 'drums', 'harmony', 'sparkles', 'sfx', 'pianoAccompaniment'];
     const shuffled = this.random.shuffle(pool);
 
+    // #ЗАЧЕМ: ПЛАН №1005. Гарантия звука на Bar 0.
+    // Принудительно ставим Бас или Ударные (или оба) в начало очереди.
+    const loudParts: InstrumentPart[] = ['bass', 'drums'];
+    const firstLoud = shuffled.find(p => loudParts.includes(p))!;
+    const otherLoud = loudParts.find(p => p !== firstLoud)!;
+    
+    const reordered = [firstLoud, otherLoud, ...shuffled.filter(p => !loudParts.includes(p))];
+
     if (this.config.genre === 'reggae' || this.config.genre === 'foundry' || this.config.genre === 'cyber_blues') {
-        for (let i = 0; i < shuffled.length; i++) {
-            this.lotterySchedule.set(shuffled[i], Math.floor(i / 2));
+        for (let i = 0; i < reordered.length; i++) {
+            this.lotterySchedule.set(reordered[i], Math.floor(i / 2));
         }
     } else {
-        this.lotterySchedule.set(shuffled[0], 0);
-        this.lotterySchedule.set(shuffled[1], 0);
-        this.lotterySchedule.set(shuffled[2], 3);
-        this.lotterySchedule.set(shuffled[3], 3);
-        for (let i = 4; i < shuffled.length; i++) {
-            this.lotterySchedule.set(shuffled[i], 6);
+        this.lotterySchedule.set(reordered[0], 0);
+        this.lotterySchedule.set(reordered[1], 0);
+        this.lotterySchedule.set(reordered[2], 3);
+        this.lotterySchedule.set(reordered[3], 3);
+        for (let i = 4; i < reordered.length; i++) {
+            this.lotterySchedule.set(reordered[i], 6);
         }
     }
 
@@ -144,13 +153,7 @@ export class FractalMusicEngine {
         this.config.seed,
         this.random,
         this.config.genre,
-        this.blueprint.structure.parts,
-        this.config.ancestor,
-        this.config.sessionLickHistory,
-        this.blueprint.musical.bpm,
-        this.config.masterpieces,
-        this.config.cloudAxioms,
-        this.config.activeAnchorId
+        this.blueprint.structure.parts
     );
 
     this.navigator = new BlueprintNavigator(this.blueprint, this.config.seed, this.config.genre, this.config.mood, this.config.introBars, this.suiteDNA.soloPlanMap);
@@ -259,7 +262,6 @@ export class FractalMusicEngine {
     const activeLayers = navInfo.currentPart.layers || {};
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
     
-    // #ЗАЧЕМ: ПЛАН №4100. Cyber Blues теперь разрешен для атмосферных слоев.
     const isProhibitedGenre = ['blues', 'reggae'].includes(this.config.genre);
 
     Object.keys(activeLayers).forEach(layer => {
@@ -334,26 +336,26 @@ export class FractalMusicEngine {
         result = this.ambientBrain ? this.ambientBrain.generateBar(this.epoch, currentChord, navInfo, this.suiteDNA, instrumentHints) : { events: [] };
     }
 
-    if (result.instrumentOverrides) {
+    if (result && result.instrumentOverrides) {
         Object.assign(instrumentHints, result.instrumentOverrides);
     }
 
-    this.lastEvents = [...result.events];
-    const barBeauty = this.calculateBeautyScore(result.events);
+    this.lastEvents = result ? [...result.events] : [];
+    const barBeauty = result ? this.calculateBeautyScore(result.events) : 0.5;
 
     return {
-        ...result,
+        ...(result || { events: [], tension }),
         instrumentHints,
         beautyScore: barBeauty,
         tension,
         navInfo,
-        trackName: result.trackName, 
+        trackName: result?.trackName || 'Generative', 
         dynasty: this.suiteDNA.dynasty,
-        lickId: result.lickId,
-        mutationType: result.mutationType,
-        activeAxioms: result.activeAxioms,
-        narrative: result.narrative,
-        newBpm: result.newBpm,
+        lickId: result?.lickId,
+        mutationType: result?.mutationType,
+        activeAxioms: result?.activeAxioms,
+        narrative: result?.narrative,
+        newBpm: result?.newBpm,
         totalBars: this.navigator.totalBars
     };
   }

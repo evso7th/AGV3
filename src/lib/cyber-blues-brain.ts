@@ -1,7 +1,7 @@
 /**
- * @fileOverview Cyber Blues Brain V40.1 — "State Coherence Fix".
- * #ЗАЧЕМ: Устранение тишины из-за рассинхрона переменных currentAxiom/currentTheme.
- * #ЧТО: Синхронизация логики выбора и исполнения Наследия.
+ * @fileOverview Cyber Blues Brain V40.5 — "Absolute Persistence & Safety".
+ * #ЗАЧЕМ: Устранение крашей при пустом пуле и фиксация донора на всю пьесу.
+ * #ЧТО: Внедрены защитные гварды и убран сброс состояния при переходах.
  */
 
 import type {
@@ -166,10 +166,13 @@ export class CyberBluesBrain {
   }
 
   private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
+      if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
+
+      // #ЗАЧЕМ: Если аксиома уже играет — не сбрасываем её до завершения фразы.
+      if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) return undefined;
+
       this.currentAxiom = []; this.currentBassAxiom = []; this.currentAccompAxioms = [];
       this.currentNativeRoot = null; this.currentPreferredInstrument = null; this.ensembleStatus = 'ADAPTIVE';
-
-      if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
       let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
@@ -201,7 +204,6 @@ export class CyberBluesBrain {
 
               if (basePool.length > 0) {
                   const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
-                  const tension = dna.tensionMap?.[epoch] ?? 0.5;
                   const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars);
                   const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
                   const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
@@ -219,14 +221,13 @@ export class CyberBluesBrain {
                       this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                       this.currentPreferredInstrument = selected.preferredInstrument || null;
                       
-                      // #ЗАЧЕМ: ПЛАН №40.1. Использование currentAxiom вместо currentTheme.
                       this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
 
                       const cid = normalizeStr(selected.compositionId);
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                      const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                      const accompSiblings = poolToUse.filter(ax => (ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano'))) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       this.currentAccompAxioms = accompSiblings.map(ax => ({
                           phrase: decompressCompactPhrase(ax.phrase),
                           role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
@@ -261,7 +262,6 @@ export class CyberBluesBrain {
     const isBridge = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
 
     if (navInfo.isPartTransition) {
-        this.soloistBusyUntilBar = epoch;
         this.currentTransposition = [0, 2, -2, 5, 7, -5][this.random.nextInt(6)];
     }
 
@@ -364,7 +364,7 @@ export class CyberBluesBrain {
           time: e.time,
           duration: e.duration * 0.9, 
           weight: 1.15,
-          technique: 'pick' as Technique,
+          technique: 'pulse' as Technique,
           dynamics: 'f' as Dynamics,
           phrasing: 'staccato' as Phrasing,
           params: { drive: 0.75, isUnison: true }
@@ -412,6 +412,7 @@ export class CyberBluesBrain {
   }
 
   private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+      if (!this.currentBassAxiom || this.currentBassAxiom.length === 0) return [];
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassAxiom);
       const offset = localBar * TICKS_PER_BAR;
       return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
@@ -421,6 +422,7 @@ export class CyberBluesBrain {
   }
 
   private renderMelodicSegment(epoch: number, chord: GhostChord, dna: SuiteDNA, type: string, phrase: any[], maxTick: number, timeScale: number, tension: number): FractalEvent[] {
+      if (!phrase || phrase.length === 0) return [];
       const localBar = Math.abs(Math.floor(epoch - (this.axiomStartEpoch || 0))) % this.phraseBarCount(phrase);
       const offset = localBar * TICKS_PER_BAR;
       return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
@@ -431,6 +433,7 @@ export class CyberBluesBrain {
   }
 
   private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+      if (!phrase || phrase.length === 0) return [];
       let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch + 1);
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
       const offset = localBar * TICKS_PER_BAR;
