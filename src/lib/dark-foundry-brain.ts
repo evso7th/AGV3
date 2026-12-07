@@ -1,5 +1,5 @@
 /**
- * @fileOverview Dark Foundry Brain V13.1 — "Unified Signature Protocol".
+ * @fileOverview Dark Foundry Brain V13.5 — "Unified Signature Protocol".
  * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
  */
 
@@ -53,13 +53,11 @@ export class DarkFoundryBrain {
     private sessionAnchorId: string | null = null;
     private currentTrackName: string = 'Algorithmic';
     
-    private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
-    private currentAxiomMaxTick: number = 0;
-    private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
+    private currentTheme: { phrase: any[], startBar: number, id: string, bars: number } | null = null;
+    private currentBassTheme: { phrase: any[], startBar: number, id: string, bars: number } | null = null;
     private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
     
     private soloistBusyUntilBar: number = -1;
-    private currentMutationType: string = 'none';
     private sessionAxiomHistory: string[] = [];
 
     constructor(seed: number, mood: Mood, genre: Genre = 'foundry', useHeritage: boolean = true) {
@@ -99,11 +97,6 @@ export class DarkFoundryBrain {
         return note;
     }
 
-    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
-        if (totalBars <= 0) return 0;
-        return Math.abs(epoch - startEpoch) % totalBars;
-    }
-
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
         this.currentTheme = null; this.currentBassTheme = null; this.currentAccompAxioms = [];
         const pool = (dna.cloudAxioms || []).filter(ax => ax.ignored !== true);
@@ -111,16 +104,15 @@ export class DarkFoundryBrain {
 
         let effectiveAnchor = dna.activeAnchorId ? normalizeStr(dna.activeAnchorId) : this.sessionAnchorId;
         const filteredPool = effectiveAnchor ? pool.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-            : pool.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).some(g => ['trance', 'psybient', 'foundry'].includes(String(g).toLowerCase())));
+            : pool.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).some(g => ['trance', 'foundry'].includes(String(g).toLowerCase())));
 
         if (filteredPool.length > 0) {
             const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
             if (selected) {
                 this.sessionAxiomHistory.push(selected.id);
                 this.currentTrackName = selected.compositionId;
-                const cid = normalizeStr(selected.compositionId);
                 const rawPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
-                this.currentTheme = { phrase: rawPhrase, startBar: epoch, endBar: epoch + (selected.bars || 4), id: selected.id };
+                this.currentTheme = { phrase: rawPhrase, startBar: epoch, id: selected.id, bars: selected.bars || 4 };
                 this.soloistBusyUntilBar = epoch + (selected.bars || 4);
             }
         }
@@ -135,10 +127,12 @@ export class DarkFoundryBrain {
 
         if (hints.bass) events.push(...this.renderRollingBass(epoch, resChord, tension));
         if (hints.melody && this.currentTheme) {
-            const barOffset = (epoch % 4) * TICKS_PER_BAR;
+            const localBar = (epoch - this.currentTheme.startBar) % this.currentTheme.bars;
+            const barOffset = localBar * TICKS_PER_BAR;
             const m = this.currentTheme.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => ({
                 type: 'melody', note: this.wrapMelody(resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-                time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'hit' as Technique
+                time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, 
+                technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
             }));
             events.push(...m as FractalEvent[]);
         }
@@ -153,3 +147,4 @@ export class DarkFoundryBrain {
         }));
     }
 }
+

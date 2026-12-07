@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.3 — "Donor Fidelity Protocol".
- * #ЗАЧЕМ: Устранение "прыжков" между треками-донорами при переходах.
+ * @fileOverview Trance Brain V36.5 — "Unified Signature Protocol".
+ * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
  */
 
 import type {
@@ -80,6 +80,9 @@ export class TranceBrain {
     this.rng = new SeededRNG(seed);
   }
 
+  /**
+   * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
+   */
   public updateCloudAxioms(
     axioms: any[], 
     activeAnchorId: string | null, 
@@ -172,12 +175,12 @@ export class TranceBrain {
 
     if (navInfo.isPartTransition) {
       this.soloistBusyUntilBar = epoch;
-      // #ЗАЧЕМ: УДАЛЕН СБРОС sessionAnchorId. Донор теперь фиксирован для всей сюиты.
       this.currentTransposition = [0, 2, -2, 5, 7, -5][calculateMusiNum(epoch, 23, this.seed, 6)];
     }
 
     const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-    const mosaicBar = this.getMosaicIndex(epoch, epoch % ensembleTotalBars, ensembleTotalBars);
+    const ensembleAnchor = epoch - (epoch % ensembleTotalBars);
+    const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
     if (hints.bass) {
       const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderTranceBass(resChord, epoch);
@@ -193,14 +196,14 @@ export class TranceBrain {
   private renderTranceBass(chord: GhostChord, epoch: number): FractalEvent[] {
     const root = this.constrainBassOctave(chord.rootNote - 12);
     return [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].map(t => ({
-      type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.25, weight: 0.8, technique: 'hit' as Technique, dynamics: 'f', phrasing: 'staccato'
+      type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.25, weight: 0.8, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
     }));
   }
 
   private renderTranceLead(chord: GhostChord, epoch: number): FractalEvent[] {
     const root = chord.rootNote + 12; const scale = [0, 3, 7, 10];
     return [0, 3, 6, 9].map(t => ({
-      type: 'melody', note: this.wrapMelody(root + scale[t % 4]), time: t * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f', phrasing: 'legato'
+      type: 'melody', note: this.wrapMelody(root + scale[t % 4]), time: t * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
     }));
   }
 
@@ -209,7 +212,7 @@ export class TranceBrain {
     const offset = localBar * TICKS_PER_BAR;
     return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
       type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'hit' as Technique
+      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
     }));
   }
 
@@ -218,7 +221,8 @@ export class TranceBrain {
     const offset = localBar * TICKS_PER_BAR;
     return this.currentAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
       type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as Technique
+      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
     }));
   }
 }
+

@@ -1,5 +1,5 @@
 /**
- * @fileOverview Ambient Brain V127.1 — "Unified Signature Protocol".
+ * @fileOverview Ambient Brain V127.5 — "Unified Signature Protocol".
  * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
  */
 import type {
@@ -57,7 +57,6 @@ export class AmbientBrain {
     private sessionAxiomHistory: string[] = [];
     private soloistBusyUntilBar: number = 0;
     private consecutiveEmptyMelodyBars: number = 0;
-    private heldNotesState: Map<string, { midi: number, barCount: number }> = new Map();
 
     constructor(seed: number = 1337, mood: Mood = 'calm', genre: Genre = 'ambient', useHeritage: boolean = true) {
         this.random = this.createSeededRandom(seed);
@@ -222,7 +221,7 @@ export class AmbientBrain {
         this.currentAccompThemes.forEach(ax => {
             const role = ax.role.toLowerCase();
             let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
-            if (!usedTargetLayers.has(target) && hints[target]) {
+            if (!usedTargetLayers.has(target) && (hints as any)[target]) {
                 events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar).flatMap(e => this.transformToAmbientCascade(e, resChord)));
                 usedTargetLayers.add(target);
             }
@@ -246,7 +245,8 @@ export class AmbientBrain {
                 ...e, note: this.wrapMelody(e.note + (i % 2 === 0 ? 0 : 7)),
                 time: e.time + (i * stepDur * 0.85), duration: stepDur * 1.6,
                 weight: e.weight * 0.7, pan: -0.45 + (i / Math.max(1, numSteps - 1)) * 0.90,
-                technique: 'swell' as Technique, params: { ...e.params, attack: 0.4, release: 2.0 }
+                technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
+                params: { ...e.params, attack: 0.4, release: 2.0 }
             });
         }
         return cascadeEvents;
@@ -259,6 +259,7 @@ export class AmbientBrain {
         return barNotes.map((n: any) => ({
             type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
             time: n.t * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.75, technique: 'swell' as Technique,
+            dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing,
             params: { attack: 1.0, release: 3.5 }
         }));
     }
@@ -267,7 +268,8 @@ export class AmbientBrain {
         const offset = mosaicBar * TICKS_PER_BAR;
         return this.currentBassTheme!.phrase.filter((n: any) => n.t >= offset && n.t < offset + TICKS_PER_BAR).map((n: any) => ({
             type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-            time: n.t * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pulse' as Technique
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pulse' as Technique,
+            dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
         }));
     }
 
@@ -275,18 +277,19 @@ export class AmbientBrain {
         const offset = mosaicBar * TICKS_PER_BAR;
         return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45, technique: 'swell' as Technique
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45, technique: 'swell' as Technique,
+            dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
         }));
     }
 
     private renderPulsatingBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
-        return [{ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12), time: 0, duration: 4.0, weight: 0.8, technique: 'pulse' as Technique }];
+        return [{ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12), time: 0, duration: 4.0, weight: 0.8, technique: 'pulse' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing }];
     }
 
     private renderLandscapeDrums(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (epoch % 4 === 0 && this.random.next() < 0.65) events.push({ type: 'drum_kick_reso' as any, note: 36, time: 0, duration: 0.8, weight: 0.7, technique: 'hit' as Technique });
-        if (epoch % 2 === 0 && this.random.next() < 0.55) events.push({ type: 'a-ride1' as any, note: 51, time: 0, duration: 2.5, weight: 0.5, technique: 'hit' as Technique });
+        if (epoch % 4 === 0 && this.random.next() < 0.65) events.push({ type: 'drum_kick_reso' as any, note: 36, time: 0, duration: 0.8, weight: 0.7, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing });
+        if (epoch % 2 === 0 && this.random.next() < 0.55) events.push({ type: 'a-ride1' as any, note: 51, time: 0, duration: 2.5, weight: 0.5, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing });
         return events;
     }
 
@@ -295,19 +298,22 @@ export class AmbientBrain {
         const count = calculateMusiNum(epoch, 17, this.seed, 3) + 2;
         return Array.from({ length: count }).map((_, i) => ({
             type: 'sparkles' as any, note: dropletScale[calculateMusiNum(epoch + i, 23, this.seed, dropletScale.length)],
-            time: i * 2.5 * TICK_TO_BEAT, duration: 4.5, weight: 0.75, pan: -0.5 + (i/count), technique: 'hit' as Technique
+            time: i * 2.5 * TICK_TO_BEAT, duration: 4.5, weight: 0.75, pan: -0.5 + (i/count), technique: 'hit' as Technique,
+            dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
         }));
     }
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         if (epoch % 4 === 0 && this.random.next() < 0.45) return [{
             type: 'sfx' as any, note: 60, time: 0, duration: 6.0, weight: 0.45, technique: 'hit' as Technique,
+            dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
             params: { rules: { categories: [{ name: 'sweep', weight: 0.55 }, { name: 'texture', weight: 0.35 }, { name: 'voice', weight: 0.05 }] } }
         }];
         return [];
     }
 
     private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-        return [{ type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + this.microTransposition), time: 0, duration: 3.5 * TICK_TO_BEAT, weight: 0.55, technique: 'swell' as Technique }];
+        return [{ type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + this.microTransposition), time: 0, duration: 3.5 * TICK_TO_BEAT, weight: 0.55, technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing }];
     }
 }
+

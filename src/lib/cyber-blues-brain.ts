@@ -1,7 +1,7 @@
 /**
- * @fileOverview Cyber Blues Brain V38.0 — "Unison Sovereignty".
- * #ЗАЧЕМ: Бас принудительно играет в унисон с аккомпанементом (ПЛАН №4100).
- * #ЧТО: Внедрение метода renderUnisonBass и перестройка очередности генерации.
+ * @fileOverview Cyber Blues Brain V39.2 — "Unified Signature Protocol".
+ * #ЗАЧЕМ: Исправление рассинхрона аргументов и блокировки генерации.
+ * #ЧТО: Внедрение унисона, тяжелой ритмики и атмосферных слоев (SFX 0.1 / SP 0.2).
  */
 
 import type {
@@ -32,7 +32,6 @@ import {
 } from './music-theory';
 
 const HEAVY_BLUES_GENRES = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
-const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 export interface CyberBluesBrainConfig {
   tempo: number;
@@ -135,6 +134,9 @@ export class CyberBluesBrain {
     return v;
   }
 
+  /**
+   * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
+   */
   public updateCloudAxioms(
       axioms: any[], 
       activeAnchorId: string | null, 
@@ -234,6 +236,7 @@ export class CyberBluesBrain {
 
                       const baseBars = selected.bars || 4;
                       this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                      this.axiomStartEpoch = epoch;
                       this.soloistBusyUntilBar = epoch + baseBars;
                       this.ensembleStatus = 'SIBLING';
                       return selected.nativeBpm || undefined;
@@ -324,10 +327,8 @@ export class CyberBluesBrain {
     if (hints.bass) {
         let b: FractalEvent[] = [];
         if (accompanimentEvents.length > 0) {
-            // UNISON ACTIVE: Bass follows accompaniment rhythm and root
             b = this.renderUnisonBass(accompanimentEvents, tension);
         } else {
-            // STANDARD BASS: Heritage or Riff
             b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderHeavyRiffBass(resChord, epoch, tension);
         }
         events.push(...b);
@@ -355,9 +356,6 @@ export class CyberBluesBrain {
     };
   }
 
-  /**
-   * #ЗАЧЕМ: Реализация Унисона. Бас дублирует пульс аккомпанемента.
-   */
   private renderUnisonBass(accEvents: FractalEvent[], tension: number): FractalEvent[] {
       const timeMap = new Map<number, FractalEvent>();
       accEvents.forEach(e => {
@@ -367,13 +365,13 @@ export class CyberBluesBrain {
 
       return Array.from(timeMap.values()).map(e => ({
           type: 'bass',
-          note: this.constrainBassOctave(e.note - 12), // Octave below accompaniment
+          note: this.constrainBassOctave(e.note - 12),
           time: e.time,
           duration: e.duration * 0.9, 
-          weight: 1.15, // Bass must be stronger
-          technique: 'pick',
-          dynamics: 'f',
-          phrasing: 'staccato',
+          weight: 1.15,
+          technique: 'pick' as Technique,
+          dynamics: 'f' as Dynamics,
+          phrasing: 'staccato' as Phrasing,
           params: { drive: 0.75, isUnison: true }
       }));
   }
@@ -388,7 +386,7 @@ export class CyberBluesBrain {
               events.push({
                   type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
                   time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 0.75 + (tension * 0.1),
-                  technique: 'hit', dynamics: 'f', phrasing: 'staccato', params: { drive: 0.8 }
+                  technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing, params: { drive: 0.8 }
               });
           });
       });
@@ -397,24 +395,24 @@ export class CyberBluesBrain {
 
   private renderHybridDrums(epoch: number, tension: number, isSoloistResting: boolean): FractalEvent[] {
       const events: FractalEvent[] = [];
-      events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.05, technique: 'hit' });
-      if (tension > 0.6 || this.random.next() < 0.4) events.push({ type: 'drum_kick_reso', note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 0.9, technique: 'hit' });
-      [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.95, technique: 'hit' }));
-      [1, 2, 4, 5, 7, 8, 10, 11].forEach(t => { if (this.random.next() < (tension > 0.7 ? 0.65 : 0.45)) events.push({ type: 'drum_snare_ghost_note', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.1 + (this.random.next() * 0.2), technique: 'ghost' }); });
-      [0, 3, 6, 9].forEach(t => events.push({ type: 'drum_25693__walter_odington__hackney-hat-1', note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.35, technique: 'hit' }));
+      events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.05, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
+      if (tension > 0.6 || this.random.next() < 0.4) events.push({ type: 'drum_kick_reso', note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 0.9, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
+      [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.95, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
+      [1, 2, 4, 5, 7, 8, 10, 11].forEach(t => { if (this.random.next() < (tension > 0.7 ? 0.65 : 0.45)) events.push({ type: 'drum_snare_ghost_note', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.1 + (this.random.next() * 0.2), technique: 'ghost' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing }); });
+      [0, 3, 6, 9].forEach(t => events.push({ type: 'drum_25693__walter_odington__hackney-hat-1', note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.35, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing }));
       if (epoch % 4 === 3 || isSoloistResting) {
           const tomSequence = ['drum_Sonor_Classix_High_Tom', 'drum_Sonor_Classix_Mid_Tom', 'drum_Sonor_Classix_Low_Tom'];
-          [9, 10, 11].forEach((t, i) => events.push({ type: tomSequence[i] as any, note: 40, time: t * TICK_TO_BEAT, duration: 0.5, weight: (0.8 + i * 0.1), technique: 'hit', pan: -0.8 + (i * 0.8) }));
+          [9, 10, 11].forEach((t, i) => events.push({ type: tomSequence[i] as any, note: 40, time: t * TICK_TO_BEAT, duration: 0.5, weight: (0.8 + i * 0.1), technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing, pan: -0.8 + (i * 0.8) }));
       }
       return events;
   }
 
   private renderHeavyRiffBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
-      const root = chord.rootNote - 12 + this.currentTransposition;
+      const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
       const riff = [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root + 3 }];
       return riff.map(p => ({
           type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 2.0 * TICK_TO_BEAT,
-          weight: 0.95, technique: 'pick', params: { drive: 0.7 }
+          weight: 0.95, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing, params: { drive: 0.7 }
       }));
   }
 
@@ -422,8 +420,8 @@ export class CyberBluesBrain {
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassAxiom);
       const offset = localBar * TICKS_PER_BAR;
       return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick', params: { drive: 0.75 }
+          type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
+          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing, params: { drive: 0.75 }
       }));
   }
 
@@ -431,8 +429,9 @@ export class CyberBluesBrain {
       const localBar = Math.abs(Math.floor(epoch - (this.axiomStartEpoch || 0))) % this.phraseBarCount(phrase);
       const offset = localBar * TICKS_PER_BAR;
       return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT * 1.5, weight: 0.9, technique: 'bn', params: { drive: 0.8 }
+          type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
+          time: (n.t - offset) * TICK_TO_BEAT * timeScale, duration: n.d * TICK_TO_BEAT * timeScale * 1.5, weight: 0.9, 
+          technique: 'bn' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.8 }
       }));
   }
 
@@ -440,17 +439,19 @@ export class CyberBluesBrain {
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
       const offset = localBar * TICKS_PER_BAR;
       return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit', params: { drive: 0.6 }
+          type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
+          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, 
+          dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.6 }
       }));
   }
 
   private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-      const root = chord.rootNote + 12 + this.currentTransposition;
+      const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const scale = [0, 3, 5, 7, 10];
       return [0, 6].map(t => ({
           type: 'melody', note: this.wrapMelody(root + scale[calculateMusiNum(epoch + t, 11, this.seed, scale.length)]),
-          time: t * TICK_TO_BEAT, duration: 3 * TICK_TO_BEAT, weight: 0.8, technique: 'bn', params: { drive: 0.7 }
+          time: t * TICK_TO_BEAT, duration: 3 * TICK_TO_BEAT, weight: 0.8, technique: 'bn' as Technique,
+          dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.7 }
       }));
   }
 
@@ -459,12 +460,14 @@ export class CyberBluesBrain {
       if (this.random.next() < 0.2) { 
           events.push({ 
             type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
+            dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
             params: { category: 'dark', genre: 'cyber_blues', mood: this.mood } 
           });
       }
       if (this.random.next() < 0.1) { 
           events.push({ 
             type: 'sfx', note: 60, time: 0.5 + this.random.next() * 3.0, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, 
+            dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
             params: { mood: this.mood, genre: 'foundry', rules: { categories: [{ name: 'laser', weight: 0.5 }, { name: 'voice', weight: 0.5 }] } } 
           });
       }
@@ -478,3 +481,4 @@ export class CyberBluesBrain {
   private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
   private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
 }
+

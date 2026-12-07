@@ -12,12 +12,12 @@ export const MIXER_SETTINGS = {
    * Выравнивает разные источники звука до их попадания в микс.
    */
   samplerDefaults: {
-    master: 0.85,     // Скорректировано по запросу
-    acoustic: 0.85,   // Поднято с 0.25
+    master: 0.75,     // Скорректировано по запросу
+    acoustic: 0.65,   // Поднято с 0.25
     electric: 0.75,   // Поднято с 0.15
-    piano: 0.80,      // Поднято с 0.45
-    orchestral: 0.85, // Поднято с 0.5
-    chords: 1.2,
+    piano: 0.60,      // Поднято с 0.45
+    orchestral: 0.65, // Поднято с 0.5
+    chords: 0.85,
     bass: 1.0,
     cs80: 0.75        // Поднято с 0.4
   },
@@ -28,13 +28,13 @@ export const MIXER_SETTINGS = {
    */
   roleBalance: {
     bass: 1.00,        // Скорректировано по запросу (был 1.40)
-    melody: 1.05,
-    accompaniment: 1.15,
+    melody: 0.80,
+    accompaniment: 0.60,
     drums: 1.00,       
-    sparkles: 0.85,
-    sfx: 0.85,
-    harmony: 0.70,
-    pianoAccompaniment: 0.90,
+    sparkles: 0.45,
+    sfx: 0.45,
+    harmony: 0.60,
+    pianoAccompaniment: 0.70,
   } as Record<string, number>,
 
   /**

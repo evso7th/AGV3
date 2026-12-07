@@ -1,6 +1,6 @@
 /**
- * @fileOverview Reggae Brain V30.0 — "Purity Protocol".
- * #ЗАЧЕМ: Запрет на использование SFX и Sparkles.
+ * @fileOverview Reggae Brain V30.5 — "Unified Signature Protocol".
+ * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
  */
 
 import type {
@@ -92,13 +92,25 @@ export class ReggaeBrain {
         return v;
     }
 
-    public updateCloudAxioms(axioms: any[], activeAnchorId?: string | null, useHeritage?: boolean, isImprovising?: boolean, axiomHistory?: string[]) {
+    /**
+     * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
+     */
+    public updateCloudAxioms(
+        axioms: any[], 
+        activeAnchorId: string | null, 
+        useHeritage: boolean, 
+        axiomHistory: string[], 
+        selectedCompositionIds?: string[]
+    ) {
         this.cloudAxioms = axioms || [];
+        this.useHeritage = useHeritage ?? true;
+        this.sessionAxiomHistory = axiomHistory || [];
         if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
-        if (useHeritage !== undefined) this.useHeritage = useHeritage;
-        if (isImprovising !== undefined) this.isImprovising = isImprovising;
-        if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory || [];
-        if (this.cloudAxioms.length > 0 && this.useHeritage) this.soloistBusyUntilBar = -1;
+        if (this.activeAnchorId === null) this.sessionAnchorId = null;
+        
+        if (this.cloudAxioms.length > 0 && this.useHeritage) {
+            this.soloistBusyUntilBar = -1;
+        }
     }
 
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number = 0.5): number {
@@ -248,22 +260,7 @@ export class ReggaeBrain {
 
         // 1. DRUMS (Riddim + Fills in pauses)
         if (hints.drums) {
-            if (this.currentDrumAxioms.length > 0) {
-                const axiomEvents = this.currentDrumAxioms.flatMap(ax => {
-                    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(ax.phrase);
-                    const barOffset = localBar * TICKS_PER_BAR;
-                    return ax.phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR)
-                        .map(n => ({
-                            type: n.role.includes('kick') ? kit.kick[0] : (n.role.includes('snare') ? kit.snare[0] : kit.hihat[0]), 
-                            note: 36, time: (n.t - barOffset) * TICK_TO_BEAT,
-                            duration: 0.1, weight: 0.8, technique: 'hit' as Technique,
-                            dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
-                        }));
-                });
-                events.push(...axiomEvents as FractalEvent[]);
-            } else {
-                events.push(...this.renderReggaeGroove(epoch, tension, kit, isSoloistResting));
-            }
+            events.push(...this.renderReggaeGroove(epoch, tension, kit, isSoloistResting));
         }
 
         // 2. MELODY LAYER
@@ -272,15 +269,8 @@ export class ReggaeBrain {
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
                 m = this.renderHeritageMelody(epoch, resChord, tension, this.currentTimeScale, mosaicBar);
             }
-            if (m.length > 0) {
-                this.consecutiveEmptyMelodyBars = 0;
-            } else {
+            if (m.length === 0) {
                 m = this.renderGapFiller(epoch, resChord, tension);
-                this.consecutiveEmptyMelodyBars++;
-                if (this.consecutiveEmptyMelodyBars >= 8) {
-                    this.soloistBusyUntilBar = epoch;
-                    this.consecutiveEmptyMelodyBars = 0;
-                }
             }
             if (this.currentPreferredInstrument) {
                 instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'reggae' as Genre);
@@ -562,8 +552,7 @@ export class ReggaeBrain {
         return barNotes.map(n => ({
             type: 'bass',
             note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
-            time: (n.t - offset) * TICK_TO_BEAT,
-            duration: n.d * TICK_TO_BEAT,
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT,
             weight: 0.9, technique: 'pulse' as Technique,
             dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
         }));
@@ -649,3 +638,4 @@ export class ReggaeBrain {
     private constrainBassOctave(n: number): number { let v = n; while (v > 47) n -= 12; while (v < 31) n += 12; return v; }
     private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
 }
+
