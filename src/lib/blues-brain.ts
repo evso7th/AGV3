@@ -250,7 +250,7 @@ export class BluesBrain {
           filteredPool = poolToUse.filter(ax => {
               const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
               const axMoods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
-              const genreMatch = axGenres.some((g: any) => String(g).toLowerCase().includes('blues'));
+              const genreMatch = axGenres.some(g => String(g).toLowerCase().includes('blues'));
               return genreMatch && (axMoods.length === 0 || axMoods.includes(this.mood));
           });
       }
@@ -390,24 +390,28 @@ export class BluesBrain {
     }
 
     if (!isSoloistResting) {
-        this.currentAccompAxioms.forEach((ax) => {
-            const rawRole = ax.role.toLowerCase(); 
-            let target: InstrumentPart | null = rawRole.includes('piano') ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
-            if (target && hints[target] && !usedTargetLayers.has(target)) {
-                let p = this.applyMutationLogic(ax.phrase, tension, this.seed + epoch + 1);
-                const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
-                if (rendered.length > 0) {
-                    if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'blues');
-                    events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
-                    usedTargetLayers.add(target);
+        // #ЗАЧЕМ: ПЛАН №4202. Разрежение аккомпанемента до 0.7.
+        const shouldPlayAccomp = this.random.next() <= 0.7;
+        if (shouldPlayAccomp) {
+            this.currentAccompAxioms.forEach((ax) => {
+                const rawRole = ax.role.toLowerCase(); 
+                let target: InstrumentPart | null = rawRole.includes('piano') ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
+                if (target && hints[target] && !usedTargetLayers.has(target)) {
+                    let p = this.applyMutationLogic(ax.phrase, tension, this.seed + epoch + 1);
+                    const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
+                    if (rendered.length > 0) {
+                        if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'blues');
+                        events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
+                        usedTargetLayers.add(target);
+                    }
                 }
+            });
+            if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
+                const adaptiveAcc = this.renderConversationalAccompaniment(epoch, resChord, tension, melodyEvents);
+                adaptiveAcc.forEach(e => e.pan = 0.1);
+                events.push(...adaptiveAcc.flatMap(e => this.rippleLongNote(e, resChord)));
+                usedTargetLayers.add('accompaniment');
             }
-        });
-        if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-            const adaptiveAcc = this.renderConversationalAccompaniment(epoch, resChord, tension, melodyEvents);
-            adaptiveAcc.forEach(e => e.pan = 0.1);
-            events.push(...adaptiveAcc.flatMap(e => this.rippleLongNote(e, resChord)));
-            usedTargetLayers.add('accompaniment');
         }
     }
 
@@ -439,9 +443,6 @@ export class BluesBrain {
   }
 
   private renderConversationalAccompaniment(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): FractalEvent[] {
-      // #ЗАЧЕМ: ПЛАН №4201. Разрежение аккомпанемента до 0.7.
-      if (this.random.next() > 0.7) return [];
-
       const isSoloistBusy = melodyEvents.length > 3;
       const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const isMinor = chord.chordType === 'minor';

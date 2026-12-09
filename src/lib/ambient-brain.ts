@@ -215,14 +215,18 @@ export class AmbientBrain {
             events.push(...this.renderGapFiller(epoch, resChord, tension).flatMap(e => this.transformToAmbientCascade(e, resChord)));
         }
 
-        this.currentAccompThemes.forEach(ax => {
-            const role = ax.role.toLowerCase();
-            let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
-            if (!usedTargetLayers.has(target) && (hints as any)[target]) {
-                events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar).flatMap(e => this.transformToAmbientCascade(e, resChord)));
-                usedTargetLayers.add(target);
-            }
-        });
+        // #ЗАЧЕМ: ПЛАН №4203. Плотность аккомпанемента 0.7.
+        const shouldPlayAccomp = this.random.next() <= 0.7;
+        if (shouldPlayAccomp) {
+            this.currentAccompThemes.forEach(ax => {
+                const role = ax.role.toLowerCase();
+                let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
+                if (!usedTargetLayers.has(target) && (hints as any)[target]) {
+                    events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar).flatMap(e => this.transformToAmbientCascade(e, resChord)));
+                    usedTargetLayers.add(target);
+                }
+            });
+        }
 
         if (epoch % 2 === 0) events.push(...this.renderSonicLandscape(epoch, tension));
         events.push(...this.renderAtmosphericEvents(epoch, tension));

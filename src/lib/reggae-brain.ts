@@ -296,26 +296,31 @@ export class ReggaeBrain {
 
         // 4. ACCOMPANIMENT / PIANO LAYER (Jazz Skank + Dub Echoes / Shadow Support)
         const usedTargetLayers = new Set<string>();
-        this.currentAccompAxioms.forEach(ax => {
-            const role = ax.role.toLowerCase();
-            let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
-            if (target && hints[target] && !usedTargetLayers.has(target)) {
-                const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
-                if (rendered.length > 0) {
-                    if (ax.preferredInstrument) {
-                        instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae' as Genre);
-                    }
-                    events.push(...rendered);
-                    usedTargetLayers.add(target);
-                }
-            }
-        });
+        // #ЗАЧЕМ: ПЛАН №4204. Разрежение аккомпанемента до 0.7.
+        const shouldPlayAccomp = this.random.next() <= 0.7;
 
-        if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-            const skankAcc = this.renderJazzDubSkank(epoch, resChord, tension, m);
-            skankAcc.forEach(e => e.pan = 0.12);
-            events.push(...skankAcc);
-            usedTargetLayers.add('accompaniment');
+        if (shouldPlayAccomp) {
+            this.currentAccompAxioms.forEach(ax => {
+                const role = ax.role.toLowerCase();
+                let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
+                if (target && hints[target] && !usedTargetLayers.has(target)) {
+                    const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
+                    if (rendered.length > 0) {
+                        if (ax.preferredInstrument) {
+                            instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae' as Genre);
+                        }
+                        events.push(...rendered);
+                        usedTargetLayers.add(target);
+                    }
+                }
+            });
+
+            if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
+                const skankAcc = this.renderJazzDubSkank(epoch, resChord, tension, m);
+                skankAcc.forEach(e => e.pan = 0.12);
+                events.push(...skankAcc);
+                usedTargetLayers.add('accompaniment');
+            }
         }
 
         if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
@@ -551,7 +556,7 @@ export class ReggaeBrain {
 
         return barNotes.map(n => ({
             type: 'bass',
-            note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
+            note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT,
             weight: 0.9, technique: 'pulse' as Technique,
             dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
@@ -563,7 +568,7 @@ export class ReggaeBrain {
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
         const offset = localBar * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
+            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45,
             technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
         }));
@@ -636,6 +641,5 @@ export class ReggaeBrain {
     }
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 47) n -= 12; while (v < 31) n += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (v < 48) n += 12; return v; }
+    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (n < 48) n += 12; return v; }
 }
-

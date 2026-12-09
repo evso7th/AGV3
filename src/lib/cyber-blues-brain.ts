@@ -299,23 +299,28 @@ export class CyberBluesBrain {
 
     // ───── 1. CALCULATE ACCOMPANIMENT FIRST (FOR UNISON GRID) ─────
     let allAccompForUnison: FractalEvent[] = [];
-    this.currentAccompAxioms.forEach((ax) => {
-        const role = ax.role.toLowerCase(); 
-        let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
-        if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
-            const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
-            if (rendered.length > 0) {
-                if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
-                allAccompForUnison.push(...rendered);
-                usedTargetLayers.add(target);
-            }
-        }
-    });
+    // #ЗАЧЕМ: ПЛАН №4205. Плотность установлена на 0.7.
+    const shouldPlayAccomp = this.random.next() <= 0.7;
 
-    if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-        const powerChords = this.renderPowerChordAccompaniment(epoch, resChord, tension);
-        allAccompForUnison.push(...powerChords);
-        usedTargetLayers.add('accompaniment');
+    if (shouldPlayAccomp) {
+        this.currentAccompAxioms.forEach((ax) => {
+            const role = ax.role.toLowerCase(); 
+            let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
+            if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
+                const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
+                if (rendered.length > 0) {
+                    if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
+                    allAccompForUnison.push(...rendered);
+                    usedTargetLayers.add(target);
+                }
+            }
+        });
+
+        if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
+            const powerChords = this.renderPowerChordAccompaniment(epoch, resChord, tension);
+            allAccompForUnison.push(...powerChords);
+            usedTargetLayers.add('accompaniment');
+        }
     }
     events.push(...allAccompForUnison);
 
@@ -404,8 +409,6 @@ export class CyberBluesBrain {
   }
 
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-      // #ЗАЧЕМ: ПЛАН №4200. Плотность установлена на 0.7.
-      if (this.random.next() > 0.7) return []; 
       const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const intervals = [0, 7, 12];
       const events: FractalEvent[] = [];
