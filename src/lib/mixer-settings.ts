@@ -28,7 +28,7 @@ export const MIXER_SETTINGS = {
    */
   roleBalance: {
     bass: 1.00,        // Скорректировано по запросу (был 1.40)
-    melody: 0.80,
+    melody: 0.50,
     accompaniment: 0.60,
     drums: 1.00,       
     sparkles: 0.45,
@@ -73,12 +73,12 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.5,
     },
     blues: {
-      bass: 0.3,
-      melody: 0.55,
+      bass: 0.5,
+      melody: 0.35,
       accompaniment: 0.5,
       drums: 0.3,
-      sparkles: 0.4,
-      sfx: 0.4,
+      sparkles: 0.01,
+      sfx: 0.01,
       harmony: 0.3,
       pianoAccompaniment: 0.5,
     },

@@ -404,8 +404,8 @@ export class CyberBluesBrain {
   }
 
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-      // #ЗАЧЕМ: ПЛАН №4200. Плотность возвращена к 0.6.
-      if (this.random.next() > 0.6) return []; 
+      // #ЗАЧЕМ: ПЛАН №4200. Плотность установлена на 0.7.
+      if (this.random.next() > 0.7) return []; 
       const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const intervals = [0, 7, 12];
       const events: FractalEvent[] = [];
