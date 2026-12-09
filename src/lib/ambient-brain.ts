@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V127.6 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона имен слоев (sparkle vs sparkles).
+ * @fileOverview Ambient Brain V127.7 — "Atmospheric Balance Tuning".
+ * #ЗАЧЕМ: Разрежение SFX, минимизация голосов и усиление Sparkles.
  */
 import type {
     FractalEvent,
@@ -215,7 +215,6 @@ export class AmbientBrain {
             events.push(...this.renderGapFiller(epoch, resChord, tension).flatMap(e => this.transformToAmbientCascade(e, resChord)));
         }
 
-        // #ЗАЧЕМ: ПЛАН №4203. Плотность аккомпанемента 0.7.
         const shouldPlayAccomp = this.random.next() <= 0.7;
         if (shouldPlayAccomp) {
             this.currentAccompThemes.forEach(ax => {
@@ -296,7 +295,8 @@ export class AmbientBrain {
 
     private renderSonicLandscape(epoch: number, tension: number): FractalEvent[] {
         const dropletScale = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84, 86];
-        const count = calculateMusiNum(epoch, 17, this.seed, 3) + 2;
+        // #ЗАЧЕМ: ПЛАН №4107. Усиление плотности спарклов (было +2).
+        const count = calculateMusiNum(epoch, 17, this.seed, 3) + 3;
         return Array.from({ length: count }).map((_, i) => ({
             type: 'sparkles' as any, note: dropletScale[calculateMusiNum(epoch + i, 23, this.seed, dropletScale.length)],
             time: i * 2.5 * TICK_TO_BEAT, duration: 4.5, weight: 0.75, pan: -0.5 + (i/count), technique: 'hit' as Technique,
@@ -305,10 +305,11 @@ export class AmbientBrain {
     }
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
-        if (epoch % 4 === 0 && this.random.next() < 0.45) return [{
+        // #ЗАЧЕМ: ПЛАН №1167. Разрежение SFX и минимизация голосов (вероятность 0.25, вес voice 0.01).
+        if (epoch % 4 === 0 && this.random.next() < 0.25) return [{
             type: 'sfx' as any, note: 60, time: 0, duration: 6.0, weight: 0.45, technique: 'hit' as Technique,
             dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-            params: { rules: { categories: [{ name: 'sweep', weight: 0.55 }, { name: 'texture', weight: 0.35 }, { name: 'voice', weight: 0.05 }] } }
+            params: { rules: { categories: [{ name: 'sweep', weight: 0.55 }, { name: 'texture', weight: 0.44 }, { name: 'voice', weight: 0.01 }] } }
         }];
         return [];
     }
