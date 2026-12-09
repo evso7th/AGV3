@@ -1,10 +1,11 @@
 /**
- * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.4
- * #ЗАЧЕМ: Улучшенная фильтрация для защиты атмосферных слоев.
+ * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.5
+ * #ЗАЧЕМ: Улучшенная фильтрация и поддержка вариативности бочки в сбивках.
+ * #ЧТО: ПЛАН №4108. Добавлена редкая замена стандартного кика на новые сэмплы во время филлов.
  */
 
 import type { FractalEvent, Technique } from '@/types/music';
-import { TICK_TO_BEAT } from '../music-theory';
+import { TICK_TO_BEAT, calculateMusiNum } from '../music-theory';
 
 export const FILL_CONFIG = {
     triggerEveryNBars: 8,       
@@ -13,8 +14,11 @@ export const FILL_CONFIG = {
     historyLimit: 6,            
     excludedGenres: ['ambient'], 
     defaultVelocity: 1.25,
-    melodyGuardThreshold: 6     
+    melodyGuardThreshold: 6,
+    varietyKickProbability: 0.4 // 40% шанс использования нового кика в сбивке
 };
+
+const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
 type FillPattern = {
     id: string;
@@ -150,22 +154,33 @@ export class ShadowDrummer {
             const type = Array.isArray(e.type) ? e.type[0] : e.type;
             const t = String(type).toLowerCase();
             const isDrumOrPerc = t.startsWith('drum') || t.startsWith('perc') || t === 'drums';
-            // #ЗАЧЕМ: Уточненная защита. sfx и sparkle (и sparkles) НИКОГДА не удаляются.
             const isAtmosphere = t.includes('sfx') || t.includes('sparkle');
             return !isDrumOrPerc || isAtmosphere;
         });
 
-        const fillEvents: FractalEvent[] = picked.events.map(fe => ({
-            type: fe.type,
-            note: 36, 
-            time: fe.t * TICK_TO_BEAT,
-            duration: fe.d * TICK_TO_BEAT,
-            weight: fe.v || FILL_CONFIG.defaultVelocity,
-            technique: fe.tech || 'hit',
-            dynamics: 'mf',
-            phrasing: 'staccato',
-            params: { isFill: true, fillId: picked.id }
-        }));
+        // #ЗАЧЕМ: Редкая смена кика на вариативный во время сбивки.
+        const useVarietyKick = Math.random() < FILL_CONFIG.varietyKickProbability;
+        const varietyKick = VARIETY_KICKS[Math.floor(Math.random() * VARIETY_KICKS.length)];
+
+        const fillEvents: FractalEvent[] = picked.events.map(fe => {
+            let eventType = fe.type;
+            // Если включен режим вариативности и в паттерне есть стандартный кик - меняем его
+            if (useVarietyKick && eventType === 'drum_kick_reso') {
+                eventType = varietyKick;
+            }
+
+            return {
+                type: eventType,
+                note: 36, 
+                time: fe.t * TICK_TO_BEAT,
+                duration: fe.d * TICK_TO_BEAT,
+                weight: fe.v || FILL_CONFIG.defaultVelocity,
+                technique: fe.tech || 'hit',
+                dynamics: 'mf',
+                phrasing: 'staccato',
+                params: { isFill: true, fillId: picked.id }
+            };
+        });
 
         return [...nonDrumEvents, ...fillEvents];
     }
