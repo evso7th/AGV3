@@ -1,6 +1,7 @@
 /**
- * @fileOverview Reggae Brain V30.5 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
+ * @fileOverview Reggae Brain V31.0 — "Absolute Anchor Protocol".
+ * #ЗАЧЕМ: Устранение прыжков по трекам и запрет SFX.
+ * #ЧТО: Фиксация sessionAnchorId, линейная навигация, удаление SFX триггеров.
  */
 
 import type {
@@ -61,7 +62,7 @@ export class ReggaeBrain {
     private microTransposition: number = 0;
     private currentTransposition: number = 0; 
     private sessionAxiomHistory: string[] = [];
-    private consecutiveEmptyMelodyBars: number = 0;
+    private axiomStartEpoch: number = 0;
 
     private readonly MELODY_CEILING = 71;
 
@@ -88,13 +89,11 @@ export class ReggaeBrain {
 
     private wrapMelody(midi: number): number {
         let v = midi;
+        if (!isFinite(v)) return 60;
         while (v > this.MELODY_CEILING) v -= 12;
         return v;
     }
 
-    /**
-     * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
-     */
     public updateCloudAxioms(
         axioms: any[], 
         activeAnchorId: string | null, 
@@ -106,19 +105,24 @@ export class ReggaeBrain {
         this.useHeritage = useHeritage ?? true;
         this.sessionAxiomHistory = axiomHistory || [];
         if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
-        if (this.activeAnchorId === null) this.sessionAnchorId = null;
+        
+        // #ЗАЧЕМ: ПЛАН №3100. Убираем автоматический сброс sessionAnchorId.
+        // Это предотвращает прыжки при обновлении воркера.
+        if (this.activeAnchorId !== null && this.activeAnchorId !== undefined) {
+             this.sessionAnchorId = normalizeStr(this.activeAnchorId);
+        }
         
         if (this.cloudAxioms.length > 0 && this.useHeritage) {
             this.soloistBusyUntilBar = -1;
         }
     }
 
-    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number = 0.5): number {
-        if (totalBars <= 0) return 0;
-        const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
-        if (this.isImprovising) return calculateMusiNum(epoch + startOffset, 11, this.seed, totalBars);
+    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
+        if (totalBars <= 0 || isNaN(totalBars)) return 0;
+        // #ЗАЧЕМ: ПЛАН №3101. Переход на 100% линейную навигацию.
+        // Убрано использование Муси-чисел при импровизации.
         const barsElapsed = epoch - startEpoch;
-        return (barsElapsed + startOffset) % totalBars;
+        return Math.max(0, barsElapsed) % totalBars;
     }
 
     private phraseBarCount(phrase: any[]): number {
@@ -136,81 +140,68 @@ export class ReggaeBrain {
 
         if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
 
-        const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
+        const poolToUse = this.cloudAxioms.filter(ax => ax && ax.ignored !== true);
+        
+        // 1. Фиксация донора
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
         
+        if (!effectiveAnchor) {
+             const anyReggae = poolToUse.filter(ax => {
+                const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
+                return genres.some(g => g.includes('reggae') || g.includes('dub'));
+             });
+             if (anyReggae.length > 0) {
+                 const first = anyReggae[calculateMusiNum(this.seed, 13, 0, anyReggae.length)];
+                 this.sessionAnchorId = normalizeStr(first.compositionId);
+                 effectiveAnchor = this.sessionAnchorId;
+             }
+        }
+
+        // 2. Строгая фильтрация по зацепленному ID
         let filteredPool = effectiveAnchor 
             ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-            : poolToUse.filter(ax => {
-                const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-                const axMoods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
-                return axGenres.some(g => String(g).toLowerCase().includes('reggae') || String(g).toLowerCase().includes('dub')) && (axMoods.length === 0 || axMoods.includes(this.mood));
-            });
+            : [];
 
         if (filteredPool.length > 0) {
             let basePool = filteredPool.filter(ax => ax.role === 'melody');
             if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role.toLowerCase().includes('accomp'));
 
             if (basePool.length > 0) {
-                if (!effectiveAnchor) {
-                    const first = basePool[calculateMusiNum(this.seed, 13, 0, basePool.length)];
-                    if (first) {
-                        this.sessionAnchorId = normalizeStr(first.compositionId);
-                        effectiveAnchor = this.sessionAnchorId;
-                        filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
-                        basePool = filteredPool.filter(ax => ax.role === 'melody' || ax.role.toLowerCase().includes('accomp'));
-                    }
-                }
+                const freshLicks = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                let selected = freshLicks.length > 0 ? freshLicks[0] : basePool[0];
 
-                if (basePool.length > 0) {
-                    const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
-                    const tension = dna.tensionMap?.[epoch] ?? 0.5;
-                    const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
-                    
-                    const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
-                    const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                if (selected) {
+                    this.sessionAxiomHistory.push(selected.id);
+                    if (this.sessionAxiomHistory.length > 40) this.sessionAxiomHistory.shift();
 
-                    let selected = null;
-                    if (freshLicks.length > 0) {
-                        selected = freshLicks[this.random.nextInt(freshLicks.length)];
-                    } else if (sameOffsetPool.length > 0) {
-                        selected = sameOffsetPool[this.random.nextInt(sameOffsetPool.length)];
-                    } else {
-                        const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                        selected = anyFresh.length > 0 ? anyFresh[this.random.nextInt(anyFresh.length)] : basePool[0];
+                    this.currentTrackName = selected.compositionId;
+                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                    this.currentPreferredInstrument = selected.preferredInstrument || null;
+
+                    const baseBars = selected.bars || 4;
+                    const mPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
+                    this.currentTheme = { phrase: mPhrase, startBar: epoch, endBar: epoch + baseBars, id: selected.id };
+
+                    const cid = normalizeStr(selected.compositionId);
+                    const bassSibling = filteredPool.find(ax => ax.role === 'bass' && ax.barOffset === selected.barOffset);
+                    if (bassSibling) {
+                        this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + baseBars, id: bassSibling.id };
                     }
 
-                    if (selected) {
-                        this.sessionAxiomHistory.push(selected.id);
-                        if (this.sessionAxiomHistory.length > 40) this.sessionAxiomHistory.shift();
-
-                        this.currentTrackName = selected.compositionId;
-                        this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-                        this.currentPreferredInstrument = selected.preferredInstrument || null;
-
-                        const baseBars = selected.bars || 4;
-                        const mPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
-                        this.currentTheme = { phrase: mPhrase, startBar: epoch, endBar: epoch + baseBars, id: selected.id };
-
-                        const cid = normalizeStr(selected.compositionId);
-                        const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                        if (bassSibling) {
-                            this.currentBassTheme = { phrase: decompressCompactPhrase(bassSibling.phrase), startBar: epoch, endBar: epoch + baseBars, id: bassSibling.id };
-                        }
-
-                        const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                        this.currentAccompAxioms = accompSiblings.map(ax => ({
+                    this.currentAccompAxioms = filteredPool.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && ax.barOffset === selected.barOffset)
+                        .map(ax => ({
                             phrase: decompressCompactPhrase(ax.phrase),
                             role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                         }));
 
-                        this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                        this.soloistBusyUntilBar = epoch + baseBars;
-                        return selected.nativeBpm || undefined;
-                    }
+                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                    this.soloistBusyUntilBar = epoch + baseBars;
+                    this.axiomStartEpoch = epoch;
+                    return selected.nativeBpm || undefined;
                 }
             }
         }
+        
         this.currentTrackName = 'Dub Jazz Flow';
         this.soloistBusyUntilBar = epoch + 4;
         return undefined;
@@ -221,7 +212,6 @@ export class ReggaeBrain {
         if (this.currentMutationType === 'inversion') notes = invertPhrase(notes);
         else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
         else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
-        if (this.currentMutationType === 'density_guard' && tension < 0.4) notes = notes.filter((_, i) => i % 2 === 0);
         return notes;
     }
 
@@ -256,14 +246,12 @@ export class ReggaeBrain {
 
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
-        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
+        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-        // 1. DRUMS (Riddim + Fills in pauses)
         if (hints.drums) {
             events.push(...this.renderReggaeGroove(epoch, tension, kit, isSoloistResting));
         }
 
-        // 2. MELODY LAYER
         let m: FractalEvent[] = [];
         if (hints.melody && !isSoloistResting) {
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
@@ -279,7 +267,6 @@ export class ReggaeBrain {
             events.push(...m);
         }
 
-        // 3. BASS LAYER (Dub Walking Bass + Fills in pauses)
         const isMelodySilentInBar = (m.length === 0);
         if (hints.bass) {
             let b: FractalEvent[] = [];
@@ -294,9 +281,7 @@ export class ReggaeBrain {
             events.push(...b);
         }
 
-        // 4. ACCOMPANIMENT / PIANO LAYER (Jazz Skank + Dub Echoes / Shadow Support)
         const usedTargetLayers = new Set<string>();
-        // #ЗАЧЕМ: ПЛАН №4204. Разрежение аккомпанемента до 0.7.
         const shouldPlayAccomp = this.random.next() <= 0.7;
 
         if (shouldPlayAccomp) {
@@ -332,7 +317,6 @@ export class ReggaeBrain {
             }
         }
 
-        // 5. HARMONY LAYER
         if (hints.harmony && !usedTargetLayers.has('harmony')) {
             const hEvents = this.renderGenerativeHarmony(resChord, epoch, tension);
             hEvents.forEach(e => e.pan = 0.3);
@@ -340,13 +324,18 @@ export class ReggaeBrain {
             usedTargetLayers.add('harmony');
         }
 
+        events.push(...this.renderAtmosphericEvents(epoch, tension));
+
         events.forEach(e => {
             if (!e.params) e.params = {};
             e.params.tension = tension;
+            if (!isFinite(e.time) || !isFinite(e.duration) || !isFinite(e.note)) {
+                e.weight = 0; 
+            }
         });
 
         return {
-            events,
+            events: events.filter(e => isFinite(e.time) && isFinite(e.duration) && isFinite(e.note)),
             tension,
             beautyScore: 0.98,
             trackName: this.currentTrackName,
@@ -568,7 +557,7 @@ export class ReggaeBrain {
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
         const offset = localBar * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
+            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.microTransposition),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.45,
             technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
         }));
@@ -640,6 +629,24 @@ export class ReggaeBrain {
         return events;
     }
 
-    private constrainBassOctave(n: number): number { let v = n; while (v > 47) n -= 12; while (v < 31) n += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) n -= 12; while (n < 48) n += 12; return v; }
+    private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
+        const events: FractalEvent[] = [];
+        const prob = 0.22 + (tension * 0.15);
+
+        if (this.random.next() < prob) {
+            events.push({
+                type: 'sparkle', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 1.0,
+                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
+                params: { category: 'ambient_common', genre: this.genre, mood: this.mood }
+            });
+        }
+        
+        // #ЗАЧЕМ: ЗАПРЕТ SFX В РЕГГИ.
+        // Блок генерации SFX удален.
+        
+        return events;
+    }
+
+    private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
+    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
 }
