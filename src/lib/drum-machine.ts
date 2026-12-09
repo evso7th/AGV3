@@ -2,9 +2,8 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V7.6 — "File Extension Parity".
- * #ЗАЧЕМ: Обеспечение полного соответствия расширений файлов с `assets_registry.txt`.
- * #ЧТО: Исправлены расширения для нескольких сэмплов ударных с .ogg на .wav.
+ * @fileOverview Drum Machine V7.7 — "Kick Variety Expansion".
+ * #ЗАЧЕМ: Добавление новых сэмплов бочки для динамической смены в тяжелых жанрах.
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -75,6 +74,12 @@ const DRUM_SAMPLES: Record<string, string> = {
     'Sonor_Classix_Low_Tom': '/assets/drums/Sonor_Classix_Low_Tom.ogg',
     'Sonor_Classix_Mid_Tom': '/assets/drums/Sonor_Classix_Mid_Tom.ogg',
     
+    // VARIETY KICKS
+    'drum_kick_reverb': '/assets/drums/kick/90243__djkanis__reverb-kick.ogg',
+    'drum_kick_pd20': '/assets/drums/kick/494424__akustika__pd-kick-20.ogg',
+    'drum_kick_pd23': '/assets/drums/kick/494427__akustika__pd-kick-23.ogg',
+    'drum_kick_quality': '/assets/drums/kick/671087__logicogonist__kick-quality-1.ogg',
+
     'drum_edm_kick': '/assets/drums/381825__waveplaysfx__kick-edm-kick.wav',
     'drum_prog_house_kick': '/assets/drums/385874__waveplaysfx__kick-prog-house-kick.wav',
     'drum_deep_tech_kick': '/assets/drums/386966__waveplaysfx__kick-deep-tech-kick.wav',
@@ -91,7 +96,8 @@ const BLUES_KIT_CORE = [
     '25693__walter_odington__hackney-hat-1', 'closed_hi_hat_ghost', 
     'open_hh_bottom2', 'ride_wetter', 'ride', 'crash2',
     'perc-001', 'perc-005',
-    'drum_foundry_pd_27', 'drum_foundry_standard', 'drum_foundry_quality'
+    'drum_foundry_pd_27', 'drum_foundry_standard', 'drum_foundry_quality',
+    'drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'
 ];
 
 type Sampler = {

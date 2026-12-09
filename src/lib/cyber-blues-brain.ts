@@ -1,7 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V42.0 — "Rigid Unison 3.0".
- * #ЗАЧЕМ: Реализация жесткой сцепки баса и аккомпанемента.
- * #ЧТО: Бас полностью заимствует временную сетку у гитары (0.6 density).
+ * @fileOverview Cyber Blues Brain V42.1 — "Kick Variety Integration".
+ * #ЗАЧЕМ: Добавление редкой смены бочки на 2 такта каждые 16 баров.
  */
 
 import type {
@@ -32,6 +31,7 @@ import {
 } from './music-theory';
 
 const HEAVY_BLUES_GENRES = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
+const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
 export interface CyberBluesBrainConfig {
   tempo: number;
@@ -299,7 +299,6 @@ export class CyberBluesBrain {
 
     // ───── 1. CALCULATE ACCOMPANIMENT FIRST (FOR UNISON GRID) ─────
     let allAccompForUnison: FractalEvent[] = [];
-    // #ЗАЧЕМ: ПЛАН №4205. Плотность установлена на 0.7.
     const shouldPlayAccomp = this.random.next() <= 0.7;
 
     if (shouldPlayAccomp) {
@@ -328,10 +327,8 @@ export class CyberBluesBrain {
     if (hints.bass) {
         let b: FractalEvent[] = [];
         if (allAccompForUnison.length > 0) {
-            // #ЗАЧЕМ: Если есть аккомпанемент - бас ОБЯЗАН играть в унисон по его времени.
             b = this.renderRigidUnisonBass(epoch, resChord, tension, mosaicBar, allAccompForUnison);
         } else {
-            // Если аккомпанемента нет - играем аксиому или рифф
             b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderHeavyRiffBass(resChord, epoch, tension);
         }
         events.push(...b);
@@ -361,12 +358,7 @@ export class CyberBluesBrain {
     };
   }
 
-  /**
-   * #ЗАЧЕМ: Реализация жесткого унисона. 
-   * Бас играет в те же моменты времени, что и гитара.
-   */
   private renderRigidUnisonBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number, accEvents: FractalEvent[]): FractalEvent[] {
-      // Собираем уникальные временные метки из аккомпанемента
       const timeMap = new Map<number, number>();
       accEvents.forEach(e => {
           const roundedTime = Math.round(e.time * 100) / 100;
@@ -375,7 +367,6 @@ export class CyberBluesBrain {
 
       const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
       
-      // Если есть басовая аксиома - берем из нее ноты, но подставляем время гитары
       if (this.currentBassAxiom.length > 0) {
           const baseHeritage = this.renderHeritageBass(epoch, chord, tension, mosaicBar);
           return Array.from(timeMap.entries()).map(([time, dur], idx) => {
@@ -394,7 +385,6 @@ export class CyberBluesBrain {
           });
       }
 
-      // Если аксиомы нет - чистый генеративный унисон
       return Array.from(timeMap.entries()).map(([time, dur]) => ({
           type: 'bass',
           note: this.constrainBassOctave(root),
@@ -426,8 +416,16 @@ export class CyberBluesBrain {
 
   private renderHybridDrums(epoch: number, tension: number, isSoloistResting: boolean): FractalEvent[] {
       const events: FractalEvent[] = [];
-      events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.05, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
-      if (tension > 0.6 || this.random.next() < 0.4) events.push({ type: 'drum_kick_reso', note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 0.9, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
+      
+      // #ЗАЧЕМ: Редкая смена кика на 2 такта каждые 16 баров.
+      let kickType = 'drum_kick_reso';
+      if ((epoch % 16) >= 14) {
+          kickType = VARIETY_KICKS[calculateMusiNum(this.seed, 7, epoch, VARIETY_KICKS.length)];
+      }
+
+      events.push({ type: kickType as any, note: 36, time: 0, duration: 0.1, weight: 1.05, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
+      if (tension > 0.6 || this.random.next() < 0.4) events.push({ type: kickType as any, note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 0.9, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
+      
       [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.95, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
       [1, 2, 4, 5, 7, 8, 10, 11].forEach(t => { if (this.random.next() < (tension > 0.7 ? 0.65 : 0.45)) events.push({ type: 'drum_snare_ghost_note', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.1 + (this.random.next() * 0.2), technique: 'ghost' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing }); });
       [0, 3, 6, 9].forEach(t => events.push({ type: 'drum_25693__walter_odington__hackney-hat-1', note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.35, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing }));

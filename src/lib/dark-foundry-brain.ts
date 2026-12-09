@@ -1,9 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V12.1 — "Atmospheric Rebalance".
- * @version V12.1
- * @updated 2026-12-05
- * 
- * #ЗАЧЕМ: ПЛАН №4550. Разрежение SFX, снижение вероятности голосов и усиление Sparkles.
+ * @fileOverview Dark Foundry Brain V12.2 — "Kick Variety Integration".
+ * #ЗАЧЕМ: Добавление редкой смены бочки на 2 такта каждые 16 баров.
  */
 
 import type {
@@ -32,6 +29,8 @@ import {
     applyRhythmicJitter
 } from './music-theory';
 import { DRUM_KITS } from './assets/drum-kits';
+
+const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
 class SeededRNG {
   private state: number;
@@ -209,84 +208,79 @@ export class DarkFoundryBrain {
         if (filteredPool.length === 0 && !effectiveAnchor) filteredPool = poolToUse;
 
         if (filteredPool.length > 0) {
-            let basePool = filteredPool.filter(ax => ax.role === 'melody');
-            if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role.toLowerCase().includes('accomp'));
+            if (!effectiveAnchor) {
+                const first = basePool[calculateMusiNum(this.seed, 13, 0, basePool.length)];
+                if (first) {
+                    this.sessionAnchorId = normalizeStr(first.compositionId);
+                    effectiveAnchor = this.sessionAnchorId;
+                    filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+                    basePool = filteredPool.filter(ax => ax.role === 'melody' || ax.role.toLowerCase().includes('accomp'));
+                }
+            }
 
             if (basePool.length > 0) {
-                if (!effectiveAnchor) {
-                    const first = basePool[calculateMusiNum(this.seed, 13, 0, basePool.length)];
-                    if (first) {
-                        this.sessionAnchorId = normalizeStr(first.compositionId);
-                        effectiveAnchor = this.sessionAnchorId;
-                        filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
-                        basePool = filteredPool.filter(ax => ax.role === 'melody' || ax.role.toLowerCase().includes('accomp'));
-                    }
+                const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
+                const tension = dna.tensionMap?.[epoch] ?? 0.5;
+                const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
+                
+                const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
+                const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                
+                let selected = null;
+                if (freshLicks.length > 0) {
+                    selected = freshLicks[this.rng.nextInt(freshLicks.length)];
+                } else if (sameOffsetPool.length > 0) {
+                    selected = sameOffsetPool[this.rng.nextInt(sameOffsetPool.length)];
+                } else {
+                    const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
+                    selected = anyFresh.length > 0 ? anyFresh[this.rng.nextInt(anyFresh.length)] : basePool[this.rng.nextInt(basePool.length)];
                 }
 
-                if (basePool.length > 0) {
-                    const maxDonorBars = Math.max(4, ...basePool.map(ax => (ax.barOffset || 0) + (ax.bars || 4)));
-                    const tension = dna.tensionMap?.[epoch] ?? 0.5;
-                    const targetOffset = this.getMosaicIndex(epoch, 0, maxDonorBars, tension);
+                if (selected) {
+                    this.lickHistory.push(selected.id);
+                    this.currentTrackName = selected.compositionId;
+                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                    const cid = normalizeStr(selected.compositionId);
                     
-                    const sameOffsetPool = basePool.filter(ax => (ax.barOffset || 0) === targetOffset);
-                    const freshLicks = sameOffsetPool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                    
-                    let selected = null;
-                    if (freshLicks.length > 0) {
-                        selected = freshLicks[this.rng.nextInt(freshLicks.length)];
-                    } else if (sameOffsetPool.length > 0) {
-                        selected = sameOffsetPool[this.rng.nextInt(sameOffsetPool.length)];
-                    } else {
-                        const anyFresh = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
-                        selected = anyFresh.length > 0 ? anyFresh[this.rng.nextInt(anyFresh.length)] : basePool[this.rng.nextInt(basePool.length)];
+                    let rawPhrase = decompressCompactPhrase(selected.phrase);
+                    if (selected.role === 'melody') rawPhrase = mergeIdenticalNotes(rawPhrase);
+
+                    if (rawPhrase.length > 0) {
+                        const minTick = Math.min(...rawPhrase.map((n: any) => n.t));
+                        const barShift = Math.floor(minTick / TICKS_PER_BAR);
+                        if (barShift > 0) {
+                            rawPhrase = rawPhrase.map((n: any) => ({ ...n, t: n.t - barShift * TICKS_PER_BAR }));
+                        }
                     }
 
-                    if (selected) {
-                        this.lickHistory.push(selected.id);
-                        this.currentTrackName = selected.compositionId;
-                        this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-                        const cid = normalizeStr(selected.compositionId);
-                        
-                        let rawPhrase = decompressCompactPhrase(selected.phrase);
-                        if (selected.role === 'melody') rawPhrase = mergeIdenticalNotes(rawPhrase);
+                    const maxNoteTick = rawPhrase.length > 0 ? Math.max(...rawPhrase.map((n: any) => n.t + (n.d || 4))) : 0;
+                    const realActiveBars = Math.max(1, Math.ceil(maxNoteTick / TICKS_PER_BAR));
+                    const baseBars = Math.min(selected.bars || 4, realActiveBars);
 
-                        if (rawPhrase.length > 0) {
-                            const minTick = Math.min(...rawPhrase.map((n: any) => n.t));
+                    const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    if (bass) {
+                        let bassPhrase = decompressCompactPhrase(bass.phrase);
+                        if (bassPhrase.length > 0) {
+                            const minTick = Math.min(...bassPhrase.map((n: any) => n.t));
                             const barShift = Math.floor(minTick / TICKS_PER_BAR);
-                            if (barShift > 0) {
-                                rawPhrase = rawPhrase.map((n: any) => ({ ...n, t: n.t - barShift * TICKS_PER_BAR }));
-                            }
+                            if (barShift > 0) bassPhrase = bassPhrase.map((n: any) => ({ ...n, t: n.t - barShift * TICKS_PER_BAR }));
                         }
-
-                        const maxNoteTick = rawPhrase.length > 0 ? Math.max(...rawPhrase.map((n: any) => n.t + (n.d || 4))) : 0;
-                        const realActiveBars = Math.max(1, Math.ceil(maxNoteTick / TICKS_PER_BAR));
-                        const baseBars = Math.min(selected.bars || 4, realActiveBars);
-
-                        const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                        if (bass) {
-                            let bassPhrase = decompressCompactPhrase(bass.phrase);
-                            if (bassPhrase.length > 0) {
-                                const minTick = Math.min(...bassPhrase.map((n: any) => n.t));
-                                const barShift = Math.floor(minTick / TICKS_PER_BAR);
-                                if (barShift > 0) bassPhrase = bassPhrase.map((n: any) => ({ ...n, t: n.t - barShift * TICKS_PER_BAR }));
-                            }
-                            this.currentBassTheme = { phrase: bassPhrase, startBar: epoch, endBar: epoch + baseBars, id: bass.id };
-                        } else {
-                            this.currentBassTheme = null;
-                        }
-
-                        this.currentAccompAxioms = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
-                            .map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument }));
-
-                        const drums = poolToUse.filter(ax => ax.role.toLowerCase().includes('drum') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                        this.currentDrumAxioms = drums.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
-
-                        this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                        this.currentTheme = { phrase: rawPhrase, startBar: epoch, endBar: epoch + baseBars, id: selected.id };
-                        this.soloistBusyUntilBar = epoch + baseBars;
-                        this.consecutiveEmptyMelodyBars = 0;
-                        return;
+                        this.currentBassTheme = { phrase: bassPhrase, startBar: epoch, endBar: epoch + baseBars, id: bass.id };
+                    } else {
+                        this.currentBassTheme = null;
                     }
+
+                    this.currentAccompAxioms = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
+                        .map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument }));
+
+                    const drums = poolToUse.filter(ax => ax.role.toLowerCase().includes('drum') && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    this.currentDrumAxioms = drums.map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
+
+                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                    this.currentTheme = { phrase: rawPhrase, startBar: epoch, endBar: epoch + baseBars, id: selected.id };
+                    this.soloistBusyUntilBar = epoch + baseBars;
+                    this.consecutiveEmptyMelodyBars = 0;
+                    return;
                 }
             }
         }
@@ -445,7 +439,13 @@ export class DarkFoundryBrain {
 
     private renderFoundryDrums(epoch: number, tension: number, kit: any): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const kickSample = kit.kick[this.rng.nextInt(kit.kick.length)];
+        
+        // #ЗАЧЕМ: Редкая смена кика на 2 такта каждые 16 баров.
+        let kickSample = kit.kick[this.rng.nextInt(kit.kick.length)];
+        if ((epoch % 16) >= 14) {
+            kickSample = VARIETY_KICKS[calculateMusiNum(this.seed, 13, epoch, VARIETY_KICKS.length)];
+        }
+
         [0, 3, 6, 9].forEach(t => events.push({ 
             type: kickSample as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.1, 
             weight: 1.4, technique: 'hit' as Technique, dynamics: 'f', phrasing: 'staccato' 

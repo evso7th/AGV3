@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V40.5 — "Zero-Crash Standard".
- * #ЗАЧЕМ: Устранение крашей при пустом пуле аксиом.
+ * @fileOverview Psybient / Neurospace Brain V40.6 — "Kick Variety Integration".
+ * #ЗАЧЕМ: Добавление редкой смены бочки на 2 такта каждые 16 баров.
  */
 
 import type {
@@ -28,6 +28,8 @@ import {
     retrogradePhrase,
     applyRhythmicJitter
 } from './music-theory';
+
+const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
 export class PsybientBrain {
     private seed: number;
@@ -210,9 +212,16 @@ export class PsybientBrain {
 
     private renderVariedTranceBeat(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
+        
+        // #ЗАЧЕМ: Редкая смена кика на 2 такта каждые 16 баров.
+        let kickType = 'drum_kick_reso';
+        if ((epoch % 16) >= 14) {
+            kickType = VARIETY_KICKS[calculateMusiNum(this.seed, 11, epoch, VARIETY_KICKS.length)];
+        }
+
         [0, 3, 6, 9].forEach(t => {
             events.push({
-                type: 'drum_kick_reso', note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1,
+                type: kickType as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1,
                 technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
             });
         });
@@ -231,7 +240,7 @@ export class PsybientBrain {
             events.push({
                 type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-                params: { category: 'light', genre: 'psybient', mood: this.mood }
+                params: { category: 'all', genre: 'psybient', mood: this.mood }
             });
         }
         if (this.random.next() < 0.12) {
