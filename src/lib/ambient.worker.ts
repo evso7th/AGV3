@@ -1,6 +1,7 @@
 /**
- * @file AuraGroove Music Worker V8.7 — "Absolute Sparkle Protocol".
- * #ЗАЧЕМ: Унификация типа 'sparkles' для всех триггеров.
+ * @file AuraGroove Music Worker V8.9 — "Total Resilience Protocol".
+ * #ЗАЧЕМ: Предотвращение накопления ошибок между сессиями.
+ * #ЧТО: Глобальный try/catch и принудительный сброс декораторов.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -21,8 +22,8 @@ function generateTrueSeed(): number {
 
 function shouldAddSparkle(currentTime: number, density: number): boolean {
     const timeSinceLast = currentTime - lastSparkleTime;
-    const minTime = 20; // Слегка участили (было 25)
-    const maxTime = 60; // Было 75
+    const minTime = 20; 
+    const maxTime = 60; 
     if (timeSinceLast < minTime) return false;
     if (density > 0.85) return false; 
     const chance = ((timeSinceLast - minTime) / (maxTime - minTime)) * (1.1 - density);
@@ -90,12 +91,13 @@ const Scheduler = {
             const uiMood = this.settings.mood;
             
             const matchingAxioms = this.cloudAxiomPool.filter(ax => {
+                if (!ax) return false;
                 const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
                 const moods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
                 
                 let allowedGenres = [uiGenre];
                 if (uiGenre === 'cyber_blues') {
-                    allowedGenres = ['blues', 'trance', 'psybient', 'foundry', 'cyber_blues'];
+                    allowedGenres = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
                 }
                 
                 const genreMatch = genres.some(g => allowedGenres.includes(g));
@@ -124,7 +126,7 @@ const Scheduler = {
             }
 
             const anchorAxiom = this.cloudAxiomPool.find(ax => 
-                normalizeStr(ax.compositionId) === normalizedId && ax.nativeBpm
+                ax && normalizeStr(ax.compositionId) === normalizedId && ax.nativeBpm
             );
             
             if (anchorAxiom) {
@@ -138,7 +140,10 @@ const Scheduler = {
 
     initializeEngine(settings: WorkerSettings, resetBarCount: boolean = true) {
         this.awaitingDirective = false;
-        if (resetBarCount) this.barCount = 0;
+        if (resetBarCount) {
+            this.barCount = 0;
+            GeneticMemoryDecorator.reset(); 
+        }
         
         const blueprint = getBlueprint(settings.genre, settings.mood);
         const seed = settings.seed || generateTrueSeed();
@@ -263,9 +268,8 @@ const Scheduler = {
              return 1000; 
         }
 
-        let payload: any;
         try {
-            payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
+            let payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
             
             if (payload.activeAxioms) {
                 Object.values(payload.activeAxioms).forEach((id: any) => {
@@ -278,60 +282,60 @@ const Scheduler = {
                 });
                 fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
             }
+
+            const foundChord = fractalMusicEngine.suiteDNA?.harmonyTrack.find(chord => this.barCount >= chord.bar && this.barCount < chord.bar + chord.durationBars);
+            const currentRoot = foundChord?.rootNote || fractalMusicEngine.suiteDNA?.harmonyTrack[0].rootNote || 60;
+
+            const memorizedEvents = GeneticMemoryDecorator.fillGaps(
+                payload.events,
+                this.settings.genre,
+                payload.tension,
+                this.cloudAxiomPool,
+                currentRoot,
+                (this.settings.seed || 0) + this.barCount
+            );
+
+            const decoratedEvents = ShadowDrummer.decorate(
+                memorizedEvents,
+                this.barCount,
+                payload.tension,
+                this.settings.genre,
+                fractalMusicEngine.suiteDNA?.rhythmicFeel || 'straight'
+            );
+
+            self.postMessage({ 
+                type: 'SCORE_READY', 
+                payload: {
+                    events: decoratedEvents,
+                    instrumentHints: payload.instrumentHints || {},
+                    barDuration: this.barDuration,
+                    barCount: this.barCount,
+                    totalBars: totalBars,
+                    actualBpm: Math.round(this.settings.bpm),
+                    seed: this.settings.seed,
+                    beautyScore: payload.beautyScore,
+                    trackName: payload.trackName || 'Generative',
+                    sectionName: payload.sectionName || 'Sequence',
+                    tension: payload.tension
+                }
+            });
+
+            const currentTime = this.barCount * this.barDuration;
+            if (this.settings.textureSettings.sparkles.enabled) {
+                if (shouldAddSparkle(currentTime, this.settings.density)) {
+                     self.postMessage({ type: 'sparkles', time: 0 });
+                     lastSparkleTime = currentTime;
+                }
+            }
+
+            this.barCount++;
+            return this.barDuration * 1000;
+
         } catch (e) {
-            console.error('[Worker] Evolve Error:', e);
-            this.initializeEngine(this.settings, false);
+            console.error('[Worker Critical] tick failure:', e);
+            this.barCount++;
             return 1000;
         }
-
-        const foundChord = fractalMusicEngine.suiteDNA?.harmonyTrack.find(chord => this.barCount >= chord.bar && this.barCount < chord.bar + chord.durationBars);
-        const currentRoot = foundChord?.rootNote || fractalMusicEngine.suiteDNA?.harmonyTrack[0].rootNote || 60;
-
-        const memorizedEvents = GeneticMemoryDecorator.fillGaps(
-            payload.events,
-            this.settings.genre,
-            payload.tension,
-            this.cloudAxiomPool,
-            currentRoot,
-            (this.settings.seed || 0) + this.barCount
-        );
-
-        const decoratedEvents = ShadowDrummer.decorate(
-            memorizedEvents,
-            this.barCount,
-            payload.tension,
-            this.settings.genre,
-            fractalMusicEngine.suiteDNA?.rhythmicFeel || 'straight'
-        );
-
-        self.postMessage({ 
-            type: 'SCORE_READY', 
-            payload: {
-                events: decoratedEvents,
-                instrumentHints: payload.instrumentHints || {},
-                barDuration: this.barDuration,
-                barCount: this.barCount,
-                totalBars: totalBars,
-                actualBpm: Math.round(this.settings.bpm),
-                seed: this.settings.seed,
-                beautyScore: payload.beautyScore,
-                trackName: payload.trackName || 'Generative',
-                sectionName: payload.sectionName || 'Sequence',
-                tension: payload.tension
-            }
-        });
-
-        const currentTime = this.barCount * this.barDuration;
-        // #ЗАЧЕМ: Унификация типа 'sparkles'.
-        if (this.settings.textureSettings.sparkles.enabled) {
-            if (shouldAddSparkle(currentTime, this.settings.density)) {
-                 self.postMessage({ type: 'sparkles', time: 0 });
-                 lastSparkleTime = currentTime;
-            }
-        }
-
-        this.barCount++;
-        return this.barDuration * 1000;
     }
 };
 

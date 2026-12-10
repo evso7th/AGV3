@@ -1,7 +1,8 @@
 /**
- * @fileOverview Reggae Brain V32.0 — "Absolute Heritage Recovery".
+ * @fileOverview Reggae Brain V32.5 — "Absolute Heritage Recovery".
  * #ЗАЧЕМ: Восстановление связи с Наследием и устранение прыжков по трекам.
  * #ЧТО: Либерализация фильтров поиска донора, фиксация Якоря, удаление SFX.
+ * #ИСПРАВЛЕНО: Восстановлен отсутствующий метод applyMutationLogic.
  */
 
 import type {
@@ -102,8 +103,6 @@ export class ReggaeBrain {
         this.useHeritage = useHeritage ?? true;
         this.sessionAxiomHistory = axiomHistory || [];
         
-        // #ЗАЧЕМ: ПЛАН №3100. Фиксация Якоря. 
-        // Мы НЕ сбрасываем sessionAnchorId, если он уже зацеплен.
         if (activeAnchorId) {
             this.activeAnchorId = activeAnchorId;
             this.sessionAnchorId = normalizeStr(activeAnchorId);
@@ -114,9 +113,16 @@ export class ReggaeBrain {
         }
     }
 
+    private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
+        let notes = [...phrase];
+        if (this.currentMutationType === 'inversion') notes = invertPhrase(notes);
+        else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
+        else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
+        return notes;
+    }
+
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
-        if (totalBars <= 0 || isFinite(totalBars) === false) return 0;
-        // #ЗАЧЕМ: 100% Линейная навигация.
+        if (totalBars <= 0 || !isFinite(totalBars)) return 0;
         const barsElapsed = epoch - startEpoch;
         return Math.max(0, barsElapsed) % totalBars;
     }
@@ -132,12 +138,9 @@ export class ReggaeBrain {
         if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
 
         const poolToUse = this.cloudAxioms.filter(ax => ax && ax.ignored !== true);
-        
-        // 1. Поиск Якоря
         let effectiveAnchor = (this.activeAnchorId) ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
         
         if (!effectiveAnchor) {
-             // #ЗАЧЕМ: Расширенный фильтр для Регги.
              const reggaeKeywords = ['reggae', 'dub', 'roots', 'ska', 'jamaica'];
              const matchingTracks = poolToUse.filter(ax => {
                 const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
@@ -154,7 +157,6 @@ export class ReggaeBrain {
                  this.sessionAnchorId = normalizeStr(first.compositionId);
                  effectiveAnchor = this.sessionAnchorId;
              } else {
-                 // Fallback: берем любой доступный трек, чтобы не играть голый алгоритмик
                  const anyTrack = poolToUse[calculateMusiNum(this.seed, 17, 0, poolToUse.length)];
                  if (anyTrack) {
                      this.sessionAnchorId = normalizeStr(anyTrack.compositionId);
@@ -163,7 +165,6 @@ export class ReggaeBrain {
              }
         }
 
-        // 2. Сбор ансамбля из зафиксированного донора
         let filteredPool = effectiveAnchor 
             ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : [];
@@ -173,7 +174,6 @@ export class ReggaeBrain {
             if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
 
             if (basePool.length > 0) {
-                // В линейном режиме берем по очереди
                 const freshLicks = basePool.filter(ax => !this.sessionAxiomHistory.includes(ax.id));
                 let selected = freshLicks.length > 0 ? freshLicks[0] : basePool[0];
 
@@ -571,7 +571,6 @@ export class ReggaeBrain {
                 params: { category: 'ambient_common' }
             });
         }
-        // #ЗАЧЕМ: SFX ЗАПРЕЩЕН В РЕГГИ. Блок генерации удален.
         return events;
     }
 

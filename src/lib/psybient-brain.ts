@@ -1,6 +1,7 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V40.6 — "Kick Variety Integration".
+ * @fileOverview Psybient / Neurospace Brain V40.7 — "Stability Restoration".
  * #ЗАЧЕМ: Добавление редкой смены бочки на 2 такта каждые 16 баров.
+ * #ИСПРАВЛЕНО: Восстановлен отсутствующий метод applyMutationLogic.
  */
 
 import type {
@@ -105,6 +106,14 @@ export class PsybientBrain {
         if (this.cloudAxioms.length > 0 && this.useHeritage) {
             this.soloistBusyUntilBar = -1;
         }
+    }
+
+    private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
+        let notes = [...phrase];
+        if (this.currentMutationType === 'inversion') notes = invertPhrase(notes);
+        else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
+        else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
+        return notes;
     }
 
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
