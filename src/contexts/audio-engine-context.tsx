@@ -1,8 +1,8 @@
 /**
- * @fileOverview Audio Engine Context V94.0 — "CPU Shield Protocol".
- * #ЗАЧЕМ: Устранение "смерти в хрипах" и заиканий.
- * #ЧТО: 1. Буфер планирования lookahead ограничен 0.8с (вместо 2.0с).
- *       2. Принудительная зачистка голосов в onmessage.
+ * @fileOverview Audio Engine Context V95.0 — "Background Resilience Protocol".
+ * #ЗАЧЕМ: Восстановление стабильной игры в фоновой вкладке на мобильных устройствах.
+ * #ЧТО: 1. Адаптивный Lookahead (1.8с в фоне).
+ *       2. Вызов poke() для ре-активации аудио-моста.
  */
 'use client';
 
@@ -291,6 +291,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05); 
               broadcastEngineRef.current.start();
               setIsBroadcastActive(true);
+          } else if (broadcastEngineRef.current) {
+              broadcastEngineRef.current.poke(); // #ЗАЧЕМ: Ре-активация моста жестом
           }
 
           stopAllSounds(); 
@@ -567,15 +569,15 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
 
-                // #ЗАЧЕМ: Оптимизированный буфер (0.8с) для предотвращения перегрузки при BT-воспроизведении.
-                const lookahead = 0.8; 
-                const minTolerance = 0.25;
+                // #ЗАЧЕМ: Адаптивное планирование для выживания в фоне (ПЛАН №3806).
+                const isBackground = typeof document !== 'undefined' && document.hidden;
+                const lookahead = isBackground ? 1.8 : 0.8; 
+                const minTolerance = isBackground ? 0.35 : 0.25;
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) {
                     scheduleTime = now + lookahead;
                 }
 
-                // Перед новым тактом чистим зависшие голоса
                 collectExpiredVoices(now);
 
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
