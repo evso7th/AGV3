@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V92.5 — "Absolute Purge Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона имен слоев (sparkle vs sparkles).
+ * @fileOverview Audio Engine Context V93.0 — "Bluetooth Resiliency Protocol".
+ * #ЗАЧЕМ: Устранение заиканий через BT за счет нативной частоты и расширенного буфера.
  */
 'use client';
 
@@ -399,7 +399,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         pianoAccompanimentManagerRef.current.schedule(events, barStartTime, tempo, barCount); 
     }
     
-    // #ЗАЧЕМ: Унификация типа 'sparkles'.
     if (sparklePlayerRef.current) events.filter(e => e.type === 'sparkles').forEach(s => sparklePlayerRef.current!.playRandomSparkle(barStartTime + (s.time * (60/tempo)))); 
     if (sfxSynthManagerRef.current) sfxSynthManagerRef.current.trigger(events, barStartTime, tempo);
   }, []);
@@ -449,6 +448,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     initializationInFlightRef.current = true; setIsInitializing(true);
     try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        // #ЗАЧЕМ: ПЛАН №2305. Native sample rate support (no forced 44100).
         audioContextRef.current = new AudioCtx({ 
             latencyHint: 'playback' 
         });
@@ -460,7 +460,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             console.log(`[AudioEngine] Context state changed to: ${context.state}`);
             if (context.state === 'running') {
                 const now = context.currentTime;
-                nextBarTimeRef.current = now + 0.2; 
+                // #ЗАЧЕМ: Увеличенный стартовый буфер.
+                nextBarTimeRef.current = now + 0.5; 
             }
             if ((context.state === 'suspended' || (context.state as string) === 'interrupted') && isPlayingRef.current) {
                 console.warn('[AudioEngine] Auto-resuming suspended AudioContext in background...');
@@ -572,8 +573,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
 
-                const lookahead = 1.2;
-                const minTolerance = 0.15;
+                // #ЗАЧЕМ: Увеличенный запас для BT-задержек.
+                const lookahead = 2.0; 
+                const minTolerance = 0.45;
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) {
                     scheduleTime = now + lookahead;
@@ -587,7 +589,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 nextBarTimeRef.current = 0; 
                 window.dispatchEvent(new CustomEvent('AG_SUITE_TRANSITION'));
             } else if (type === 'sparkles' && e.data.time !== undefined) {
-                // #ЗАЧЕМ: Унификация типа 'sparkles'.
                 sparklePlayerRef.current?.playRandomSparkle(nextBarTimeRef.current + e.data.time);
             }
         };
