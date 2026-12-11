@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V128.0 — "Density Standard Implementation".
- * #ЗАЧЕМ: Реализация нормы 0.7 для аккомпанемента и атмосферный тюнинг.
+ * @fileOverview Ambient Brain V128.1 — "Method Restoration".
+ * #ЗАЧЕМ: Исправление TypeError: this.phraseBarCount is not a function.
  */
 import type {
     FractalEvent,
@@ -109,6 +109,13 @@ export class AmbientBrain {
         return (Math.abs(epoch - startEpoch)) % totalBars;
     }
 
+    private phraseBarCount(phrase: any[]): number { 
+        if (!phrase || phrase.length === 0) return 4;
+        let maxT = 0;
+        for (const n of phrase) if (n.t > maxT) maxT = n.t;
+        return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1); 
+    }
+
     private selectNextAxioms(epoch: number) {
         if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
         const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
@@ -149,7 +156,8 @@ export class AmbientBrain {
 
         const events: FractalEvent[] = [];
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const mosaicBar = this.getMosaicIndex(epoch, this.soloistBusyUntilBar - ensembleTotalBars, ensembleTotalBars, tension);
+        const ensembleAnchor = this.soloistBusyUntilBar - ensembleTotalBars;
+        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
         if (hints.bass) {
             events.push(...(this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, mosaicBar) : this.renderPulsatingBass(resChord)));
@@ -159,7 +167,6 @@ export class AmbientBrain {
             events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, mosaicBar));
         }
 
-        // #ЗАЧЕМ: Плотность 0.7 для аккомпанемента.
         if (this.random.next() <= 0.7) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
@@ -173,7 +180,8 @@ export class AmbientBrain {
     }
 
     private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        const offset = (Math.abs(mosaicBar) % this.phraseBarCount(phrase)) * TICKS_PER_BAR;
+        const localBarCount = this.phraseBarCount(phrase);
+        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : 0.45,
@@ -188,14 +196,12 @@ export class AmbientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        // #ЗАЧЕМ: SFX 0.25, Voice 0.01.
         if (this.random.next() < 0.25) {
             events.push({
                 type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 5.0, weight: 0.4, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
                 params: { rules: { categories: [{ name: 'sweep', weight: 0.6 }, { name: 'texture', weight: 0.39 }, { name: 'voice', weight: 0.01 }] } }
             });
         }
-        // #ЗАЧЕМ: Sparkles intensified.
         const sparkleCount = calculateMusiNum(epoch, 17, this.seed, 3) + 3;
         for (let i = 0; i < sparkleCount; i++) {
             events.push({
