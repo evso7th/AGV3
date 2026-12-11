@@ -1,6 +1,8 @@
 /**
- * @fileOverview Audio Engine Context V93.0 — "Bluetooth Resiliency Protocol".
- * #ЗАЧЕМ: Устранение заиканий через BT за счет нативной частоты и расширенного буфера.
+ * @fileOverview Audio Engine Context V94.0 — "CPU Shield Protocol".
+ * #ЗАЧЕМ: Устранение "смерти в хрипах" и заиканий.
+ * #ЧТО: 1. Буфер планирования lookahead ограничен 0.8с (вместо 2.0с).
+ *       2. Принудительная зачистка голосов в onmessage.
  */
 'use client';
 
@@ -104,7 +106,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const [backgroundLoadComplete, setBackgroundLoadComplete] = useState(false);
   const [tension, setTension] = useState(0.5);
 
-  const [voiceLimit, setVoiceLimitState] = useState<number>(128);
+  const [voiceLimit, setVoiceLimitState] = useState<number>(64);
   const voiceLimitRef = useRef(voiceLimit);
   
   useEffect(() => {
@@ -448,21 +450,13 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     initializationInFlightRef.current = true; setIsInitializing(true);
     try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        // #ЗАЧЕМ: ПЛАН №2305. Native sample rate support (no forced 44100).
-        audioContextRef.current = new AudioCtx({ 
-            latencyHint: 'playback' 
-        });
+        audioContextRef.current = new AudioCtx({ latencyHint: 'playback' });
         const context = audioContextRef.current!; 
         
         if (context.state === 'suspended') await context.resume();
 
         context.onstatechange = () => {
             console.log(`[AudioEngine] Context state changed to: ${context.state}`);
-            if (context.state === 'running') {
-                const now = context.currentTime;
-                // #ЗАЧЕМ: Увеличенный стартовый буфер.
-                nextBarTimeRef.current = now + 0.5; 
-            }
             if ((context.state === 'suspended' || (context.state as string) === 'interrupted') && isPlayingRef.current) {
                 console.warn('[AudioEngine] Auto-resuming suspended AudioContext in background...');
                 context.resume().catch((err) => {
@@ -573,13 +567,16 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
 
-                // #ЗАЧЕМ: Увеличенный запас для BT-задержек.
-                const lookahead = 2.0; 
-                const minTolerance = 0.45;
+                // #ЗАЧЕМ: Оптимизированный буфер (0.8с) для предотвращения перегрузки при BT-воспроизведении.
+                const lookahead = 0.8; 
+                const minTolerance = 0.25;
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) {
                     scheduleTime = now + lookahead;
                 }
+
+                // Перед новым тактом чистим зависшие голоса
+                collectExpiredVoices(now);
 
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
                 nextBarTimeRef.current = scheduleTime + payload.barDuration;

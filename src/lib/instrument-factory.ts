@@ -1,10 +1,11 @@
 /**
- * @fileOverview Центральная фабрика инструментов V26.0 — "Eternal Tail Protocol".
- * @version V26.0
- * @updated 2026-12-04
+ * @fileOverview Центральная фабрика инструментов V27.0 — "CPU Shield Protocol".
+ * @version V27.0
+ * @updated 2026-12-05
  * 
- * #ЗАЧЕМ: Устранение "глотания хвостов" (ПЛАН №3700).
- * #ЧТО: Лимиты релизов увеличены до 4с, чтобы дать инструментам затухнуть естественно.
+ * #ЗАЧЕМ: Устранение "смерти в хрипах" (ПЛАН №3805).
+ * #ЧТО: 1. Принудительная остановка сэмплеров через duration+1с.
+ *       2. Снижение лимита голосов по умолчанию для предотвращения перегрузки.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -32,7 +33,8 @@ type VoiceRecord = {
 
 export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
-let globalVoiceLimit = 128;
+// #ЗАЧЕМ: ПЛАН №3805. Снижение дефолтной квоты до 64 для безопасности мобильных устройств.
+let globalVoiceLimit = 64;
 
 const STEAL_FADE_SEC = 0.005; 
 const TEXTURE_SEED = 0x9E3779B9;
@@ -47,7 +49,6 @@ const ENABLE_RELEASE_CAP = true;
 const ENABLE_NON_BASS_REVERB = false; 
 const ENABLE_FILTER_LFO = true;
 
-// #ЗАЧЕМ: ПЛАН №3700. Увеличиваем лимиты, чтобы хвосты не обрезались.
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.0, organ: 1.2, synth: 4.0, bass: 2.5 };
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 3.0, organ: 0.8, synth: 3.0, bass: 1.5 };
 
@@ -295,7 +296,6 @@ const createIndependentVoice = (
   const noteOffTime = now + Math.max(dur, attackTime + MIN_EVENT);
   const releaseStart = Math.max(noteOffTime, now + attackTime + MIN_EVENT);
 
-  // #ЗАЧЕМ: ПЛАН №3700. Ослабление лимитов релиза для синтезаторов.
   const capTable = globalActiveVoices.size > 100 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
   const releaseTime = ENABLE_RELEASE_CAP ? Math.min(adsr.r, capTable[type] ?? 4.0) : adsr.r;
   const releaseTau = Math.max(releaseTime / 3, 0.02);
