@@ -77,7 +77,7 @@ export default function Home() {
             <CardDescription className="text-sm leading-relaxed pt-2">
               <span className="text-white">{t('welcome_desc_main')}</span><br />
               <span className="text-primary font-bold bg-transparent">{t('welcome_desc_orchestra')}</span><br />
-              <span className="text-white opacity-60 text-[10px]">v 1.7.5 PWA Golden Standard</span>
+              <span className="text-white opacity-60 text-[10px]">v 1.7.6 PWA Golden Standard</span>
             </CardDescription>
           </div>
         </CardHeader>
