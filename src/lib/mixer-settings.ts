@@ -84,11 +84,11 @@ export const MIXER_SETTINGS = {
     },
     cyber_blues: {
       bass: 0.7,
-      melody: 0.6,
+      melody: 0.5,
       accompaniment: 0.5,
       drums: 0.6,
-      sparkles: 0.8,
-      sfx: 0.8,
+      sparkles: 0.5,
+      sfx: 0.5,
       harmony: 0.5,
       pianoAccompaniment: 0.5,
     },
@@ -104,12 +104,12 @@ export const MIXER_SETTINGS = {
     },
     psybient: {
       bass: 0.6,
-      melody: 0.5,
-      accompaniment: 0.5,
-      drums: 0.55,
+      melody: 0.99,
+      accompaniment: 0.99,
+      drums: 0.45,
       sparkles: 0.5,
-      sfx: 0.5,
-      harmony: 0.5,
+      sfx: 0.25,
+      harmony: 0.25,
       pianoAccompaniment: 0.5,
     }
   } as Record<string, SoundMix>
