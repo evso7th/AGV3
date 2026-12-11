@@ -1,13 +1,12 @@
 /**
- * @fileOverview Reggae Brain V32.0 — "Riddim Power Protocol".
- * @version V32.0
+ * @fileOverview Reggae Brain V33.0 — "Stable Riddim Flow".
+ * @version V33.0
  * @updated 2026-12-05
  * 
- * #ЗАЧЕМ: Восстановление полноты звучания Регги (ПЛАН №4522):
- * - Удалено разрежение 0.7: Riddim должен быть монолитным.
- * - Динамические ударные: One Drop -> Rockers -> Steppers (зависит от Tension).
- * - Усиление весов: Мелодия 1.1, Аккомпанемент 0.85.
- * - Смена техник: Swell -> Hit для аккомпанемента (Reggae Skank).
+ * #ЗАЧЕМ: Исправление фрагментации звука (ПЛАН №4523):
+ * - Стабилизация зерна мутаций ( ensembleAnchor вместо epoch).
+ * - Увеличение сустейна мелодии для ликвидации пауз.
+ * - Динамическая артикуляция аккомпанемента (Swell vs Hit).
  */
 
 import type {
@@ -83,6 +82,7 @@ export class ReggaeBrain {
     private wrapMelody(midi: number): number {
         let v = midi;
         while (v > this.MELODY_CEILING) v -= 12;
+        while (v < 42) v += 12; // Позволяем спускаться чуть ниже для густоты
         return v;
     }
 
@@ -115,7 +115,7 @@ export class ReggaeBrain {
         if (!phrase || phrase.length === 0) return 1;
         let maxT = 0;
         for (const n of phrase) if (n.t > maxT) maxT = n.t;
-        return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1);
+        return Math.max(1, Math.ceil((maxT + 1) / TICKS_PER_BAR));
     }
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
@@ -198,21 +198,21 @@ export class ReggaeBrain {
         }
 
         if (hints.melody && this.currentTheme && epoch < this.currentTheme.endBar) {
-            const m = this.renderHeritageMelody(epoch, resChord, tension, mosaicBar);
+            const m = this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar);
             if (this.currentPreferredInstrument) instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'reggae');
             events.push(...m);
         }
 
         if (hints.bass) {
-            events.push(...(this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderGenerativeBass(epoch, resChord, tension)));
+            events.push(...(this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderGenerativeBass(epoch, resChord, tension)));
         }
 
-        // #ЗАЧЕМ: ПЛАН №4522. Плотность аккомпанемента восстановлена до 1.0 для Регги.
+        // Рендерим аккомпанемент Наследия
         this.currentAccompAxioms.forEach(ax => {
             const role = ax.role.toLowerCase();
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
             if (target && hints[target]) {
-                events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar));
                 if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae');
             }
         });
@@ -224,32 +224,22 @@ export class ReggaeBrain {
         return { events, tension, trackName: this.currentTrackName, instrumentOverrides };
     }
 
-    /**
-     * #ЗАЧЕМ: Динамическая барабанная установка (One Drop / Rockers / Steppers).
-     */
     private renderDynamicReggaeDrums(epoch: number, tension: number, kit: any): FractalEvent[] {
         const events: FractalEvent[] = [];
         
-        // --- KICK LOGIC ---
         if (tension < 0.4) {
-            // One Drop: Kick only on beat 3
             events.push({ type: kit.kick[0], note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
         } else if (tension < 0.7) {
-            // Rockers: Kick on 1 and 3
             [0, 6].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         } else {
-            // Steppers: Kick on 1, 2, 3, 4
-            [0, 3, 6, 9].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
+            [0, 3, 6, 9].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.3, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         }
 
-        // --- SNARE (Rimshot) ---
-        // Snare always on 3, optional on 1 for Rockers
         [6].forEach(t => events.push({ type: kit.snare[0], note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         if (tension > 0.6 && epoch % 2 === 0) {
             events.push({ type: kit.snare[0], note: 38, time: 0, duration: 0.1, weight: 0.8, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing });
         }
 
-        // --- HI-HAT (Constant Pulse) ---
         [1.5, 4.5, 7.5, 10.5].forEach(t => {
             events.push({ type: kit.hihat[0], note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.7, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing });
         });
@@ -270,36 +260,44 @@ export class ReggaeBrain {
         return events;
     }
 
-    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
+    private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
         if (!this.currentTheme) return [];
-        let phrase = this.applyMutationLogic(this.currentTheme.phrase, tension, this.seed + epoch);
+        // #ЗАЧЕМ: ПЛАН №4523. Зерно мутации привязано к якорю фразы, а не к текущему такту.
+        let phrase = this.applyMutationLogic(this.currentTheme.phrase, tension, this.seed + ensembleAnchor);
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
         const offset = localBar * TICKS_PER_BAR;
         return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 1.1, // POWER BOOST
-            technique: (n.tech === 'bn' ? 'bn' : 'pick') as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
+            time: (n.t - offset) * TICK_TO_BEAT, 
+            duration: n.d * TICK_TO_BEAT * 1.4, // Удлиняем для певучести
+            weight: 1.15, 
+            technique: (n.tech === 'bn' ? 'bn' : 'pick') as Technique, 
+            dynamics: 'f' as Dynamics, 
+            phrasing: 'legato' as Phrasing
         }));
     }
 
-    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassAxiom);
+    private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
+        let phrase = this.applyMutationLogic(this.currentBassAxiom, tension, this.seed + ensembleAnchor + 5);
+        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
         const offset = localBar * TICKS_PER_BAR;
-        return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+        return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 1.0,
             technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
         }));
     }
 
-    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch + 1);
+    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
+        let mutated = this.applyMutationLogic(phrase, tension, this.seed + ensembleAnchor + 10);
         const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
         const offset = localBar * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85,
-            technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing // Swell replaced with Hit
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.95,
+            technique: (tension > 0.6 ? 'hit' : 'swell') as Technique, 
+            dynamics: 'mf' as Dynamics, 
+            phrasing: 'legato' as Phrasing
         }));
     }
 
