@@ -216,22 +216,25 @@ export class ReggaeBrain {
 
         // --- 4. ACCOMPANIMENT & HARMONY ---
         let accompPlayed = false;
-        this.currentAccompAxioms.forEach(ax => {
-            const role = ax.role.toLowerCase();
-            let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
-            if (target && hints[target]) {
-                const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
-                if (rendered.length > 0) {
-                    events.push(...rendered);
-                    accompPlayed = true;
-                    if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae');
+        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
+        if (this.random.next() <= 0.65) {
+            this.currentAccompAxioms.forEach(ax => {
+                const role = ax.role.toLowerCase();
+                let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
+                if (target && hints[target]) {
+                    const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
+                    if (rendered.length > 0) {
+                        events.push(...rendered);
+                        accompPlayed = true;
+                        if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae');
+                    }
                 }
-            }
-        });
+            });
 
-        if (!accompPlayed) {
-            if (hints.accompaniment) events.push(...this.renderJazzDubSkank(epoch, resChord, tension));
-            if (hints.pianoAccompaniment) events.push(...this.renderBasicPianoSupport(epoch, resChord, tension));
+            if (!accompPlayed) {
+                if (hints.accompaniment) events.push(...this.renderJazzDubSkank(epoch, resChord, tension));
+                if (hints.pianoAccompaniment) events.push(...this.renderBasicPianoSupport(epoch, resChord, tension));
+            }
         }
 
         return { events, tension, trackName: this.currentTrackName, instrumentOverrides };

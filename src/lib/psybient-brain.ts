@@ -204,6 +204,11 @@ export class PsybientBrain {
             events.push(...m as FractalEvent[]);
         }
 
+        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
+        if (this.random.next() <= 0.65) {
+            // (Accomp logic would go here if needed per genre requirements)
+        }
+
         if (hints.bass) {
             const root = this.constrainBassOctave(resChord.rootNote - 12);
             [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {

@@ -390,8 +390,8 @@ export class BluesBrain {
     }
 
     if (!isSoloistResting) {
-        // #ЗАЧЕМ: ПЛАН №4202. Разрежение аккомпанемента до 0.7.
-        const shouldPlayAccomp = this.random.next() <= 0.7;
+        // #ЗАЧЕМ: ПЛАН №4202. Разрежение аккомпанемента до 0.65.
+        const shouldPlayAccomp = this.random.next() <= 0.65;
         if (shouldPlayAccomp) {
             this.currentAccompAxioms.forEach((ax) => {
                 const rawRole = ax.role.toLowerCase(); 

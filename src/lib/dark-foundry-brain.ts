@@ -175,8 +175,8 @@ export class DarkFoundryBrain {
             events.push(...this.renderHeritageMelody(epoch, resChord, tension, mosaicBar));
         }
 
-        // #ЗАЧЕМ: Плотность аккомпанемента 0.7.
-        if (this.rng.next() <= 0.7) {
+        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
+        if (this.rng.next() <= 0.65) {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
@@ -255,5 +255,12 @@ export class DarkFoundryBrain {
             });
         }
         return events;
+    }
+
+    private phraseBarCount(phrase: any[]): number { 
+        if (!phrase || phrase.length === 0) return 4;
+        let maxT = 0;
+        for (const n of phrase) if (n.t > maxT) maxT = n.t;
+        return Math.max(1, Math.ceil((maxT + 1) / TICKS_PER_BAR)); 
     }
 }

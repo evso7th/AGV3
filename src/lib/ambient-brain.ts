@@ -167,7 +167,7 @@ export class AmbientBrain {
             events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, mosaicBar));
         }
 
-        if (this.random.next() <= 0.7) {
+        if (this.random.next() <= 0.65) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';

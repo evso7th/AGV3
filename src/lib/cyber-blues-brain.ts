@@ -173,7 +173,7 @@ export class CyberBluesBrain {
       if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
-      let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
+      let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
       if (effectiveAnchor) {
@@ -299,7 +299,7 @@ export class CyberBluesBrain {
 
     // ───── 1. CALCULATE ACCOMPANIMENT FIRST (FOR UNISON GRID) ─────
     let allAccompForUnison: FractalEvent[] = [];
-    const shouldPlayAccomp = this.random.next() <= 0.7;
+    const shouldPlayAccomp = this.random.next() <= 0.65;
 
     if (shouldPlayAccomp) {
         this.currentAccompAxioms.forEach((ax) => {
