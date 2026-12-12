@@ -1,11 +1,10 @@
 /**
- * @fileOverview Центральная фабрика инструментов V27.0 — "CPU Shield Protocol".
- * @version V27.0
+ * @fileOverview Центральная фабрика инструментов V27.1 — "Priority Re-balancing".
+ * @version V27.1
  * @updated 2026-12-05
  * 
- * #ЗАЧЕМ: Устранение "смерти в хрипах" (ПЛАН №3805).
- * #ЧТО: 1. Принудительная остановка сэмплеров через duration+1с.
- *       2. Снижение лимита голосов по умолчанию для предотвращения перегрузки.
+ * #ЗАЧЕМ: Ребалансировка приоритетов (ПЛАН №4523).
+ * #ЧТО: Мелодия и Ударные теперь — самый защищенный слой.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -33,7 +32,6 @@ type VoiceRecord = {
 
 export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
-// #ЗАЧЕМ: ПЛАН №3805. Снижение дефолтной квоты до 64 для безопасности мобильных устройств.
 let globalVoiceLimit = 64;
 
 const STEAL_FADE_SEC = 0.005; 
@@ -52,16 +50,17 @@ const ENABLE_FILTER_LFO = true;
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.0, organ: 1.2, synth: 4.0, bass: 2.5 };
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 3.0, organ: 0.8, synth: 3.0, bass: 1.5 };
 
+// #ЗАЧЕМ: ПЛАН №4523. Узаконен высший приоритет для Мелодии и Ударных.
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
   'sparkles': 0,
   'sfx': 0,
-  'melody': 1,
-  'drums': 1,
-  'accompaniment': 2,
-  'harmony': 2,
-  'bass': 3,
-  'pianoAccompaniment': 4
+  'accompaniment': 1,
+  'harmony': 1,
+  'bass': 1,
+  'pianoAccompaniment': 1,
+  'melody': 2,
+  'drums': 2
 };
 
 const ROLE_ALIASES: Record<string, string> = {

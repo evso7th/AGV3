@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V41.1 — "Texture Restoration".
- * #ЗАЧЕМ: Активация SFX и Sparkles по образу и подобию Dark Foundry.
+ * @fileOverview Psybient / Neurospace Brain V42.0 — "Harmony Instrumentation Polish".
+ * #ЗАЧЕМ: Принудительная установка тембров для гармонии (ПЛАН №4522).
  */
 
 import type {
@@ -194,6 +194,7 @@ export class PsybientBrain {
         const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
         const resChord = { ...currentChord, rootNote: resRoot };
         const events: FractalEvent[] = [];
+        const instrumentOverrides: Partial<InstrumentHints> = {};
 
         if (hints.drums) events.push(...this.renderVariedTranceBeat(epoch, tension));
 
@@ -224,10 +225,33 @@ export class PsybientBrain {
             events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
         }
 
-        // #ЗАЧЕМ: Активация атмосферного слоя.
+        // #ЗАЧЕМ: ПЛАН №4522. Гармония только гитарные аккорды или скрипка.
+        if (hints.harmony) {
+            if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
+                const hTimbre = (calculateMusiNum(this.seed, 3, epoch, 10) < 5) ? 'guitarChords' : 'violin';
+                instrumentOverrides.harmony = hTimbre;
+                const harmonyEvents = this.renderDerivativeHarmony(resChord, hTimbre);
+                events.push(...harmonyEvents);
+            }
+        }
+
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-        return { events, tension, trackName: this.currentTrackName, activeAxioms: { ensemble: 'Shadow Psychill' } };
+        return { events, tension, trackName: this.currentTrackName, activeAxioms: { ensemble: 'Shadow Psychill' }, instrumentOverrides };
+    }
+
+    private renderDerivativeHarmony(chord: GhostChord, timbre: string): FractalEvent[] {
+        const note = this.wrapMelody(chord.rootNote + 12);
+        return [{
+            type: 'harmony',
+            note: note,
+            time: 0,
+            duration: 4.0,
+            weight: 0.35,
+            technique: 'hit' as Technique,
+            dynamics: 'p' as Dynamics,
+            phrasing: 'legato' as Phrasing
+        }];
     }
 
     private renderVariedTranceBeat(epoch: number, tension: number): FractalEvent[] {
@@ -261,7 +285,6 @@ export class PsybientBrain {
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         
-        // #ЗАЧЕМ: SFX по образу Dark Foundry (40% шанс).
         if (this.random.next() < 0.40) {
             events.push({
                 type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
@@ -269,7 +292,6 @@ export class PsybientBrain {
             });
         }
 
-        // #ЗАЧЕМ: Sparkles по образу Dark Foundry (85% шанс каждый 2-й такт).
         if (epoch % 2 === 0 && this.random.next() < 0.85) {
             events.push({
                 type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'

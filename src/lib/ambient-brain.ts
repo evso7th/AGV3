@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V129.0 — "Shadow Ensemble Integration".
- * #ЗАЧЕМ: Поддержка ShadowBassist для создания глубоких резонансных басов.
+ * @fileOverview Ambient Brain V130.0 — "Harmony Instrumentation Polish".
+ * #ЗАЧЕМ: Принудительная установка тембров для гармонии (ПЛАН №4522).
  */
 import type {
     FractalEvent,
@@ -57,6 +57,7 @@ export class AmbientBrain {
     private microTransposition: number = 0;
     private sessionAxiomHistory: string[] = [];
     private soloistBusyUntilBar: number = 0;
+    private activeHarmonyInstrument: 'violin' | 'guitarChords' = 'guitarChords';
 
     constructor(seed: number = 1337, mood: Mood = 'calm', genre: Genre = 'ambient', useHeritage: boolean = true) {
         this.random = this.createSeededRandom(seed);
@@ -126,8 +127,8 @@ export class AmbientBrain {
     }
 
     private selectNextAxioms(epoch: number) {
-        if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
-        const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
+        if (!this.config.useHeritage || !this.config.cloudAxioms || this.cloudAxioms.length === 0) return;
+        const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
         let filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('ambient'));
@@ -159,6 +160,11 @@ export class AmbientBrain {
         }
     }
 
+    private selectHarmonyInstrument(epoch: number) {
+        // #ЗАЧЕМ: ПЛАН №4522. Гармония только гитарные аккорды или скрипка.
+        this.activeHarmonyInstrument = (calculateMusiNum(this.seed, 3, epoch, 10) < 5) ? 'guitarChords' : 'violin';
+    }
+
     public generateBar(epoch: number, resChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
         const tension = dna.tensionMap?.[epoch] ?? 0.3;
         if (epoch >= this.soloistBusyUntilBar) this.selectNextAxioms(epoch);
@@ -169,7 +175,6 @@ export class AmbientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
         if (this.random.next() <= 0.65) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
@@ -182,7 +187,6 @@ export class AmbientBrain {
         if (hints.bass) {
             const hBass = this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, mosaicBar) : [];
             const gBass = this.renderPulsatingBass(resChord);
-            // #ЗАЧЕМ: ShadowBassist объединяет наследие и генерацию с учетом аккомпанемента.
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
             events.push(...finalBass);
         }
@@ -191,8 +195,23 @@ export class AmbientBrain {
             events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, mosaicBar));
         }
 
+        if (hints.harmony) {
+            if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
+                this.selectHarmonyInstrument(epoch);
+                const hEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
+                events.push(...hEvents);
+            }
+        }
+
         events.push(...this.renderAtmosphericEvents(epoch, tension));
-        return { events, tension, trackName: this.currentTrackName };
+        return { events, tension, trackName: this.currentTrackName, instrumentOverrides: { harmony: this.activeHarmonyInstrument } };
+    }
+
+    private renderDerivativeHarmony(currentChord: GhostChord, epoch: number, timbre: 'violin' | 'guitarChords'): FractalEvent[] {
+        const note = this.constrainAccompanimentOctave(currentChord.rootNote + 12);
+        return [{
+            type: 'harmony', note: note, time: 0, duration: 4.0, weight: 0.35, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
+        }];
     }
 
     private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
