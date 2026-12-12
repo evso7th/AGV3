@@ -1,6 +1,6 @@
 /**
- * @fileOverview Blues Brain V85.0 — "Shadow Ensemble Integration".
- * #ЗАЧЕМ: Поддержка ShadowBassist для создания богатых блюзовых текстур.
+ * @fileOverview Blues Brain V86.0 — "Priority Alignment".
+ * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и расчистка микса.
  */
 
 import {
@@ -371,12 +371,16 @@ export class BluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
-        // #ЗАЧЕМ: ПЛАН №4202. Разрежение аккомпанемента до 0.65.
+        // #ЗАЧЕМ: ПЛАН №4550. Аккомпанемент 0.65.
         const shouldPlayAccomp = this.random.next() <= 0.65;
         if (shouldPlayAccomp) {
             this.currentAccompAxioms.forEach((ax) => {
                 const rawRole = ax.role.toLowerCase(); 
-                let target: InstrumentPart | null = rawRole.includes('piano') ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
+                const isPiano = rawRole.includes('piano');
+                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
+                if (isPiano && this.random.next() > 0.6) return;
+
+                let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
                 if (target && hints[target] && !usedTargetLayers.has(target)) {
                     let p = this.applyMutationLogic(ax.phrase, tension, this.seed + epoch + 1);
                     const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
@@ -399,7 +403,6 @@ export class BluesBrain {
     if (hints.bass) {
         const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension) : [];
         const gBass = tension > 0.7 ? this.renderWalkingBass(resChord, epoch) : this.renderRiffBass(resChord, epoch);
-        // #ЗАЧЕМ: ShadowBassist объединяет наследие и генерацию с учетом аккомпанемента.
         const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
         events.push(...finalBass);
     }
@@ -416,11 +419,14 @@ export class BluesBrain {
     }
 
     if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
-        const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, []);
-        if (pResult.events.length > 0) {
-            pResult.events.forEach(e => e.pan = 0.2);
-            events.push(...pResult.events.flatMap(e => this.rippleLongNote(e, resChord)));
-            usedTargetLayers.add('pianoAccompaniment');
+        // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
+        if (this.random.next() <= 0.6) {
+            const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, []);
+            if (pResult.events.length > 0) {
+                pResult.events.forEach(e => e.pan = 0.2);
+                events.push(...pResult.events.flatMap(e => this.rippleLongNote(e, resChord)));
+                usedTargetLayers.add('pianoAccompaniment');
+            }
         }
     }
 
@@ -518,14 +524,14 @@ export class BluesBrain {
     return barNotes.map((n) => {
         const relativeTick = n.t - barOffset;
         const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
-        let weight = useNarrativeFilter ? (isGolden ? 0.95 : 0.3) : (isGolden ? 0.95 : 0.75);
-        let durationScale = useNarrativeFilter ? (isGolden ? 2.0 : 0.4) : (isGolden ? 1.5 : 1.0);
+        let weight = useNarrativeFilter ? (isGolden ? 1.05 : 0.3) : (isGolden ? 1.05 : 0.85);
+        let durationScale = useNarrativeFilter ? (isGolden ? 2.5 : 0.4) : (isGolden ? 2.0 : 1.0);
         return {
             type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
             time: relativeTick * TICK_TO_BEAT * timeScale, duration: (n.d * TICK_TO_BEAT * timeScale) * durationScale,
             weight, technique: (n.tech === 'vb' || isGolden ? 'vb' : 'pick') as any, 
             phrasing: (useNarrativeFilter && !isGolden) ? 'staccato' : (n.phrasing || 'legato'),
-            params: { attack: n.params?.attack, release: n.params?.release }
+            params: { attack: (isGolden ? 0.005 : 0.02), release: 3.5 }
         };
     });
   }
@@ -561,8 +567,8 @@ export class BluesBrain {
           const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
           const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
           return {
-              type, note: finalNote, time: (n.t - barOffset) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.6, technique: 'hit', 
-              params: { attack: n.params?.attack, release: n.params?.release }
+              type, note: finalNote, time: (n.t - barOffset) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
+              params: { attack: n.params?.attack, release: 1.5 }
           };
       });
   }
@@ -570,13 +576,11 @@ export class BluesBrain {
   private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {
       const events: FractalEvent[] = [];
       const root = chord.rootNote + 12 + this.currentTransposition;
-      const arpeggio = [0, 4, 7, 10];
-      [0, 6].forEach(t => {
-          arpeggio.forEach((i, idx) => {
-             events.push({ type: 'pianoAccompaniment', note: this.wrapMelody(root + i), time: (t + idx * 0.5) * TICK_TO_BEAT, duration: 1.5, weight: 0.65, technique: 'hit' });
-          });
-      });
-      return { events, style: "Shadow Support" };
+      if (melodyEvents.length > 0) {
+          melodyEvents.forEach((m, i) => { if (i % 2 === 0) events.push({ ...m, type: 'pianoAccompaniment', note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)), weight: 0.55, technique: 'hit' }); });
+          return { events, style: "Shadow Support" };
+      }
+      return { events: [], style: "none" };
   }
 
   private renderLiquidBridge(epoch: number, chord: GhostChord, tension: number, hints: InstrumentHints): FractalEvent[] {

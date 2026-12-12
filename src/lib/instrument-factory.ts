@@ -1,10 +1,10 @@
 /**
- * @fileOverview Центральная фабрика инструментов V27.1 — "Priority Re-balancing".
- * @version V27.1
+ * @fileOverview Центральная фабрика инструментов V27.5 — "Absolute Melody Priority".
+ * @version V27.5
  * @updated 2026-12-05
  * 
- * #ЗАЧЕМ: Ребалансировка приоритетов (ПЛАН №4523).
- * #ЧТО: Мелодия и Ударные теперь — самый защищенный слой.
+ * #ЗАЧЕМ: Защита мелодии от обрезания хвостов и расчистка "стены звука" аккомпанемента.
+ * #ЧТО: ПЛАН №4550. Мелодия и Ударные — уровень 3 (MAX). Аккомпанемент и Пианино — уровень 1.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -47,20 +47,20 @@ const ENABLE_RELEASE_CAP = true;
 const ENABLE_NON_BASS_REVERB = false; 
 const ENABLE_FILTER_LFO = true;
 
-const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.0, organ: 1.2, synth: 4.0, bass: 2.5 };
-const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 3.0, organ: 0.8, synth: 3.0, bass: 1.5 };
+const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.5, organ: 1.0, synth: 4.5, bass: 2.5 };
+const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 4.0, organ: 0.6, synth: 4.0, bass: 1.5 };
 
-// #ЗАЧЕМ: ПЛАН №4523. Узаконен высший приоритет для Мелодии и Ударных.
+// #ЗАЧЕМ: ПЛАН №4550. Новая иерархия выживания.
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
   'sparkles': 0,
   'sfx': 0,
   'accompaniment': 1,
   'harmony': 1,
-  'bass': 1,
   'pianoAccompaniment': 1,
-  'melody': 2,
-  'drums': 2
+  'bass': 2,
+  'melody': 3,
+  'drums': 3
 };
 
 const ROLE_ALIASES: Record<string, string> = {
@@ -98,7 +98,7 @@ const shapeAt = (type: string, x: number, k: number) => {
 
 const getDriveCurve = (type: string, amount: number): Float32Array => {
     const q = Math.round(amount * 100) / 100;
-    const key = `${type}:${q}:v25`;
+    const key = `${type}:${q}:v27`;
     const hit = curveCache.get(key); if (hit) return hit;
     
     const n = 4096, c = new Float32Array(n);
@@ -225,12 +225,14 @@ export const enforceVoiceLimit = () => {
   if (globalActiveVoices.size <= globalVoiceLimit) return;
   const toKillCount = globalActiveVoices.size - globalVoiceLimit;
   const allVoices = Array.from(globalActiveVoices).filter(v => !v.disposed);
+  
   allVoices.sort((a, b) => {
     const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
     const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
     if (prioA !== prioB) return prioA - prioB;
     return (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0);
   });
+  
   const targets = allVoices.slice(0, toKillCount);
   targets.forEach(v => deepCleanup(v));
 };

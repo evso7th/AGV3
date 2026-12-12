@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V130.0 — "Harmony Instrumentation Polish".
- * #ЗАЧЕМ: Принудительная установка тембров для гармонии (ПЛАН №4522).
+ * @fileOverview Ambient Brain V131.0 — "Priority Alignment".
+ * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и подтверждение фильтрации гармонии.
  */
 import type {
     FractalEvent,
@@ -127,8 +127,8 @@ export class AmbientBrain {
     }
 
     private selectNextAxioms(epoch: number) {
-        if (!this.config.useHeritage || !this.config.cloudAxioms || this.cloudAxioms.length === 0) return;
-        const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
+        if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
+        const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
         let filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('ambient'));
@@ -139,9 +139,11 @@ export class AmbientBrain {
             if (basePool.length > 0) {
                 if (!effectiveAnchor) {
                     const firstChoice = basePool[calculateMusiNum(this.seed, 17, 0, basePool.length)];
-                    this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
-                    effectiveAnchor = this.sessionAnchorId;
-                    filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+                    if (firstChoice) {
+                        this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
+                        effectiveAnchor = this.sessionAnchorId;
+                        filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+                    }
                 }
                 const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
                 if (selected) {
@@ -161,7 +163,6 @@ export class AmbientBrain {
     }
 
     private selectHarmonyInstrument(epoch: number) {
-        // #ЗАЧЕМ: ПЛАН №4522. Гармония только гитарные аккорды или скрипка.
         this.activeHarmonyInstrument = (calculateMusiNum(this.seed, 3, epoch, 10) < 5) ? 'guitarChords' : 'violin';
     }
 
@@ -175,10 +176,16 @@ export class AmbientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
         let accompEvents: FractalEvent[] = [];
+        // #ЗАЧЕМ: ПЛАН №4550. Плотность аккомпанемента остается 0.65 для прозрачности.
         if (this.random.next() <= 0.65) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
-                let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
+                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино установлена в 0.6.
+                let pianoChance = 0.6;
+                let isPianoRole = role.includes('piano');
+                if (isPianoRole && this.random.next() > pianoChance) return;
+
+                let target: InstrumentPart = isPianoRole ? 'pianoAccompaniment' : 'accompaniment';
                 if (hints[target]) accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
             });
         }
@@ -220,9 +227,9 @@ export class AmbientBrain {
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : 0.45,
-            technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-            params: { attack: 0.8, release: 2.5 }
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : (type === 'melody' ? 1.1 : 0.45),
+            technique: (type === 'melody' ? 'pick' : 'swell') as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
+            params: { attack: (type === 'melody' ? 0.01 : 0.8), release: 2.5 }
         }));
     }
 

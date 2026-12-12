@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V42.0 — "Harmony Instrumentation Polish".
- * #ЗАЧЕМ: Принудительная установка тембров для гармонии (ПЛАН №4522).
+ * @fileOverview Psybient / Neurospace Brain V43.0 — "Priority Alignment".
+ * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и защита мелодии.
  */
 
 import type {
@@ -206,7 +206,11 @@ export class PsybientBrain {
         if (this.random.next() <= 0.65) {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
-                let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
+                const isPiano = role.includes('piano');
+                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
+                if (isPiano && this.random.next() > 0.6) return;
+
+                let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
                 if (target && (hints as any)[target]) {
                     accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
                 }
@@ -225,7 +229,6 @@ export class PsybientBrain {
             events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
         }
 
-        // #ЗАЧЕМ: ПЛАН №4522. Гармония только гитарные аккорды или скрипка.
         if (hints.harmony) {
             if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
                 const hTimbre = (calculateMusiNum(this.seed, 3, epoch, 10) < 5) ? 'guitarChords' : 'violin';
@@ -269,8 +272,9 @@ export class PsybientBrain {
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.9 : 0.6,
-            technique: (type === 'melody' ? 'swell' : 'hit') as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.9 : (type === 'melody' ? 1.1 : 0.45),
+            technique: (type === 'melody' ? 'swell' : 'hit') as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing,
+            params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 1.5 }
         }));
     }
 

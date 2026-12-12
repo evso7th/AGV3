@@ -1,6 +1,6 @@
 /**
- * @fileOverview Reggae Brain V35.0 — "Shadow Ensemble Integration".
- * #ЗАЧЕМ: Поддержка ShadowBassist и ShadowDrummer для создания качающего риддима.
+ * @fileOverview Reggae Brain V36.0 — "Priority Alignment".
+ * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и защита мелодии.
  */
 
 import type {
@@ -131,9 +131,11 @@ export class ReggaeBrain {
         if (filteredPool.length > 0) {
             if (!effectiveAnchor) {
                 const firstPick = filteredPool[calculateMusiNum(this.seed, 17, 0, filteredPool.length)];
-                this.sessionAnchorId = normalizeStr(firstPick.compositionId);
-                effectiveAnchor = this.sessionAnchorId;
-                filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+                if (firstPick) {
+                    this.sessionAnchorId = normalizeStr(firstPick.compositionId);
+                    effectiveAnchor = this.sessionAnchorId;
+                    filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+                }
             }
 
             let melodyPool = filteredPool.filter(ax => ax.role === 'melody');
@@ -191,12 +193,16 @@ export class ReggaeBrain {
         // --- 1. DRUMS ---
         if (hints.drums) events.push(...this.renderDynamicReggaeDrums(epoch, tension, DRUM_KITS.reggae.standard));
 
-        // --- 2. ACCOMPANIMENT & HARMONY (CALCULATE FIRST FOR BASS) ---
+        // --- 2. ACCOMPANIMENT & HARMONY ---
         let accompEvents: FractalEvent[] = [];
         if (this.random.next() <= 0.65) {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
-                let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
+                const isPiano = role.includes('piano');
+                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
+                if (isPiano && this.random.next() > 0.6) return;
+
+                let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
                 if (target && (hints as any)[target]) {
                     const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
                     if (rendered.length > 0) {
@@ -223,11 +229,10 @@ export class ReggaeBrain {
             }
         }
 
-        // --- 4. BASS (SHADOW ENSEMBLE) ---
+        // --- 4. BASS ---
         if (hints.bass) {
             const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
             const gBass = this.renderGenerativeBass(epoch, resChord, tension);
-            // #ЗАЧЕМ: ShadowBassist объединяет риддим и аккомпанемент.
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
             events.push(...finalBass);
         }
@@ -285,7 +290,8 @@ export class ReggaeBrain {
             weight: 1.15, 
             technique: (n.tech === 'bn' ? 'bn' : 'pick') as Technique, 
             dynamics: 'f' as Dynamics, 
-            phrasing: 'legato' as Phrasing
+            phrasing: 'legato' as Phrasing,
+            params: { attack: 0.005, release: 3.5 }
         }));
     }
 
@@ -306,10 +312,11 @@ export class ReggaeBrain {
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.95,
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85,
             technique: (tension > 0.6 ? 'hit' : 'swell') as Technique, 
             dynamics: 'mf' as Dynamics, 
-            phrasing: 'legato' as Phrasing
+            phrasing: 'legato' as Phrasing,
+            params: { attack: 0.1, release: 1.2 }
         }));
     }
 
@@ -318,8 +325,8 @@ export class ReggaeBrain {
         const scale = [0, 3, 5, 7, 10];
         return [0, 6].map(t => ({
             type: 'melody', note: this.wrapMelody(root + scale[calculateMusiNum(epoch + t, 11, this.seed, scale.length)]),
-            time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 0.9, technique: 'pick' as Technique,
-            dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
+            time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 1.1, technique: 'pick' as Technique,
+            dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { attack: 0.01, release: 2.5 }
         }));
     }
 
@@ -339,5 +346,5 @@ export class ReggaeBrain {
     }
 
     private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (v > 71) v -= 12; while (v < 48) v += 12; return v; }
+    private constrainAccompanimentOctave(n: number): number { let v = n; while (n > 71) n -= 12; while (n < 48) n += 12; return v; }
 }
