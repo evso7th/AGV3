@@ -1,6 +1,6 @@
 /**
- * @fileOverview Blues Brain V84.2 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
+ * @fileOverview Blues Brain V85.0 — "Shadow Ensemble Integration".
+ * #ЗАЧЕМ: Поддержка ShadowBassist для создания богатых блюзовых текстур.
  */
 
 import {
@@ -31,6 +31,7 @@ import {
     TICKS_PER_BAR,
     TICK_TO_BEAT
 } from './music-theory';
+import { ShadowBassist } from './shadow-bassist';
 
 const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
   epic: 'light', joyful: 'light', enthusiastic: 'light',
@@ -163,9 +164,6 @@ export class BluesBrain {
     return v;
   }
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
-   */
   public updateCloudAxioms(
       axioms: any[], 
       activeAnchorId: string | null, 
@@ -368,27 +366,10 @@ export class BluesBrain {
 
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension, isSoloistResting));
 
-    const bassEvents = hints.bass ? this.renderSymbioticBass(resChord, epoch, tension, dna) : [];
-    events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
-
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    if (this.currentPreferredInstrument && hints.melody && !isSoloistResting) {
-        instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'blues');
-    }
-
-    let melodyEvents: FractalEvent[] = [];
-    if (hints.melody && !isSoloistResting) {
-        if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) {
-            let activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
-            melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', activeAxiom, this.currentAxiomMaxTick, this.currentTimeScale, tension);
-        }
-        if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
-        melodyEvents.forEach(e => e.pan = -0.15);
-        events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
-    }
-
+    let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
         // #ЗАЧЕМ: ПЛАН №4202. Разрежение аккомпанемента до 0.65.
         const shouldPlayAccomp = this.random.next() <= 0.65;
@@ -401,22 +382,41 @@ export class BluesBrain {
                     const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
                     if (rendered.length > 0) {
                         if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'blues');
-                        events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
+                        accompEvents.push(...rendered);
                         usedTargetLayers.add(target);
                     }
                 }
             });
             if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-                const adaptiveAcc = this.renderConversationalAccompaniment(epoch, resChord, tension, melodyEvents);
-                adaptiveAcc.forEach(e => e.pan = 0.1);
-                events.push(...adaptiveAcc.flatMap(e => this.rippleLongNote(e, resChord)));
+                const adaptiveAcc = this.renderConversationalAccompaniment(epoch, resChord, tension, []);
+                accompEvents.push(...adaptiveAcc);
                 usedTargetLayers.add('accompaniment');
             }
         }
     }
+    events.push(...accompEvents);
+
+    if (hints.bass) {
+        const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension) : [];
+        const gBass = tension > 0.7 ? this.renderWalkingBass(resChord, epoch) : this.renderRiffBass(resChord, epoch);
+        // #ЗАЧЕМ: ShadowBassist объединяет наследие и генерацию с учетом аккомпанемента.
+        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+        events.push(...finalBass);
+    }
+
+    if (hints.melody && !isSoloistResting) {
+        let melodyEvents: FractalEvent[] = [];
+        if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) {
+            let activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
+            melodyEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', activeAxiom, this.currentAxiomMaxTick, this.currentTimeScale, tension);
+        }
+        if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
+        melodyEvents.forEach(e => e.pan = -0.15);
+        events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
+    }
 
     if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
-        const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, melodyEvents);
+        const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, []);
         if (pResult.events.length > 0) {
             pResult.events.forEach(e => e.pan = 0.2);
             events.push(...pResult.events.flatMap(e => this.rippleLongNote(e, resChord)));
@@ -437,7 +437,7 @@ export class BluesBrain {
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
     return {
         events, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
-        activeAxioms: { melody: isSoloistResting ? 'Breath' : (this.currentAxiom.length > 0 ? this.currentTrackName : 'Algo'), ensemble: `${this.ensembleStatus}` },
+        activeAxioms: { melody: isSoloistResting ? 'Breath' : (this.currentAxiom.length > 0 ? this.currentTrackName : 'Algo'), ensemble: 'Shadow Link' },
         narrative: `Blues Evolution: ${this.currentTrackName}`
     };
   }
@@ -530,17 +530,14 @@ export class BluesBrain {
     });
   }
 
-  private renderSymbioticBass(chord: GhostChord, epoch: number, tension: number, dna: SuiteDNA): FractalEvent[] {
-      if (this.currentBassAxiom.length > 0) {
-          const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
-          const startEpoch = this.soloistBusyUntilBar - totalBars;
-          const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
-          const barOffset = mosaicBar * TICKS_PER_BAR;
-          let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
-          notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
-          return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' }));
-      }
-      return tension > 0.7 ? this.renderWalkingBass(chord, epoch) : this.renderRiffBass(chord, epoch);
+  private renderHeritageBass(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+      const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
+      const startEpoch = this.soloistBusyUntilBar - totalBars;
+      const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
+      const barOffset = mosaicBar * TICKS_PER_BAR;
+      let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
+      notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
+      return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' }));
   }
 
   private renderRiffBass(chord: GhostChord, epoch: number): FractalEvent[] {
@@ -573,11 +570,13 @@ export class BluesBrain {
   private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {
       const events: FractalEvent[] = [];
       const root = chord.rootNote + 12 + this.currentTransposition;
-      if (melodyEvents.length > 0) {
-          melodyEvents.forEach((m, i) => { if (i % 2 === 0) events.push({ ...m, type: 'pianoAccompaniment', note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)), weight: 0.65, technique: 'hit' }); });
-          return { events, style: "Shadow Support" };
-      }
-      return { events: [], style: "none" };
+      const arpeggio = [0, 4, 7, 10];
+      [0, 6].forEach(t => {
+          arpeggio.forEach((i, idx) => {
+             events.push({ type: 'pianoAccompaniment', note: this.wrapMelody(root + i), time: (t + idx * 0.5) * TICK_TO_BEAT, duration: 1.5, weight: 0.65, technique: 'hit' });
+          });
+      });
+      return { events, style: "Shadow Support" };
   }
 
   private renderLiquidBridge(epoch: number, chord: GhostChord, tension: number, hints: InstrumentHints): FractalEvent[] {

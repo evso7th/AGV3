@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V13.0 — "Atmospheric Precision Protocol".
- * #ЗАЧЕМ: Исправление ReferenceError и настройка атмосферных слоев.
+ * @fileOverview Dark Foundry Brain V14.0 — "Shadow Ensemble Integration".
+ * #ЗАЧЕМ: Поддержка ShadowBassist для создания мощного индустриального монолита.
  */
 
 import type {
@@ -28,7 +28,7 @@ import {
     retrogradePhrase,
     applyRhythmicJitter
 } from './music-theory';
-import { DRUM_KITS } from './assets/drum-kits';
+import { ShadowBassist } from './shadow-bassist';
 
 const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
@@ -61,17 +61,14 @@ export class DarkFoundryBrain {
     private currentAxiomMaxTick: number = 0;
     private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
     private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
-    private currentDrumAxioms: { phrase: any[], role: string, id: string }[] = [];
     
     private currentTrackName: string = 'Foundry Pulse';
     private currentNativeRoot: number | null = null;
     private soloistBusyUntilBar: number = -1;
     private currentMutationType: string = 'none';
-    private microTransposition: number = 0;
     private sessionAxiomHistory: string[] = [];
     
     private readonly MELODY_CEILING = 71;
-    private lastSparkleTime = -Infinity;
 
     constructor(seed: number, mood: Mood, genre: Genre, useHeritage: boolean = true) {
         this.seed = seed;
@@ -114,7 +111,6 @@ export class DarkFoundryBrain {
             });
 
         if (filteredPool.length > 0) {
-            // #ИСПРАВЛЕНО: Декларация basePool.
             let basePool = filteredPool.filter(ax => ax.role === 'melody');
             if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
 
@@ -166,39 +162,41 @@ export class DarkFoundryBrain {
 
         if (hints.drums) events.push(...this.renderFoundryDrums(epoch, tension));
 
-        if (hints.bass) {
-            const b = this.currentBassTheme ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderRollingBass(epoch, resChord, tension);
-            events.push(...b);
-        }
-
-        if (hints.melody && this.currentTheme && epoch < this.currentTheme.endBar) {
-            events.push(...this.renderHeritageMelody(epoch, resChord, tension, mosaicBar));
-        }
-
+        let accompEvents: FractalEvent[] = [];
         // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
         if (this.rng.next() <= 0.65) {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
                 if (target && hints[target]) {
-                    events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                    accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
                     if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'foundry');
                 }
             });
         }
+        events.push(...accompEvents);
+
+        if (hints.bass) {
+            const hBass = this.currentBassTheme ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : [];
+            const gBass = this.renderRollingBass(epoch, resChord, tension);
+            // #ЗАЧЕМ: ShadowBassist объединяет жесткий индастриал бас.
+            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+            events.push(...finalBass);
+        }
+
+        if (hints.melody && this.currentTheme && epoch < this.currentTheme.endBar) {
+            events.push(...this.renderHeritageMelody(epoch, resChord, tension, mosaicBar));
+        }
 
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-        return { events, tension, trackName: this.currentTrackName, instrumentOverrides };
+        return { events, tension, trackName: this.currentTrackName, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Industrial' } };
     }
 
     private renderFoundryDrums(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        // Kick Variety.
         let kick = 'drum_foundry_quality';
-        if ((epoch % 16) >= 14) {
-            kick = VARIETY_KICKS[calculateMusiNum(this.seed, 7, epoch, VARIETY_KICKS.length)];
-        }
+        if ((epoch % 16) >= 14) kick = VARIETY_KICKS[calculateMusiNum(this.seed, 7, epoch, VARIETY_KICKS.length)];
         [0, 3, 6, 9].forEach(t => events.push({ type: kick as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         return events;
@@ -241,14 +239,12 @@ export class DarkFoundryBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        // #ЗАЧЕМ: SFX Probability 0.4. Voice 0.1.
         if (this.rng.chance(40)) {
             events.push({
                 type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
                 params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
             });
         }
-        // #ЗАЧЕМ: Sparkles every 2 bars 85%.
         if (epoch % 2 === 0 && this.rng.chance(85)) {
             events.push({
                 type: 'sparkles' as any, note: 60, time: this.rng.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
@@ -263,4 +259,5 @@ export class DarkFoundryBrain {
         for (const n of phrase) if (n.t > maxT) maxT = n.t;
         return Math.max(1, Math.ceil((maxT + 1) / TICKS_PER_BAR)); 
     }
+    private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
 }

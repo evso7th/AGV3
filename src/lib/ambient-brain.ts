@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V128.1 — "Method Restoration".
- * #ЗАЧЕМ: Исправление TypeError: this.phraseBarCount is not a function.
+ * @fileOverview Ambient Brain V129.0 — "Shadow Ensemble Integration".
+ * #ЗАЧЕМ: Поддержка ShadowBassist для создания глубоких резонансных басов.
  */
 import type {
     FractalEvent,
@@ -27,6 +27,7 @@ import {
     retrogradePhrase,
     applyRhythmicJitter
 } from './music-theory';
+import { ShadowBassist } from './shadow-bassist';
 
 export interface AmbientBrainConfig {
     activeAnchorId?: string | null;
@@ -116,6 +117,14 @@ export class AmbientBrain {
         return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1); 
     }
 
+    private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
+        let notes = [...phrase];
+        if (this.currentMutationType === 'inversion') notes = invertPhrase(notes);
+        else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
+        else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
+        return notes;
+    }
+
     private selectNextAxioms(epoch: number) {
         if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
         const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
@@ -159,20 +168,27 @@ export class AmbientBrain {
         const ensembleAnchor = this.soloistBusyUntilBar - ensembleTotalBars;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
 
-        if (hints.bass) {
-            events.push(...(this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, mosaicBar) : this.renderPulsatingBass(resChord)));
-        }
-
-        if (hints.melody && this.currentTheme) {
-            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, mosaicBar));
-        }
-
+        let accompEvents: FractalEvent[] = [];
+        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
         if (this.random.next() <= 0.65) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
-                if (hints[target]) events.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                if (hints[target]) accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
             });
+        }
+        events.push(...accompEvents);
+
+        if (hints.bass) {
+            const hBass = this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, mosaicBar) : [];
+            const gBass = this.renderPulsatingBass(resChord);
+            // #ЗАЧЕМ: ShadowBassist объединяет наследие и генерацию с учетом аккомпанемента.
+            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+            events.push(...finalBass);
+        }
+
+        if (hints.melody && this.currentTheme) {
+            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, mosaicBar));
         }
 
         events.push(...this.renderAtmosphericEvents(epoch, tension));
@@ -180,9 +196,10 @@ export class AmbientBrain {
     }
 
     private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        const localBarCount = this.phraseBarCount(phrase);
+        let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch);
+        const localBarCount = this.phraseBarCount(mutated);
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-        return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : 0.45,
             technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,

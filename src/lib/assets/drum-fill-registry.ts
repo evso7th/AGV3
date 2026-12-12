@@ -1,7 +1,7 @@
 /**
- * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.5
- * #ЗАЧЕМ: Улучшенная фильтрация и поддержка вариативности бочки в сбивках.
- * #ЧТО: ПЛАН №4108. Добавлена редкая замена стандартного кика на новые сэмплы во время филлов.
+ * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.6
+ * #ЗАЧЕМ: Поддержка сбивок во всех жанрах и вариативность бочки.
+ * #ЧТО: ПЛАН №4109. Удалено исключение 'ambient'. Сбивки теперь везде.
  */
 
 import type { FractalEvent, Technique } from '@/types/music';
@@ -12,10 +12,10 @@ export const FILL_CONFIG = {
     tranceTriggerEveryNBars: 4,  
     tensionThreshold: 0.85,     
     historyLimit: 6,            
-    excludedGenres: ['ambient'], 
+    excludedGenres: [] as string[], // #ЗАЧЕМ: Теперь сбивки разрешены везде.
     defaultVelocity: 1.25,
     melodyGuardThreshold: 6,
-    varietyKickProbability: 0.4 // 40% шанс использования нового кика в сбивке
+    varietyKickProbability: 0.4 
 };
 
 const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
@@ -95,8 +95,9 @@ export class ShadowDrummer {
         if (FILL_CONFIG.excludedGenres.includes(genre)) return events;
 
         const isTrance = genre === 'psybient' || genre === 'foundry';
+        const isAmbient = genre === 'ambient';
 
-        const melodyInFillZone = !isTrance && events.some(e => {
+        const melodyInFillZone = !isTrance && !isAmbient && events.some(e => {
             const types = Array.isArray(e.type) ? e.type : [e.type];
             return types.includes('melody') && e.time >= (FILL_CONFIG.melodyGuardThreshold * TICK_TO_BEAT);
         });
@@ -158,13 +159,11 @@ export class ShadowDrummer {
             return !isDrumOrPerc || isAtmosphere;
         });
 
-        // #ЗАЧЕМ: Редкая смена кика на вариативный во время сбивки.
         const useVarietyKick = Math.random() < FILL_CONFIG.varietyKickProbability;
         const varietyKick = VARIETY_KICKS[Math.floor(Math.random() * VARIETY_KICKS.length)];
 
         const fillEvents: FractalEvent[] = picked.events.map(fe => {
             let eventType = fe.type;
-            // Если включен режим вариативности и в паттерне есть стандартный кик - меняем его
             if (useVarietyKick && eventType === 'drum_kick_reso') {
                 eventType = varietyKick;
             }

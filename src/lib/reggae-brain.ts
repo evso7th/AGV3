@@ -1,12 +1,6 @@
 /**
- * @fileOverview Reggae Brain V34.0 — "Ensemble Restoration & Efficiency".
- * @version V34.0
- * @updated 2026-12-05
- * 
- * #ЗАЧЕМ: Исправление исчезновения мелодии и гармонии (ПЛАН №4524).
- * #ЧТО: 1. Добавлен сбор harmonyEvents в общий массив.
- *       2. Реализованы генеративные фолбэки для всех слоев.
- *       3. Оптимизация навигации для длинных фраз.
+ * @fileOverview Reggae Brain V35.0 — "Shadow Ensemble Integration".
+ * #ЗАЧЕМ: Поддержка ShadowBassist и ShadowDrummer для создания качающего риддима.
  */
 
 import type {
@@ -35,6 +29,7 @@ import {
     applyRhythmicJitter
 } from './music-theory';
 import { DRUM_KITS } from './assets/drum-kits';
+import { ShadowBassist } from './shadow-bassist';
 
 export class ReggaeBrain {
     private seed: number;
@@ -194,11 +189,30 @@ export class ReggaeBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         // --- 1. DRUMS ---
-        if (hints.drums) {
-            events.push(...this.renderDynamicReggaeDrums(epoch, tension, DRUM_KITS.reggae.standard));
-        }
+        if (hints.drums) events.push(...this.renderDynamicReggaeDrums(epoch, tension, DRUM_KITS.reggae.standard));
 
-        // --- 2. MELODY ---
+        // --- 2. ACCOMPANIMENT & HARMONY (CALCULATE FIRST FOR BASS) ---
+        let accompEvents: FractalEvent[] = [];
+        if (this.random.next() <= 0.65) {
+            this.currentAccompAxioms.forEach(ax => {
+                const role = ax.role.toLowerCase();
+                let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
+                if (target && (hints as any)[target]) {
+                    const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
+                    if (rendered.length > 0) {
+                        accompEvents.push(...rendered);
+                        if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae');
+                    }
+                }
+            });
+
+            if (accompEvents.length === 0) {
+                if (hints.accompaniment) accompEvents.push(...this.renderJazzDubSkank(epoch, resChord, tension));
+            }
+        }
+        events.push(...accompEvents);
+
+        // --- 3. MELODY ---
         if (hints.melody) {
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
                 const m = this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar);
@@ -209,35 +223,17 @@ export class ReggaeBrain {
             }
         }
 
-        // --- 3. BASS ---
+        // --- 4. BASS (SHADOW ENSEMBLE) ---
         if (hints.bass) {
-            events.push(...(this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderGenerativeBass(epoch, resChord, tension)));
+            const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
+            const gBass = this.renderGenerativeBass(epoch, resChord, tension);
+            // #ЗАЧЕМ: ShadowBassist объединяет риддим и аккомпанемент.
+            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+            events.push(...finalBass);
         }
 
-        // --- 4. ACCOMPANIMENT & HARMONY ---
-        let accompPlayed = false;
-        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
-        if (this.random.next() <= 0.65) {
-            this.currentAccompAxioms.forEach(ax => {
-                const role = ax.role.toLowerCase();
-                let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
-                if (target && hints[target]) {
-                    const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
-                    if (rendered.length > 0) {
-                        events.push(...rendered);
-                        accompPlayed = true;
-                        if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae');
-                    }
-                }
-            });
-
-            if (!accompPlayed) {
-                if (hints.accompaniment) events.push(...this.renderJazzDubSkank(epoch, resChord, tension));
-                if (hints.pianoAccompaniment) events.push(...this.renderBasicPianoSupport(epoch, resChord, tension));
-            }
-        }
-
-        return { events, tension, trackName: this.currentTrackName, instrumentOverrides };
+        events.push(...this.renderAtmosphericEvents(epoch, tension));
+        return { events, tension, trackName: this.currentTrackName, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Riddim' } };
     }
 
     private renderDynamicReggaeDrums(epoch: number, tension: number, kit: any): FractalEvent[] {
@@ -275,14 +271,6 @@ export class ReggaeBrain {
             }));
         });
         return events;
-    }
-
-    private renderBasicPianoSupport(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-        const root = chord.rootNote + 12;
-        return [{
-            type: 'pianoAccompaniment', note: this.wrapMelody(root),
-            time: 3 * TICK_TO_BEAT, duration: 0.5, weight: 0.7, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing
-        }];
     }
 
     private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {

@@ -1,7 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V40.7 — "Stability Restoration".
- * #ЗАЧЕМ: Добавление редкой смены бочки на 2 такта каждые 16 баров.
- * #ИСПРАВЛЕНО: Восстановлен отсутствующий метод applyMutationLogic.
+ * @fileOverview Psybient / Neurospace Brain V41.0 — "Shadow Ensemble Integration".
+ * #ЗАЧЕМ: Поддержка ShadowBassist для создания гипнотических резонансных текстур.
  */
 
 import type {
@@ -29,6 +28,7 @@ import {
     retrogradePhrase,
     applyRhythmicJitter
 } from './music-theory';
+import { ShadowBassist } from './shadow-bassist';
 
 const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
@@ -53,6 +53,7 @@ export class PsybientBrain {
     private currentAxiom: any[] = [];
     private currentAxiomMaxTick: number = 0;
     private currentBassAxiom: any[] = [];
+    private currentAccompAxioms: any[] = [];
 
     private soloistBusyUntilBar: number = -1;
     private currentMutationType: string = 'none';
@@ -133,6 +134,7 @@ export class PsybientBrain {
 
         this.currentBassAxiom = [];
         this.currentAxiom = [];
+        this.currentAccompAxioms = [];
 
         const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
@@ -168,6 +170,12 @@ export class PsybientBrain {
                 const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                 if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
+                const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                    phrase: decompressCompactPhrase(ax.phrase),
+                    role: ax.role, id: ax.id
+                }));
+                this.currentAccompAxioms = accompSiblings;
+
                 this.axiomStartEpoch = epoch;
                 this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
                 this.soloistBusyUntilBar = epoch + baseBars;
@@ -193,59 +201,62 @@ export class PsybientBrain {
         const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-        if (hints.melody && this.currentAxiom.length > 0) {
-            const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentAxiom);
-            const offset = localBar * TICKS_PER_BAR;
-            const m = this.currentAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-                type: 'melody', note: this.wrapMelody(resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-                time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, 
-                technique: 'swell' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
-            }));
-            events.push(...m as FractalEvent[]);
-        }
-
+        let accompEvents: FractalEvent[] = [];
         // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
         if (this.random.next() <= 0.65) {
-            // (Accomp logic would go here if needed per genre requirements)
+            this.currentAccompAxioms.forEach(ax => {
+                const role = ax.role.toLowerCase();
+                let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
+                if (target && (hints as any)[target]) {
+                    accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                }
+            });
         }
+        events.push(...accompEvents);
 
         if (hints.bass) {
-            const root = this.constrainBassOctave(resChord.rootNote - 12);
-            [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
-                events.push({
-                    type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.25, weight: 0.9,
-                    technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
-                });
-            });
+            const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar) : [];
+            const gBass = this.renderGenerativeBass(resChord);
+            // #ЗАЧЕМ: ShadowBassist объединяет пэйбиентные текстуры.
+            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+            events.push(...finalBass);
+        }
+
+        if (hints.melody && this.currentAxiom.length > 0) {
+            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
         }
 
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-        return { events, tension, trackName: this.currentTrackName };
+        return { events, tension, trackName: this.currentTrackName, activeAxioms: { ensemble: 'Shadow Psychill' } };
     }
 
     private renderVariedTranceBeat(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        
-        // #ЗАЧЕМ: Редкая смена кика на 2 такта каждые 16 баров.
         let kickType = 'drum_kick_reso';
-        if ((epoch % 16) >= 14) {
-            kickType = VARIETY_KICKS[calculateMusiNum(this.seed, 11, epoch, VARIETY_KICKS.length)];
-        }
-
-        [0, 3, 6, 9].forEach(t => {
-            events.push({
-                type: kickType as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1,
-                technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
-            });
-        });
-        [3, 9].forEach(t => {
-            events.push({
-                type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.0,
-                technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
-            });
-        });
+        if ((epoch % 16) >= 14) kickType = VARIETY_KICKS[calculateMusiNum(this.seed, 11, epoch, VARIETY_KICKS.length)];
+        [0, 3, 6, 9].forEach(t => events.push({ type: kickType as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
+        [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.0, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing }));
         return events;
+    }
+
+    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+        let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch);
+        const localBarCount = this.phraseBarCount(mutated);
+        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
+        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+            type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.9 : 0.6,
+            technique: (type === 'melody' ? 'swell' : 'hit') as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
+        }));
+    }
+
+    private renderGenerativeBass(chord: GhostChord): FractalEvent[] {
+        const root = this.constrainBassOctave(chord.rootNote - 12);
+        return [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].map(t => ({
+            type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.25, weight: 0.9,
+            technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+        }));
     }
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
@@ -255,13 +266,6 @@ export class PsybientBrain {
                 type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8,
                 technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
                 params: { category: 'all', genre: 'psybient', mood: this.mood }
-            });
-        }
-        if (this.random.next() < 0.12) {
-            events.push({
-                type: 'sfx', note: 60, time: 1.0, duration: 4.0, weight: 0.9,
-                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-                params: { mood: this.mood, genre: 'foundry' }
             });
         }
         return events;
