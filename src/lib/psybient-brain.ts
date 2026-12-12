@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V41.0 — "Shadow Ensemble Integration".
- * #ЗАЧЕМ: Поддержка ShadowBassist для создания гипнотических резонансных текстур.
+ * @fileOverview Psybient / Neurospace Brain V41.1 — "Texture Restoration".
+ * #ЗАЧЕМ: Активация SFX и Sparkles по образу и подобию Dark Foundry.
  */
 
 import type {
@@ -148,9 +148,9 @@ export class PsybientBrain {
 
         if (filteredPool.length > 0) {
             if (!effectiveAnchor) {
-                const first = filteredPool[calculateMusiNum(this.seed + epoch, 17, 0, filteredPool.length)];
-                if (first) {
-                    this.sessionAnchorId = normalizeStr(first.compositionId);
+                const firstPick = filteredPool[calculateMusiNum(this.seed + epoch, 17, 0, filteredPool.length)];
+                if (firstPick) {
+                    this.sessionAnchorId = normalizeStr(firstPick.compositionId);
                     effectiveAnchor = this.sessionAnchorId;
                 }
             }
@@ -202,7 +202,6 @@ export class PsybientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
         if (this.random.next() <= 0.65) {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
@@ -217,7 +216,6 @@ export class PsybientBrain {
         if (hints.bass) {
             const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar) : [];
             const gBass = this.renderGenerativeBass(resChord);
-            // #ЗАЧЕМ: ShadowBassist объединяет пэйбиентные текстуры.
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
             events.push(...finalBass);
         }
@@ -226,6 +224,7 @@ export class PsybientBrain {
             events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
         }
 
+        // #ЗАЧЕМ: Активация атмосферного слоя.
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
         return { events, tension, trackName: this.currentTrackName, activeAxioms: { ensemble: 'Shadow Psychill' } };
@@ -261,13 +260,22 @@ export class PsybientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.25) {
+        
+        // #ЗАЧЕМ: SFX по образу Dark Foundry (40% шанс).
+        if (this.random.next() < 0.40) {
             events.push({
-                type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8,
-                technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-                params: { category: 'all', genre: 'psybient', mood: this.mood }
+                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
             });
         }
+
+        // #ЗАЧЕМ: Sparkles по образу Dark Foundry (85% шанс каждый 2-й такт).
+        if (epoch % 2 === 0 && this.random.next() < 0.85) {
+            events.push({
+                type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
+            });
+        }
+        
         return events;
     }
 

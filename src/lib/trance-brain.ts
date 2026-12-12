@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.5 — "Unified Signature Protocol".
- * #ЗАЧЕМ: Исправление рассинхрона аргументов при обновлении из FractalMusicEngine.
+ * @fileOverview Trance Brain V36.6 — "Texture Restoration".
+ * #ЗАЧЕМ: Активация SFX и Sparkles по образу и подобию Dark Foundry.
  */
 
 import type {
@@ -80,9 +80,6 @@ export class TranceBrain {
     this.rng = new SeededRNG(seed);
   }
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №1283. Унифицированная сигнатура обновления.
-   */
   public updateCloudAxioms(
     axioms: any[], 
     activeAnchorId: string | null, 
@@ -167,11 +164,8 @@ export class TranceBrain {
 
   public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
     const tension = dna.tensionMap?.[epoch] ?? 0.5;
-    if (epoch >= this.soloistBusyUntilBar) this.selectNextAxiom(navInfo, dna, epoch);
-
-    const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
-    const resChord = { ...currentChord, rootNote: resRoot };
-    const events: FractalEvent[] = [];
+    this.state.lastTension = tension;
+    const isBridge = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
 
     if (navInfo.isPartTransition) {
       this.soloistBusyUntilBar = epoch;
@@ -190,6 +184,10 @@ export class TranceBrain {
       const m = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, mosaicBar) : this.renderTranceLead(resChord, epoch);
       events.push(...m);
     }
+
+    // #ЗАЧЕМ: Активация атмосферного слоя.
+    events.push(...this.renderAtmosphericEvents(epoch, tension));
+
     return { events, tension, trackName: this.currentTrackName };
   }
 
@@ -224,5 +222,25 @@ export class TranceBrain {
       time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
     }));
   }
-}
 
+  private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
+      const events: FractalEvent[] = [];
+      
+      // #ЗАЧЕМ: SFX по образу Dark Foundry (40% шанс).
+      if (this.rng.chance(40)) {
+          events.push({
+              type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+              params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
+          });
+      }
+
+      // #ЗАЧЕМ: Sparkles по образу Dark Foundry (85% шанс каждый 2-й такт).
+      if (epoch % 2 === 0 && this.rng.chance(85)) {
+          events.push({
+              type: 'sparkles' as any, note: 60, time: this.rng.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
+          });
+      }
+      
+      return events;
+  }
+}
