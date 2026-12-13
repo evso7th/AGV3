@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V133.5 — "Atmospheric Thinning & Bugfix".
- * #ЗАЧЕМ: Разрежение SFX (x3) и Sparkles (x2) согласно ТЗ. Исправление TypeError (filter).
+ * @fileOverview Ambient Brain V133.6 — "Extreme Sparkle Thinning".
+ * #ЗАЧЕМ: Дополнительное разрежение Sparkles (еще в 2 раза, итого x4 от базы) по запросу пользователя.
  */
 import type {
     FractalEvent,
@@ -240,8 +240,8 @@ export class AmbientBrain {
                 params: { rules: { categories: [{ name: 'sweep', weight: 0.6 }, { name: 'texture', weight: 0.39 }, { name: 'voice', weight: 0.01 }] } }
             });
         }
-        // Sparkles: Разряжено в 2 раза (every bar -> every 2nd bar approx)
-        if (this.random.next() < 0.5) {
+        // Sparkles: Разряжено еще в 2 раза (0.5 -> 0.25)
+        if (this.random.next() < 0.25) {
             const sparkleCount = calculateMusiNum(epoch, 17, this.seed, 3) + 3;
             for (let i = 0; i < sparkleCount; i++) {
                 events.push({
