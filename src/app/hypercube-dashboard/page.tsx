@@ -1,9 +1,9 @@
 'use client';
-'use client';
 
 /**
- * @fileOverview DNA Auditor V7.0.3 — "Accessibility Polish".
- * #ЗАЧЕМ: Устранение ворнингов "Missing Description" через sr-only описания.
+ * @fileOverview DNA Auditor V7.1.0 — "Masterpiece Management Update".
+ * #ЗАЧЕМ: Расширение возможностей управления коллекцией шедевров.
+ * #ЧТО: Фильтры, сортировка, мультивыбор и дедупликация.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -53,7 +53,11 @@ import {
   ClipboardCheck,
   Zap,
   BarChart3,
-  PieChart as PieChartIcon
+  PieChart as PieChartIcon,
+  Filter,
+  ArrowUpDown,
+  ListFilter,
+  CopyX
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -95,8 +99,8 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  Legend as RechartsLegend,
+  RechartsTooltip,
+  RechartsLegend,
   LineChart,
   Line,
   XAxis,
@@ -282,49 +286,6 @@ const DISPLAY_NAMES: Record<string, string> = {
 
 const CHART_COLORS = ['#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE'];
 
-// ───── HELPER UI ─────
-
-function MultiSelector<T extends string>({ 
-  options, 
-  values, 
-  onValuesChange, 
-  placeholder,
-  className 
-}: { 
-  options: T[], 
-  values: T[], 
-  onValuesChange: (vals: T[]) => void, 
-  placeholder: string,
-  className?: string
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn("h-8 text-xs bg-background justify-between font-normal", className)}>
-          <span className="truncate pr-4">
-            {values.length > 0 ? values.join(", ") : placeholder}
-          </span>
-          <LayoutGrid className="ml-2 h-3 w-3 opacity-50 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[200px] p-0" align="start">
-        <ScrollArea className="h-48 p-2">
-          {options.map(opt => (
-            <div key={opt} className="flex items-center space-x-3 p-2 hover:bg-muted rounded-sm cursor-pointer group" 
-                 onClick={() => {
-                   const next = values.includes(opt) ? values.filter(v => v !== opt) : [...values, opt];
-                   onValuesChange(next);
-                 }}>
-              <Checkbox checked={values.includes(opt)} onCheckedChange={() => {}} />
-              <Label className="text-[11px] font-bold uppercase cursor-pointer flex-grow leading-none">{opt}</Label>
-            </div>
-          ))}
-        </ScrollArea>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 // ───── ROOT AUDITOR CONTENT ─────
 
 function AuditorContent() {
@@ -357,6 +318,11 @@ function AuditorContent() {
   const [selectedFilterMoods, setSelectedFilterMoods] = useState<Mood[]>([]);
   
   const [selectedTrackGroups, setSelectedTrackGroups] = useState<Set<string>>(new Set());
+
+  // ───── MASTERPIECE TAB STATE ─────
+  const [mpFilterGenre, setMpFilterGenre] = useState<Genre | 'all'>('all');
+  const [mpSortOrder, setMpSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [selectedMpIds, setSelectedMpIds] = useState<Set<string>>(new Set());
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmConfig, setConfirmAction] = useState<{ title: string, desc: string, action: () => void } | null>(null);
@@ -423,6 +389,24 @@ function AuditorContent() {
       })
       .sort(([a], [b]) => a.localeCompare(b));
   }, [globalAxioms, explorerSearch, selectedFilterGenres, selectedFilterMoods]);
+
+  // ───── MASTERPIECE PROCESSING ─────
+  const processedMasterpieces = useMemo(() => {
+    if (!globalMasterpieces) return [];
+    let list = [...globalMasterpieces];
+    
+    if (mpFilterGenre !== 'all') {
+      list = list.filter(m => m.genre === mpFilterGenre);
+    }
+    
+    list.sort((a, b) => {
+      const timeA = a.timestamp?.seconds || 0;
+      const timeB = b.timestamp?.seconds || 0;
+      return mpSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    });
+    
+    return list;
+  }, [globalMasterpieces, mpFilterGenre, mpSortOrder]);
 
   const pulseLineData = useMemo(() => {
       if (!telemetryData) return [];
@@ -576,6 +560,62 @@ function AuditorContent() {
     setConfirmOpen(true);
   };
 
+  const handleDeduplicateMasterpieces = async () => {
+      if (!globalMasterpieces) return;
+      
+      const seen = new Map<string, string>();
+      const toDelete: string[] = [];
+      
+      globalMasterpieces.forEach(m => {
+          const key = `${m.seed}_${m.genre}_${m.mood}`;
+          if (seen.has(key)) {
+              toDelete.push(m.id);
+          } else {
+              seen.set(key, m.id);
+          }
+      });
+      
+      if (toDelete.length === 0) {
+          toast({ title: "Clean Record", description: "No duplicate masterpieces found." });
+          return;
+      }
+      
+      setConfirmAction({
+          title: `Deduplicate Collection`,
+          desc: `Found ${toDelete.length} duplicates. Permanently remove redundant entries?`,
+          action: async () => {
+              setIsProcessing(true);
+              try {
+                  const batch = writeBatch(db);
+                  toDelete.forEach(id => batch.delete(doc(db, 'masterpieces', id)));
+                  await batch.commit();
+                  toast({ title: "Deduplication Complete", description: `Removed ${toDelete.length} entries.` });
+              } finally { setIsProcessing(false); }
+          }
+      });
+      setConfirmOpen(true);
+  };
+
+  const handleDeleteSelectedMasterpieces = async () => {
+      if (selectedMpIds.size === 0) return;
+      
+      setConfirmAction({
+          title: `Purge Selected Masterpieces`,
+          desc: `Permanently delete ${selectedMpIds.size} selected entries?`,
+          action: async () => {
+              setIsProcessing(true);
+              try {
+                  const batch = writeBatch(db);
+                  Array.from(selectedMpIds).forEach(id => batch.delete(doc(db, 'masterpieces', id)));
+                  await batch.commit();
+                  setSelectedMpIds(new Set());
+                  toast({ title: "Batch Deleted", description: `Removed ${selectedMpIds.size} masterpieces.` });
+              } finally { setIsProcessing(false); }
+          }
+      });
+      setConfirmOpen(true);
+  };
+
   const handlePushRootToCloud = async () => {
     toast({
         title: "Feature Disabled",
@@ -654,7 +694,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.0.2</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.1.0</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={handlePushRootToCloud} disabled={isProcessing} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Push Manifests</Button>
@@ -929,21 +969,100 @@ function AuditorContent() {
 
         <TabsContent value="masterpieces" className="flex-grow m-0 overflow-hidden flex flex-col">
           <Card className="border-border/50 shadow-xl bg-card/50 flex-grow overflow-hidden flex flex-col">
-              <CardHeader className="shrink-0">
-                  <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><Heart className="h-5 w-5" /> Masterpieces Collection</CardTitle>
-                  <CardDescription className="sr-only">Gallery of user-saved and arbiter-found musical states.</CardDescription>
+              <CardHeader className="shrink-0 space-y-4">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><Heart className="h-5 w-5" /> Masterpieces Collection</CardTitle>
+                        <CardDescription className="text-[10px] uppercase font-black opacity-50 tracking-widest">Global Genetic Memory Pool: {processedMasterpieces.length} Entries</CardDescription>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                          <Select value={mpFilterGenre} onValueChange={(v) => setMpFilterGenre(v as any)}>
+                              <SelectTrigger className="h-9 w-[140px] text-[10px] font-black uppercase bg-background/50 border-primary/10">
+                                  <ListFilter className="h-3.5 w-3.5 mr-2 opacity-50" />
+                                  <SelectValue placeholder="Genre" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="all" className="text-[10px] font-black uppercase">All Genres</SelectItem>
+                                  {AVAILABLE_GENRES.map(g => <SelectItem key={g} value={g} className="text-[10px] font-black uppercase">{g}</SelectItem>)}
+                              </SelectContent>
+                          </Select>
+                          
+                          <Button 
+                            variant="outline" size="icon" title="Sort by Date" className="h-9 w-9 bg-background/50 border-primary/10"
+                            onClick={() => setMpSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                          >
+                              <ArrowUpDown className={cn("h-4 w-4 transition-transform", mpSortOrder === 'asc' && "rotate-180")} />
+                          </Button>
+
+                          <div className="w-[1px] h-6 bg-white/10 mx-1" />
+
+                          <Button 
+                            variant="outline" size="sm" onClick={handleDeduplicateMasterpieces} disabled={isProcessing}
+                            className="h-9 text-[10px] font-black uppercase text-amber-500 border-amber-500/20 hover:bg-amber-500/10 gap-1.5"
+                          >
+                              <CopyX className="h-3.5 w-3.5" /> Purge Duplicates
+                          </Button>
+
+                          {selectedMpIds.size > 0 && (
+                            <Button 
+                              variant="destructive" size="sm" onClick={handleDeleteSelectedMasterpieces} disabled={isProcessing}
+                              className="h-9 text-[10px] font-black uppercase animate-in slide-in-from-right-2"
+                            >
+                                <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Wipe ({selectedMpIds.size})
+                            </Button>
+                          )}
+                      </div>
+                  </div>
+                  <div className="flex items-center gap-3 pt-2 border-t border-primary/5">
+                      <div className="flex items-center space-x-2">
+                        <Checkbox 
+                            id="sel-all-mp" 
+                            checked={selectedMpIds.size === processedMasterpieces.length && processedMasterpieces.length > 0} 
+                            onCheckedChange={(c) => {
+                                if (c) setSelectedMpIds(new Set(processedMasterpieces.map(m => m.id)));
+                                else setSelectedMpIds(new Set());
+                            }}
+                        />
+                        <Label htmlFor="sel-all-mp" className="text-[9px] font-black uppercase opacity-40 cursor-pointer">Select All Filtered</Label>
+                      </div>
+                  </div>
               </CardHeader>
-              <CardContent className="flex-grow overflow-hidden p-6"><ScrollArea className="h-full">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-1">
-                  {globalMasterpieces?.map((m: any) => (
-                    <Card key={m.id} className="bg-background/40 border-border/50 p-4 space-y-2 group relative hover:border-primary/40 transition-all">
-                      <Badge variant="outline" className="text-[9px] font-black uppercase text-primary border-primary/20">{m.genre}</Badge>
-                      <div className="text-xs font-black uppercase truncate">{m.mood}</div>
-                      <div className="text-[10px] font-mono opacity-50">Seed: {m.seed} | BPM: {m.bpm}</div>
-                      <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6 text-destructive" onClick={() => deleteDocumentNonBlocking(doc(db, 'masterpieces', m.id))}><Trash2 className="h-3.5 w-3.5" /></Button>
+              <CardContent className="flex-grow overflow-hidden p-6 pt-2">
+                <ScrollArea className="h-full">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-1 pb-20">
+                  {isMpiecesLoading ? (
+                      <div className="col-span-full py-20 text-center animate-pulse uppercase text-xs font-black opacity-30">Accessing Masterpieces...</div>
+                  ) : processedMasterpieces.length === 0 ? (
+                      <div className="col-span-full py-20 text-center uppercase text-xs font-black opacity-20">No matching masterpieces found</div>
+                  ) : processedMasterpieces.map((m: any) => (
+                    <Card 
+                      key={m.id} 
+                      className={cn(
+                        "bg-background/40 border-border/50 p-4 space-y-3 group relative hover:border-primary/40 transition-all",
+                        selectedMpIds.has(m.id) && "ring-2 ring-primary border-primary/60 bg-primary/5"
+                      )}
+                    >
+                      <div className="flex items-center justify-between">
+                        <Badge variant="outline" className="text-[9px] font-black uppercase text-primary border-primary/20">{m.genre}</Badge>
+                        <Checkbox 
+                            checked={selectedMpIds.has(m.id)} 
+                            onCheckedChange={() => {
+                                const n = new Set(selectedMpIds);
+                                if (n.has(m.id)) n.delete(m.id); else n.add(m.id);
+                                setSelectedMpIds(n);
+                            }}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-xs font-black uppercase truncate">{m.mood}</div>
+                        <div className="text-[10px] font-mono opacity-50">Seed: {m.seed} | BPM: {m.bpm}</div>
+                        <div className="text-[8px] font-mono opacity-30 uppercase">{new Date(m.timestamp?.seconds * 1000).toLocaleDateString()}</div>
+                      </div>
+                      <Button variant="ghost" size="icon" className="absolute bottom-2 right-2 h-6 w-6 text-destructive opacity-0 group-hover:opacity-100" onClick={() => deleteDocumentNonBlocking(doc(db, 'masterpieces', m.id))}><Trash2 className="h-3.5 w-3.5" /></Button>
                     </Card>
                   ))}</div>
-              </ScrollArea></CardContent>
+                </ScrollArea>
+              </CardContent>
           </Card>
         </TabsContent>
 

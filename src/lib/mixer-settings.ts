@@ -28,13 +28,13 @@ export const MIXER_SETTINGS = {
    */
   roleBalance: {
     bass: 1.00,        // Скорректировано по запросу (был 1.40)
-    melody: 0.50,
+    melody: 0.25,
     accompaniment: 0.60,
     drums: 1.00,       
     sparkles: 0.45,
     sfx: 0.45,
     harmony: 0.60,
-    pianoAccompaniment: 0.70,
+    pianoAccompaniment: 0.60,
   } as Record<string, number>,
 
   /**
