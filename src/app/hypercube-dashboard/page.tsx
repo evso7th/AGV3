@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.1.0 — "Masterpiece Management Update".
- * #ЗАЧЕМ: Расширение возможностей управления коллекцией шедевров.
- * #ЧТО: Фильтры, сортировка, мультивыбор и дедупликация.
+ * @fileOverview DNA Auditor V7.2.0 — "Masterpiece Management & Bugfix".
+ * #ЗАЧЕМ: Исправление ReferenceError и Recharts Tooltip error.
+ * #ЧТО: Внедрение инструментов модерации шедевров: фильтры, сортировка, пакетное удаление и дедупликация.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -161,17 +161,6 @@ const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
   melancholic: 'dark', dark: 'dark', anxious: 'dark', gloomy: 'dark'
 };
 
-const DYNASTY_CONFIG: Record<string, { color: string, label: string }> = {
-  'slow-burn': { color: '#FF6B6B', label: 'Slow Burn' },
-  'texas': { color: '#4D96FF', label: 'Texas' },
-  'soul': { color: '#6BCB77', label: 'Soul' },
-  'chromatic': { color: '#FFD93D', label: 'Chromatic' },
-  'legacy': { color: '#9B59B6', label: 'Legacy' },
-  'lyrical': { color: '#1ABC9C', label: 'Lyrical' },
-  'moody-blues': { color: '#34495E', label: 'Moody Blues' },
-  'fifth-dimension': { color: '#E67E22', label: '5th Dimension' }
-};
-
 const INSTRUMENT_GROUPS = [
   {
     label: 'Acoustic Guitars',
@@ -286,6 +275,49 @@ const DISPLAY_NAMES: Record<string, string> = {
 };
 
 const CHART_COLORS = ['#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE'];
+
+// ───── MULTISELECTOR HELPER ─────
+
+function MultiSelector<T extends string>({ 
+  options, 
+  values, 
+  onValuesChange, 
+  placeholder,
+  className 
+}: { 
+  options: T[], 
+  values: T[], 
+  onValuesChange: (vals: T[]) => void, 
+  placeholder: string,
+  className?: string
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className={cn("h-8 text-xs bg-background justify-between font-normal", className)}>
+          <span className="truncate pr-4">
+            {values.length > 0 ? values.join(", ") : placeholder}
+          </span>
+          <LayoutGrid className="ml-2 h-3 w-3 opacity-50 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[200px] p-0" align="start">
+        <ScrollArea className="h-48 p-2">
+          {options.map(opt => (
+            <div key={opt} className="flex items-center space-x-3 p-2 hover:bg-muted rounded-sm cursor-pointer group" 
+                 onClick={() => {
+                   const next = values.includes(opt) ? values.filter(v => v !== opt) : [...values, opt];
+                   onValuesChange(next);
+                 }}>
+              <Checkbox checked={values.includes(opt)} onCheckedChange={() => {}} />
+              <Label className="text-[11px] font-bold uppercase cursor-pointer flex-grow leading-none">{opt}</Label>
+            </div>
+          ))}
+        </ScrollArea>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 // ───── ROOT AUDITOR CONTENT ─────
 
@@ -564,7 +596,7 @@ function AuditorContent() {
   const handleDeduplicateMasterpieces = async () => {
       if (!globalMasterpieces) return;
       
-      const seen = new Map<string, string>();
+      const seen = new Set<string>();
       const toDelete: string[] = [];
       
       globalMasterpieces.forEach(m => {
@@ -572,7 +604,7 @@ function AuditorContent() {
           if (seen.has(key)) {
               toDelete.push(m.id);
           } else {
-              seen.set(key, m.id);
+              seen.add(key);
           }
       });
       
@@ -620,7 +652,7 @@ function AuditorContent() {
   const handlePushRootToCloud = async () => {
     toast({
         title: "Feature Disabled",
-        description: "This function was temporarily disabled to allow for static export.",
+        description: "Direct push from UI is restricted to specific build environments.",
         variant: "destructive"
     });
   };
@@ -695,7 +727,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.1.0</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.0</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={handlePushRootToCloud} disabled={isProcessing} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Push Manifests</Button>
@@ -733,7 +765,7 @@ function AuditorContent() {
                             <ResponsiveContainer width="100%" height="100%">
                                 <AreaChart data={pulseLineData}>
                                     <defs>
-                                        <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+                                        <linearGradient id="colorTotal" x1="0" x2="0" y2="1">
                                             <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.3}/>
                                             <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0}/>
                                         </linearGradient>
@@ -811,7 +843,7 @@ function AuditorContent() {
                       <AccordionItem key={compId} value={compId} className="border border-border/50 rounded-lg overflow-hidden bg-background/30">
                         <div className="flex items-center justify-between py-3 px-4 bg-card/95 hover:bg-primary/5 transition-colors group">
                           <div className="flex items-center gap-4 flex-grow">
-                            <Checkbox checked={selectedTrackGroups.has(compId)} onCheckedChange={() => { const n = new Set(selectedTrackGroups); n.has(compId) ? n.delete(compId) : n.add(compId); setSelectedTrackGroups(n); }} />
+                            <Checkbox checked={selectedTrackGroups.has(compId)} onCheckedChange={() => { const n = new Set(selectedTrackGroups); if (n.has(compId)) n.delete(compId); else n.add(compId); setSelectedTrackGroups(n); }} />
                             <AccordionTrigger className="hover:no-underline p-0 border-none bg-transparent">
                               <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 px-2 py-0.5 text-[10px] font-black">{licks.length}</Badge>
                             </AccordionTrigger>
@@ -823,9 +855,9 @@ function AuditorContent() {
                                     <div className="flex items-center gap-2 pt-2"><Button size="sm" className="gap-2 font-black uppercase text-[10px]" onClick={() => handleUpdateTrackMetadata(compId, editNameValue, editGenreValue, editMoodValue, parseInt(editBpmValue) || 72, editKeyValue, editScaleValue, editTsValue, licks)}><Check className="h-3.5 w-3.5" /> Save Changes</Button><Button size="sm" variant="ghost" className="gap-2 font-black uppercase text-[10px]" onClick={() => setEditingGroupId(null)}><X className="h-3.5 w-3.5" /> Cancel</Button></div>
                                 </div>
                             ) : (
-                                <div className="flex-grow cursor-pointer" onClick={() => { setEditingGroupId(compId); setEditNameValue(compId); setEditGenreValue(licks[0].genre || []); setEditMoodValue(licks[0].mood || []); setEditBpmValue(String(licks[0].nativeBpm || 72)); setEditKeyValue(licks[0].nativeKey || "E"); setEditScaleValue(licks[0].nativeScale || "dorian"); setEditTsValue(licks[0].timeSignature || "4/4"); }}>
+                                <div className="flex-grow cursor-pointer" onClick={() => { setEditingGroupId(compId); setEditNameValue(compId); setEditGenreValue(Array.isArray(licks[0].genre) ? licks[0].genre : [licks[0].genre]); setEditMoodValue(Array.isArray(licks[0].mood) ? licks[0].mood : [licks[0].mood]); setEditBpmValue(String(licks[0].nativeBpm || 72)); setEditKeyValue(licks[0].nativeKey || "E"); setEditScaleValue(licks[0].nativeScale || "dorian"); setEditTsValue(licks[0].timeSignature || "4/4"); }}>
                                     <div className="text-sm font-black text-foreground group-hover:text-primary transition-colors flex items-center gap-2">{compId.replace(/_/g, ' ')} <Edit2 className="h-3 w-3" /></div>
-                                    <div className="text-[9px] uppercase font-bold opacity-50">{(licks[0].genre || []).join(', ')} | {(licks[0].mood || []).join(', ')} | {licks[0].nativeKey} {licks[0].nativeScale}</div>
+                                    <div className="text-[9px] uppercase font-bold opacity-50">{(Array.isArray(licks[0].genre) ? licks[0].genre : [licks[0].genre]).join(', ')} | {(Array.isArray(licks[0].mood) ? licks[0].mood : [licks[0].mood]).join(', ')} | {licks[0].nativeKey} {licks[0].nativeScale}</div>
                                 </div>
                             )}
                           </div>
@@ -1137,7 +1169,7 @@ function AuditorContent() {
                           <tbody className="divide-y divide-border/10">
                               {stagedAxioms.map(ax => (
                                   <tr key={ax.id} className="hover:bg-primary/5 transition-colors group">
-                                      <td className="p-4 text-center"><Checkbox checked={selectedIds.has(ax.id)} onCheckedChange={() => { const n = new Set(selectedIds); n.has(ax.id) ? n.delete(ax.id) : n.add(ax.id); setSelectedIds(n); }} /></td>
+                                      <td className="p-4 text-center"><Checkbox checked={selectedIds.has(ax.id)} onCheckedChange={() => { const n = new Set(selectedIds); if (n.has(ax.id)) n.delete(ax.id); else n.add(ax.id); setSelectedIds(n); }} /></td>
                                       <td className="p-4 font-bold text-primary text-[11px] uppercase tracking-tight">{ax.compositionId}</td>
                                       <td className="p-4"><Badge variant="outline" className="text-[9px] uppercase font-black uppercase">{ax.role}</Badge></td>
                                       <td className="p-4 text-[10px] font-mono opacity-60">O:{ax.barOffset} / B:{ax.bars} / N:{ax.noteCount}</td>
