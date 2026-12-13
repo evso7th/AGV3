@@ -292,11 +292,12 @@ export class BluesBrain {
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                      const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                      this.currentAccompAxioms = accompSiblings.map(ax => ({
+                      const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                           phrase: decompressCompactPhrase(ax.phrase),
                           role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                       }));
+
+                      this.currentAccompAxioms = accompSiblings;
 
                       const baseBars = selected.bars || 4;
                       this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
@@ -519,8 +520,8 @@ export class BluesBrain {
     return barNotes.map((n) => {
         const relativeTick = n.t - barOffset;
         const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
-        let weight = useNarrativeFilter ? (isGolden ? 1.05 : 0.3) : (isGolden ? 1.05 : 0.85);
-        let durationScale = useNarrativeFilter ? (isGolden ? 2.5 : 0.4) : (isGolden ? 2.0 : 1.0);
+        let weight = useNarrativeFilter ? (isGolden ? 0.95 : 0.3) : (isGolden ? 0.95 : 0.75);
+        let durationScale = useNarrativeFilter ? (isGolden ? 2.0 : 0.4) : (isGolden ? 1.5 : 1.0);
         return {
             type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
             time: relativeTick * TICK_TO_BEAT * timeScale, duration: (n.d * TICK_TO_BEAT * timeScale) * durationScale,
@@ -536,9 +537,9 @@ export class BluesBrain {
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
-      let notes = this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR);
+      let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
       notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
-      return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' }));
+      return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' }));
   }
 
   private renderRiffBass(chord: GhostChord, epoch: number): FractalEvent[] {
@@ -558,11 +559,11 @@ export class BluesBrain {
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
-      return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+      return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => {
           const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
           const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
           return {
-              type, note: finalNote, time: (n.t - offset) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
+              type, note: finalNote, time: (n.t - barOffset) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
               params: { attack: n.params?.attack, release: 1.5 }
           };
       });
@@ -572,7 +573,7 @@ export class BluesBrain {
       const events: FractalEvent[] = [];
       const root = chord.rootNote + 12 + this.currentTransposition;
       if (melodyEvents.length > 0) {
-          melodyEvents.forEach((m, i) => { if (i % 2 === 0) events.push({ ...m, type: 'pianoAccompaniment', note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)), weight: 0.55, technique: 'hit' }); });
+          melodyEvents.forEach((m, i) => { if (i % 2 === 0) events.push({ ...m, type: 'pianoAccompaniment', note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)), weight: 0.65, technique: 'hit' }); });
           return { events, style: "Shadow Support" };
       }
       return { events: [], style: "none" };
