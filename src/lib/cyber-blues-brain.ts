@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V43.4 — "Atmospheric Drive Integration".
- * #ЗАЧЕМ: Активация SFX и Sparkles согласно ТЗ. Вероятность 0.5, упор на эффекты (лазеры).
+ * @fileOverview Cyber Blues Brain V43.5 — "Atmospheric Thinning".
+ * #ЗАЧЕМ: Снижение вероятности SFX и Sparkles до 0.2 согласно ТЗ.
  */
 
 import type {
@@ -305,7 +305,7 @@ export class CyberBluesBrain {
 
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
             if (target && (hints as any)[target]) {
-                const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
+                const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
                 if (rendered.length > 0) {
                     if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
                     accompEvents.push(...rendered);
@@ -415,7 +415,7 @@ export class CyberBluesBrain {
       }));
   }
 
-  private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+  private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
       if (!phrase || phrase.length === 0) return [];
       let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch + 1);
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
@@ -440,16 +440,16 @@ export class CyberBluesBrain {
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
       
-      // SFX: 50% probability
-      if (this.random.next() < 0.50) {
+      // SFX: 20% probability
+      if (this.random.next() < 0.20) {
           events.push({
               type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
               params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
           });
       }
 
-      // Sparkles: 50% probability
-      if (this.random.next() < 0.50) {
+      // Sparkles: 20% probability
+      if (this.random.next() < 0.20) {
           events.push({
               type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
           });
