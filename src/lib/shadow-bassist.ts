@@ -1,11 +1,10 @@
 /**
- * @fileOverview Shadow Bassist V2.0 — "Ensemble Fill Engine".
+ * @fileOverview Shadow Bassist V2.1 — "Ensemble Fill Engine".
  * #ЗАЧЕМ: Реализация интеллектуального унисона и жанровых переходов.
- * #ЧТО: ПЛАН №4600. Добавлена логика генерации басовых филлов на границах частей.
  */
 
 import { FractalEvent, NavigationInfo, Technique, Dynamics, Phrasing } from '@/types/music';
-import { TICK_TO_BEAT, calculateMusiNum } from './music-theory';
+import { TICK_TO_BEAT } from './music-theory';
 
 export class ShadowBassist {
     /**
@@ -79,28 +78,24 @@ export class ShadowBassist {
         const g = String(genre).toLowerCase();
 
         if (g.includes('reggae')) {
-            // Reggae Walk-up: R -> 2 -> 3 -> 4
             [6, 8, 10, 11].forEach((t, i) => fill.push({
                 type: 'bass', note: constrain(root - 12 + [0, 2, 3, 5][i]),
                 time: t * TICK_TO_BEAT, duration: 0.3, weight: 1.1, 
                 technique: 'pick', dynamics: 'f', phrasing: 'staccato'
             }));
         } else if (g.includes('blues')) {
-            // Blues Turnaround: R -> b7 -> 6 -> b6 -> 5
             [6, 7.5, 9, 10.5].forEach((t, i) => fill.push({
                 type: 'bass', note: constrain(root - 12 + [0, -2, -3, -4][i]),
                 time: t * TICK_TO_BEAT, duration: 0.25, weight: 1.0,
                 technique: 'pick', dynamics: 'mf', phrasing: 'legato'
             }));
         } else if (g === 'psybient' || g === 'trance' || g === 'foundry') {
-            // Electronic: Octave jumps and syncopation
             [6, 7, 9, 10.5].forEach((t, i) => fill.push({
                 type: 'bass', note: constrain(root - 12 + (i % 2 === 0 ? 0 : 12)),
                 time: t * TICK_TO_BEAT, duration: 0.15, weight: 1.2,
                 technique: 'pulse', dynamics: 'f', phrasing: 'staccato'
             }));
         } else {
-            // Ambient Swell: Long root with vibrato
             fill.push({
                 type: 'bass', note: constrain(root - 12),
                 time: 6 * TICK_TO_BEAT, duration: 2.0, weight: 0.8,

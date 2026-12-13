@@ -1,10 +1,9 @@
 /**
- * @fileOverview Центральная фабрика инструментов V27.5 — "Absolute Melody Priority".
- * @version V27.5
- * @updated 2026-12-05
+ * @fileOverview Центральная фабрика инструментов V27.6 — "Absolute Priority Reform".
+ * @version V27.6
  * 
  * #ЗАЧЕМ: Защита мелодии от обрезания хвостов и расчистка "стены звука" аккомпанемента.
- * #ЧТО: ПЛАН №4550. Мелодия и Ударные — уровень 3 (MAX). Аккомпанемент и Пианино — уровень 1.
+ * #ЧТО: ПЛАН №4551. Мелодия и Ударные — уровень 3 (MAX). Аккомпанемент и Пианино — уровень 1.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -50,7 +49,7 @@ const ENABLE_FILTER_LFO = true;
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.5, organ: 1.0, synth: 4.5, bass: 2.5 };
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 4.0, organ: 0.6, synth: 4.0, bass: 1.5 };
 
-// #ЗАЧЕМ: ПЛАН №4550. Новая иерархия выживания.
+// #ЗАЧЕМ: ПЛАН №4551. Новая иерархия выживания.
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
   'sparkles': 0,

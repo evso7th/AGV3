@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V43.2 — "BaseBars Recovery".
- * #ЗАЧЕМ: Исправление ReferenceError (baseBars) и интеграция ShadowBassist Fills.
+ * @fileOverview Cyber Blues Brain V43.3 — "Scope Security Protocol".
+ * #ЗАЧЕМ: Исправление ReferenceError (instrumentOverrides) и завершение Shadow Ensemble.
  */
 
 import type {
@@ -13,7 +13,7 @@ import type {
   InstrumentPart,
   Genre
 } from '@/types/music';
-import type { CommonMood, Dynamics, Phrasing, Technique } from '@/types/fractal';
+import type { Technique, Dynamics, Phrasing } from '@/types/fractal';
 import {
     DEGREE_TO_SEMITONE,
     decompressCompactPhrase,
@@ -89,7 +89,6 @@ export class CyberBluesBrain {
   private soloistRestUntilBar: number = -1;
 
   private currentTransposition: number = 0;
-  private microTransposition: number = 0;
   private sessionAxiomHistory: string[] = [];
   private axiomStartEpoch: number = 0;
 
@@ -260,6 +259,9 @@ export class CyberBluesBrain {
     this.state.lastTension = tension;
     const isBridge = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
 
+    const usedTargetLayers = new Set<string>();
+    const instrumentOverrides: Partial<InstrumentHints> = {};
+
     if (navInfo.isPartTransition) {
         this.currentTransposition = [0, 2, -2, 5, 7, -5][this.random.nextInt(6)];
     }
@@ -298,6 +300,9 @@ export class CyberBluesBrain {
     if (this.random.next() <= 0.65) {
         this.currentAccompAxioms.forEach((ax) => {
             const role = ax.role.toLowerCase(); 
+            // #ЗАЧЕМ: Плотность пианино 0.6.
+            if (role.includes('piano') && this.random.next() > 0.6) return;
+
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
             if (target && (hints as any)[target]) {
                 const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
@@ -336,9 +341,6 @@ export class CyberBluesBrain {
         instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument || 'guitar_muffLead', tension, 'melody', 'cyber_blues');
     }
 
-    const usedTargetLayers = new Set<string>();
-    const instrumentOverrides: Partial<InstrumentHints> = {};
-
     return {
         events, tension, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
         activeAxioms: { 
@@ -350,7 +352,7 @@ export class CyberBluesBrain {
   }
 
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-      const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
+      const root = chord.rootNote + 12 + this.currentTransposition;
       const intervals = [0, 7, 12];
       const events: FractalEvent[] = [];
       [0, 3, 6, 9].forEach(t => {
@@ -381,7 +383,7 @@ export class CyberBluesBrain {
   }
 
   private renderHeavyRiffBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
-      const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
+      const root = chord.rootNote - 12 + this.currentTransposition;
       const riff = [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root + 3 }];
       return riff.map(p => ({
           type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 2.0 * TICK_TO_BEAT,
@@ -394,7 +396,7 @@ export class CyberBluesBrain {
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassAxiom);
       const offset = localBar * TICKS_PER_BAR;
       return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
+          type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
           time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing, params: { drive: 0.75 }
       }));
   }
@@ -404,7 +406,7 @@ export class CyberBluesBrain {
       const localBar = Math.abs(Math.floor(epoch - (this.axiomStartEpoch || 0))) % this.phraseBarCount(phrase);
       const offset = localBar * TICKS_PER_BAR;
       return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
+          type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
           time: (n.t - offset) * TICK_TO_BEAT * timeScale, duration: n.d * TICK_TO_BEAT * timeScale * 1.5, weight: 0.9, 
           technique: 'bn' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.8 }
       }));
@@ -416,14 +418,14 @@ export class CyberBluesBrain {
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
       const offset = localBar * TICKS_PER_BAR;
       return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
+          type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
           time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, 
           dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.6 }
       }));
   }
 
   private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-      const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
+      const root = chord.rootNote + 12 + this.currentTransposition;
       const scale = [0, 3, 5, 7, 10];
       return [0, 6].map(t => ({
           type: 'melody', note: this.wrapMelody(root + scale[calculateMusiNum(epoch + t, 11, this.seed, scale.length)]),

@@ -1,7 +1,7 @@
 /**
- * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.6
- * #ЗАЧЕМ: Поддержка сбивок во всех жанрах и вариативность бочки.
- * #ЧТО: ПЛАН №4109. Удалено исключение 'ambient'. Сбивки теперь везде.
+ * @fileOverview Drum Fill Registry & Shadow Drummer Engine V2.7
+ * #ЗАЧЕМ: Поддержка сбивок во всех жанрах (включая Ambient).
+ * #ЧТО: ПЛАН №4110. Сняты ограничения для Ambient.
  */
 
 import type { FractalEvent, Technique } from '@/types/music';
@@ -12,7 +12,7 @@ export const FILL_CONFIG = {
     tranceTriggerEveryNBars: 4,  
     tensionThreshold: 0.85,     
     historyLimit: 6,            
-    excludedGenres: [] as string[], // #ЗАЧЕМ: Теперь сбивки разрешены везде.
+    excludedGenres: [] as string[], 
     defaultVelocity: 1.25,
     melodyGuardThreshold: 6,
     varietyKickProbability: 0.4 

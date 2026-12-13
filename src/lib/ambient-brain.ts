@@ -1,5 +1,6 @@
 /**
- * @fileOverview Ambient Brain V132.0 — "Shadow Fill Integration".
+ * @fileOverview Ambient Brain V133.0 — "Shadow Ensemble Refined".
+ * #ЗАЧЕМ: Гармония только Guitar Chords/Violin. Плотность пианино 0.6.
  */
 import type {
     FractalEvent,
@@ -127,7 +128,7 @@ export class AmbientBrain {
 
     private selectNextAxioms(epoch: number) {
         if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
-        const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
+        const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
         let filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('ambient'));
@@ -161,10 +162,6 @@ export class AmbientBrain {
         }
     }
 
-    private selectHarmonyInstrument(epoch: number) {
-        this.activeHarmonyInstrument = (calculateMusiNum(this.seed, 3, epoch, 10) < 5) ? 'guitarChords' : 'violin';
-    }
-
     public generateBar(epoch: number, resChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
         const tension = dna.tensionMap?.[epoch] ?? 0.3;
         if (epoch >= this.soloistBusyUntilBar) this.selectNextAxioms(epoch);
@@ -178,11 +175,10 @@ export class AmbientBrain {
         if (this.random.next() <= 0.65) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
-                let pianoChance = 0.6;
-                let isPianoRole = role.includes('piano');
-                if (isPianoRole && this.random.next() > pianoChance) return;
+                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
+                if (role.includes('piano') && this.random.next() > 0.6) return;
 
-                let target: InstrumentPart = isPianoRole ? 'pianoAccompaniment' : 'accompaniment';
+                let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
                 if (hints[target]) accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
             });
         }
@@ -201,7 +197,8 @@ export class AmbientBrain {
 
         if (hints.harmony) {
             if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
-                this.selectHarmonyInstrument(epoch);
+                // #ЗАЧЕМ: Гармония только Guitar Chords или Violin.
+                this.activeHarmonyInstrument = this.random.next() < 0.5 ? 'guitarChords' : 'violin';
                 const hEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
                 events.push(...hEvents);
             }
@@ -226,7 +223,7 @@ export class AmbientBrain {
             type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : (type === 'melody' ? 1.1 : 0.45),
             technique: (type === 'melody' ? 'pick' : 'swell') as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-            params: { attack: (type === 'melody' ? 0.01 : 0.8), release: 2.5 }
+            params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 2.5 }
         }));
     }
 

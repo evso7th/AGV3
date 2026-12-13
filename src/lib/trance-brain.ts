@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.6 — "Texture Restoration".
- * #ЗАЧЕМ: Активация SFX и Sparkles по образу и подобию Dark Foundry.
+ * @fileOverview Trance Brain V36.7 — "Ensemble Fill Engine".
+ * #ЗАЧЕМ: Активация SFX/Sparkles по образу Foundry. Плотность пианино 0.6.
  */
 
 import type {
@@ -28,6 +28,7 @@ import {
   TICKS_PER_BAR,
   TICK_TO_BEAT
 } from './music-theory';
+import { ShadowBassist } from './shadow-bassist';
 
 class SeededRNG {
   private state: number;
@@ -65,12 +66,10 @@ export class TranceBrain {
   private currentPreferredInstrument: string | null = null;
 
   private currentTransposition: number = 0;
-  private microTransposition: number = 0;
-  private currentTimeScale: number = 1;
-  
   private sessionAxiomHistory: string[] = [];
   private soloistBusyUntilBar: number = -1;
-  private consecutiveEmptyMelodyBars: number = 0;
+
+  private readonly MELODY_CEILING = 71;
 
   constructor(seed: number = 1337, mood: Mood = 'calm', genre: Genre = 'psybient', useHeritage: boolean = true) {
     this.seed = seed;
@@ -164,31 +163,50 @@ export class TranceBrain {
 
   public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
     const tension = dna.tensionMap?.[epoch] ?? 0.5;
-    this.state.lastTension = tension;
-    const isBridge = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
+    if (epoch >= this.soloistBusyUntilBar) this.selectNextAxiom(navInfo, dna, epoch);
 
     if (navInfo.isPartTransition) {
       this.soloistBusyUntilBar = epoch;
       this.currentTransposition = [0, 2, -2, 5, 7, -5][calculateMusiNum(epoch, 23, this.seed, 6)];
     }
 
+    const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
+    const resChord = { ...currentChord, rootNote: resRoot };
+    const events: FractalEvent[] = [];
+
     const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
     const ensembleAnchor = epoch - (epoch % ensembleTotalBars);
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
+    let accompEvents: FractalEvent[] = [];
+    if (this.rng.next() <= 0.65) {
+        this.currentAccompAxioms.forEach(ax => {
+            const role = ax.role.toLowerCase();
+            const isPiano = role.includes('piano');
+            if (isPiano && this.rng.next() > 0.6) return;
+
+            let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
+            if (target && hints[target]) {
+                accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+            }
+        });
+    }
+    events.push(...accompEvents);
+
     if (hints.bass) {
       const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : this.renderTranceBass(resChord, epoch);
-      events.push(...b);
+      const finalBass = ShadowBassist.render(accompEvents, b, [], (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'trance');
+      events.push(...finalBass);
     }
+
     if (hints.melody) {
       const m = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, mosaicBar) : this.renderTranceLead(resChord, epoch);
       events.push(...m);
     }
 
-    // #ЗАЧЕМ: Активация атмосферного слоя.
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-    return { events, tension, trackName: this.currentTrackName };
+    return { events, tension, trackName: this.currentTrackName, activeAxioms: { ensemble: 'Shadow Trance' } };
   }
 
   private renderTranceBass(chord: GhostChord, epoch: number): FractalEvent[] {
@@ -206,8 +224,8 @@ export class TranceBrain {
   }
 
   private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassAxiom);
-    const offset = localBar * TICKS_PER_BAR;
+    const localBarCount = this.phraseBarCount(this.currentBassAxiom);
+    const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
     return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
       type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
       time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
@@ -215,32 +233,36 @@ export class TranceBrain {
   }
 
   private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-    const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentAxiom);
-    const offset = localBar * TICKS_PER_BAR;
+    const localBarCount = this.phraseBarCount(this.currentAxiom);
+    const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
     return this.currentAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
       type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
       time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
     }));
   }
 
+  private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+    const localBarCount = this.phraseBarCount(phrase);
+    const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
+    return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+      type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
+    }));
+  }
+
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
-      
-      // #ЗАЧЕМ: SFX по образу Dark Foundry (40% шанс).
       if (this.rng.chance(40)) {
           events.push({
               type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
               params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
           });
       }
-
-      // #ЗАЧЕМ: Sparkles по образу Dark Foundry (85% шанс каждый 2-й такт).
       if (epoch % 2 === 0 && this.rng.chance(85)) {
           events.push({
               type: 'sparkles' as any, note: 60, time: this.rng.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
           });
       }
-      
       return events;
   }
 }

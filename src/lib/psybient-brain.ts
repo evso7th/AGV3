@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V43.2 — "Full Ensemble Integration".
- * #ЗАЧЕМ: Активация SFX/Sparkles и переход на ShadowBassist Fills.
+ * @fileOverview Psybient / Neurospace Brain V43.3 — "Ensemble Fill Engine".
+ * #ЗАЧЕМ: Гармония только Guitar Chords/Violin. Плотность пианино 0.6. Активация SFX/Sparkles.
  */
 
 import type {
@@ -57,7 +57,6 @@ export class PsybientBrain {
 
     private soloistBusyUntilBar: number = -1;
     private currentMutationType: string = 'none';
-    private currentTransposition: number = 0; 
     private sessionAxiomHistory: string[] = [];
     private axiomStartEpoch: number = 0;
 
@@ -156,31 +155,36 @@ export class PsybientBrain {
                 }
             }
 
-            const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
+            let melodyPool = filteredPool.filter(ax => ax.role === 'melody');
+            if (melodyPool.length === 0) melodyPool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
 
-            if (selected) {
-                this.sessionAxiomHistory.push(selected.id);
-                this.currentTrackName = selected.compositionId;
-                this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
-                this.currentPreferredInstrument = selected.preferredInstrument || null;
+            if (melodyPool.length > 0) {
+                const selected = melodyPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || melodyPool[0];
 
-                const baseBars = selected.bars || 4;
-                this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
+                if (selected) {
+                    this.sessionAxiomHistory.push(selected.id);
+                    this.currentTrackName = selected.compositionId;
+                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                    this.currentPreferredInstrument = selected.preferredInstrument || null;
 
-                const cid = normalizeStr(selected.compositionId);
-                const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
+                    const baseBars = selected.bars || 4;
+                    this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
 
-                const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
-                    phrase: decompressCompactPhrase(ax.phrase),
-                    role: ax.role, id: ax.id
-                }));
-                this.currentAccompAxioms = accompSiblings;
+                    const cid = normalizeStr(selected.compositionId);
+                    const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                this.axiomStartEpoch = epoch;
-                this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                this.soloistBusyUntilBar = epoch + baseBars;
-                return selected.nativeBpm || undefined;
+                    const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                        phrase: decompressCompactPhrase(ax.phrase),
+                        role: ax.role, id: ax.id
+                    }));
+                    this.currentAccompAxioms = accompSiblings;
+
+                    this.axiomStartEpoch = epoch;
+                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                    this.soloistBusyUntilBar = epoch + baseBars;
+                    return selected.nativeBpm || undefined;
+                }
             }
         }
         this.currentTrackName = 'Neurospace Journey';
@@ -208,6 +212,7 @@ export class PsybientBrain {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 const isPiano = role.includes('piano');
+                // #ЗАЧЕМ: Плотность пианино 0.6.
                 if (isPiano && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
@@ -231,7 +236,8 @@ export class PsybientBrain {
 
         if (hints.harmony) {
             if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
-                const hTimbre = (calculateMusiNum(this.seed, 3, epoch, 10) < 5) ? 'guitarChords' : 'violin';
+                // #ЗАЧЕМ: Гармония только Guitar Chords или Violin.
+                const hTimbre = this.random.next() < 0.5 ? 'guitarChords' : 'violin';
                 instrumentOverrides.harmony = hTimbre;
                 const harmonyEvents = this.renderDerivativeHarmony(resChord, hTimbre);
                 events.push(...harmonyEvents);
