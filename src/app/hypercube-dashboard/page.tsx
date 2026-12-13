@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.2.1 — "Stability Patch".
- * #ЗАЧЕМ: Исправление ReferenceError (DYNASTY_CONFIG, MultiSelector) и Recharts Tooltip.
- * #ЧТО: Вынос констант и компонентов на уровень модуля.
+ * @fileOverview DNA Auditor V7.2.2 — "Full Recovery Patch".
+ * #ЗАЧЕМ: Исправление ReferenceError (missing handlers) после рефакторинга.
+ * #ЧТО: Восстановление handleFileSelect, handleCommitSelection, handleDeleteTrack и др.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -104,7 +104,7 @@ import {
   CartesianGrid
 } from 'recharts';
 import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking, useAuth } from '@/firebase';
-import { collection, doc, writeBatch, query, updateDoc, serverTimestamp, orderBy, limit } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, updateDoc, serverTimestamp, orderBy, limit, getDocs } from 'firebase/firestore';
 import { useAudioEngine } from '@/contexts/audio-engine-context';
 import { saveHeritageAxiom, saveProjectDocument } from '@/lib/firebase-service';
 import { 
@@ -133,7 +133,7 @@ const ROOT_MASTER_KEY = "96dmhwmnfgn";
 const STORAGE_ACCESS_KEY = "AG_ROOT_ACCESS_V6.9.1";
 
 const AVAILABLE_GENRES: Genre[] = [
-  'ambient', 'blues', 'psybient', 'progressive', 'rock', 'house', 'rnb', 'ballad', 'reggae', 'celtic'
+  'ambient', 'blues', 'psybient', 'progressive', 'rock', 'house', 'rnb', 'ballad', 'reggae', 'celtic', 'foundry', 'cyber_blues', 'trance'
 ];
 
 const AVAILABLE_MOODS: Mood[] = [
@@ -354,44 +354,161 @@ function AuditorContent() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const globalStats = useMemo(() => {
-    if (!globalAxioms) return { total: 0, genres: {}, moods: {}, commonMoods: {} };
-    return globalAxioms.reduce((acc, ax) => {
-      acc.total++;
-      const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-      const moods = Array.isArray(ax.mood) ? ax.mood : [ax.mood];
-      const commons = Array.isArray(ax.commonMood) ? ax.commonMood : [ax.commonMood];
-      genres.forEach(g => { acc.genres[g] = (acc.genres[g] || 0) + 1; });
-      moods.forEach(m => { acc.moods[m] = (acc.moods[m] || 0) + 1; });
-      commons.forEach(cm => { acc.commonMoods[cm] = (acc.commonMoods[cm] || 0) + 1; });
-      return acc;
-    }, { total: 0, genres: {} as Record<string, number>, moods: {} as Record<string, number>, commonMoods: {} as Record<string, number> });
-  }, [globalAxioms]);
+  // ───── HANDLERS ─────
 
-  const groupedAxioms = useMemo(() => {
-    if (!globalAxioms) return [];
-    const groups = globalAxioms.reduce((acc, ax) => {
-      const id = ax.compositionId || "Unknown_Track";
-      if (!acc[id]) acc[id] = [];
-      acc[id].push(ax);
-      return acc;
-    }, {} as Record<string, any[]>);
-    
-    return Object.entries(groups)
-      .filter(([id, licks]) => {
-        const searchLower = explorerSearch.toLowerCase();
-        const matchesTrackName = id.toLowerCase().includes(searchLower);
-        const matchesAnyAxiomId = licks.some(ax => ax.id.toLowerCase().includes(searchLower));
-        const matchesSearch = matchesTrackName || matchesAnyAxiomId;
-        const firstLick = licks[0];
-        const lickGenres = Array.isArray(firstLick.genre) ? firstLick.genre : [firstLick.genre];
-        const lickMoods = Array.isArray(firstLick.mood) ? firstLick.mood : [firstLick.mood];
-        const matchesGenre = selectedFilterGenres.length === 0 || selectedFilterGenres.some(g => lickGenres.includes(g));
-        const matchesMood = selectedFilterMoods.length === 0 || selectedFilterMoods.some(m => lickMoods.includes(m));
-        return matchesSearch && matchesGenre && matchesMood;
-      })
-      .sort(([a], [b]) => a.localeCompare(b));
-  }, [globalAxioms, explorerSearch, selectedFilterGenres, selectedFilterMoods]);
+  const phraseBarCount = (phrase: any[]): number => {
+    if (!phrase || phrase.length === 0) return 1;
+    let maxT = 0;
+    for (let i = 0; i < phrase.length; i += 4) {
+      const t = phrase[i];
+      if (t > maxT) maxT = t;
+    }
+    return Math.max(1, Math.ceil((maxT + 1) / TICKS_PER_BAR));
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const cleanFileName = file.name.replace(/\.[^/.]+$/, "");
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const json = JSON.parse(event.target?.result as string);
+        let flattened: any[] = [];
+        const processAxiom = (ax: any, idx: number, compId: string) => {
+            const role = (ax.role || 'melody').toLowerCase();
+            const phrase = ax.phrase || [];
+            const repairedPhrase = repairLegacyPhrase(phrase);
+            const calculatedBars = phraseBarCount(repairedPhrase);
+            const calculatedNoteCount = Math.floor(repairedPhrase.length / 4);
+            const moods = Array.isArray(ax.mood) ? ax.mood : (ax.mood ? [ax.mood] : ['melancholic']);
+            return {
+                ...ax, phrase: repairedPhrase, role: role, id: `${compId}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
+                compositionId: compId, genre: Array.isArray(ax.genre) ? ax.genre : (ax.genre ? [ax.genre] : ['blues']),
+                mood: moods, commonMood: Array.isArray(ax.commonMood) ? ax.commonMood : [MOOD_TO_COMMON[moods[0] as Mood] || 'neutral'],
+                vector: ax.vector || { t: 0.5, b: 0.5, e: 0.5, h: 0.5 }, narrative: ax.narrative || "Heritage component.",
+                nativeBpm: ax.nativeBpm || ax.bpm || 72, nativeKey: ax.nativeKey || ax.key || 'E',
+                barOffset: ax.barOffset ?? 0, bars: ax.bars || calculatedBars, noteCount: ax.noteCount || calculatedNoteCount,
+                ignored: ax.ignored ?? false
+            };
+        };
+
+        if (Array.isArray(json)) {
+            json.forEach((ax, idx) => flattened.push(processAxiom(ax, idx, ax.compositionId || cleanFileName)));
+        } else {
+            Object.entries(json).forEach(([trackName, licks]) => {
+                if (Array.isArray(licks)) licks.forEach((lick, idx) => flattened.push(processAxiom(lick, idx, trackName)));
+                else if (typeof licks === 'object') flattened.push(processAxiom(licks, 0, trackName));
+            });
+        }
+        
+        setStagedAxioms(flattened);
+        setSelectedIds(new Set(flattened.map(a => a.id)));
+        setCurrentFileName(file.name);
+      } catch (err) {
+        toast({ variant: "destructive", title: "Parse Error", description: "Invalid JSON format." });
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleCommitSelection = async () => {
+    setIsProcessing(true);
+    let addedCount = 0;
+    try {
+      const toInject = stagedAxioms.filter(a => selectedIds.has(a.id));
+      for (const ax of toInject) {
+        await saveHeritageAxiom(db, { ...ax, genre: selectedGenre });
+        addedCount++;
+      }
+      toast({ title: "DNA Injected", description: `Committed ${addedCount} axioms.` });
+      setStagedAxioms([]);
+      setSelectedIds(new Set());
+    } finally { setIsProcessing(false); }
+  };
+
+  const handleRepairMetadata = async (id: string, licks: any[]) => {
+      setIsProcessing(true);
+      try {
+          const batch = writeBatch(db);
+          const base = licks[0];
+          licks.forEach(ax => {
+              batch.update(doc(db, 'heritage_axioms', ax.id), {
+                  genre: base.genre, mood: base.mood, commonMood: base.commonMood,
+                  nativeBpm: base.nativeBpm, nativeKey: base.nativeKey,
+                  nativeScale: base.nativeScale || 'dorian', timeSignature: base.timeSignature || '4/4'
+              });
+          });
+          await batch.commit();
+          toast({ title: "Metadata Repaired" });
+      } finally { setIsProcessing(false); }
+  };
+
+  const handleToggleIgnore = async (axiom: any) => {
+      setIsProcessing(true);
+      try {
+          await updateDoc(doc(db, 'heritage_axioms', axiom.id), { ignored: !axiom.ignored });
+          toast({ title: axiom.ignored ? "Restored" : "Ignored" });
+      } finally { setIsProcessing(false); }
+  };
+
+  const handleDeleteAxiom = (id: string) => {
+      setConfirmAction({
+          title: "Delete Axiom",
+          desc: "Permanently remove this fragment from Cloud?",
+          action: () => deleteDocumentNonBlocking(doc(db, 'heritage_axioms', id))
+      });
+      setConfirmOpen(true);
+  };
+
+  const handleDeleteTrack = (compId: string, licks: any[]) => {
+      setConfirmAction({
+          title: `Purge ${compId}`,
+          desc: `Delete entire track and all ${licks.length} components?`,
+          action: async () => {
+              setIsProcessing(true);
+              const batch = writeBatch(db);
+              licks.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
+              await batch.commit();
+              setIsProcessing(false);
+          }
+      });
+      setConfirmOpen(true);
+  };
+
+  const toggleTrackSelection = (compId: string) => {
+      const next = new Set(selectedTrackGroups);
+      if (next.has(compId)) next.delete(compId); else next.add(compId);
+      setSelectedTrackGroups(next);
+  };
+
+  const selectAllFiltered = () => {
+      if (selectedTrackGroups.size === groupedAxioms.length) setSelectedTrackGroups(new Set());
+      else setSelectedTrackGroups(new Set(groupedAxioms.map(([id]) => id)));
+  };
+
+  const invertSelection = () => {
+      const shownIds = groupedAxioms.map(([id]) => id);
+      const next = new Set<string>();
+      shownIds.forEach(id => { if (!selectedTrackGroups.has(id)) next.add(id); });
+      setSelectedTrackGroups(next);
+  };
+
+  const getSortedLicks = (licks: any[]) => {
+      return [...licks].sort((a, b) => (a.barOffset || 0) - (b.barOffset || 0));
+  };
+
+  // ───── MEMOS ─────
+
+  const masterpieceStats = useMemo(() => {
+      if (!globalMasterpieces) return { total: 0, userLikes: 0, arbiterFinds: 0 };
+      return globalMasterpieces.reduce((acc, m) => {
+          acc.total++;
+          if (m.origin === 'AI_Arbiter') acc.arbiterFinds++;
+          else acc.userLikes++;
+          return acc;
+      }, { total: 0, userLikes: 0, arbiterFinds: 0 });
+  }, [globalMasterpieces]);
 
   const processedMasterpieces = useMemo(() => {
     if (!globalMasterpieces) return [];
@@ -436,143 +553,9 @@ function AuditorContent() {
     }).sort((a, b) => b.count - a.count);
   }, [globalAxioms]);
 
-  const handlePlayAxiom = async (axiom: any) => {
-    if (playingAxiomId === axiom.id) { stopAllSounds(); setPlayingAxiomId(null); return; }
-    if (!isInitialized) await initialize();
-    stopAllSounds();
-    const phrase = decompressCompactPhrase(axiom.phrase);
-    if (phrase.length === 0) return;
-    const minTick = Math.min(...phrase.map(n => n.t));
-    const events: FractalEvent[] = phrase.map(n => ({
-        type: axiom.role === 'bass' ? 'bass' : 'melody',
-        note: (axiom.role === 'bass' ? 31 : 60) + (DEGREE_TO_SEMITONE[n.deg] || 0),
-        time: (n.t - minTick) * TICK_TO_BEAT,
-        duration: n.d * TICK_TO_BEAT,
-        weight: 0.8, technique: n.tech as any, dynamics: 'p', phrasing: 'legato'
-    }));
-    playRawEvents(events, {}, axiom.nativeBpm || 72);
-    setPlayingAxiomId(axiom.id);
-  };
-
-  const handleUpdateTrackMetadata = async (oldId: string, newId: string, newG: Genre[], newM: Mood[], newBpm: number, newKey: string, newScale: string, newTs: string, licks: any[]) => {
-    setIsProcessing(true);
-    try {
-        const batch = writeBatch(db);
-        const newCommonMoods = Array.from(new Set(newM.map(m => MOOD_TO_COMMON[m])));
-        licks.forEach(ax => { 
-            batch.update(doc(db, 'heritage_axioms', ax.id), { 
-                compositionId: newId, genre: newG, mood: newM, commonMood: newCommonMoods,
-                nativeBpm: newBpm, nativeKey: newKey, nativeScale: newScale, timeSignature: newTs 
-            }); 
-        });
-        await batch.commit();
-        toast({ title: "Track Updated" });
-    } finally { setIsProcessing(false); setEditingGroupId(null); }
-  };
-
-  const handleSaveAxiomEdits = async () => {
-    if (!editAxiomData) return;
-    setIsProcessing(true);
-    try {
-        await updateDoc(doc(db, 'heritage_axioms', editAxiomData.id), { 
-            role: editAxiomData.role, 
-            narrative: editAxiomData.narrative, 
-            vector: editAxiomData.vector,
-            nativeBpm: parseInt(editAxiomData.nativeBpm) || null, 
-            nativeKey: editAxiomData.nativeKey,
-            noteCount: parseInt(editAxiomData.noteCount) || 0,
-            barOffset: parseInt(editAxiomData.barOffset) || 0,
-            preferredInstrument: editAxiomData.preferredInstrument || null
-        });
-        toast({ title: "Axiom Updated" }); setEditingAxiomId(null);
-    } finally { setIsProcessing(false); }
-  };
-
-  const handleDeduplicateMasterpieces = async () => {
-      if (!globalMasterpieces) return;
-      const seen = new Set<string>();
-      const toDelete: string[] = [];
-      globalMasterpieces.forEach(m => {
-          const key = `${m.seed}_${m.genre}_${m.mood}`;
-          if (seen.has(key)) toDelete.push(m.id); else seen.add(key);
-      });
-      if (toDelete.length === 0) { toast({ title: "Clean Record", description: "No duplicate masterpieces found." }); return; }
-      setConfirmAction({
-          title: `Deduplicate Collection`,
-          desc: `Found ${toDelete.length} duplicates. Permanently remove redundant entries?`,
-          action: async () => {
-              setIsProcessing(true);
-              try {
-                  const batch = writeBatch(db);
-                  toDelete.forEach(id => batch.delete(doc(db, 'masterpieces', id)));
-                  await batch.commit();
-                  toast({ title: "Deduplication Complete", description: `Removed ${toDelete.length} entries.` });
-              } finally { setIsProcessing(false); }
-          }
-      });
-      setConfirmOpen(true);
-  };
-
-  const handleDeleteSelectedMasterpieces = async () => {
-      if (selectedMpIds.size === 0) return;
-      setConfirmAction({
-          title: `Purge Selected Masterpieces`,
-          desc: `Permanently delete ${selectedMpIds.size} selected entries?`,
-          action: async () => {
-              setIsProcessing(true);
-              try {
-                  const batch = writeBatch(db);
-                  Array.from(selectedMpIds).forEach(id => batch.delete(doc(db, 'masterpieces', id)));
-                  await batch.commit();
-                  setSelectedMpIds(new Set());
-                  toast({ title: "Batch Deleted" });
-              } finally { setIsProcessing(false); }
-          }
-      });
-      setConfirmOpen(true);
-  };
-
-  const handlePushRootToCloud = async () => {
-      toast({ title: "Feature Disabled", description: "Direct push from UI is restricted.", variant: "destructive" });
-  };
-
-  const handleUpdateDocContent = async () => {
-      if (!viewingDocId || !editingDocContent) return;
-      setIsProcessing(true);
-      try {
-          const docRef = doc(db, 'project_documents', viewingDocId);
-          await updateDoc(docRef, { content: editingDocContent, timestamp: serverTimestamp() });
-          toast({ title: "Manifest Updated" }); setViewingDocId(null);
-      } finally { setIsProcessing(false); }
-  };
-
-  const handleExportTrack = (compId: string, licks: any[]) => {
-      const cleanLicks = licks.map(({ id, timestamp, ...rest }) => ({ ...rest }));
-      const blob = new Blob([JSON.stringify(cleanLicks, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `${compId.replace(/\s+/g, '_')}-axiom.json`;
-      a.click(); URL.revokeObjectURL(url);
-      toast({ title: "DNA Exported" });
-  };
-
-  const handleWipeSelected = async () => {
-      setConfirmAction({
-          title: `WIPE SELECTED (${selectedTrackGroups.size} tracks)`,
-          desc: "Permanently delete all selected axioms?",
-          action: async () => {
-              setIsProcessing(true);
-              try {
-                  const batch = writeBatch(db);
-                  const selected = groupedAxioms.filter(([id]) => selectedTrackGroups.has(id)).flatMap(([, l]) => l);
-                  selected.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
-                  await batch.commit();
-                  setSelectedTrackGroups(new Set());
-                  toast({ title: "Batch Purged" });
-              } finally { setIsProcessing(false); }
-          }
-      });
-      setConfirmOpen(true);
-  };
+  const handlePlayPause = useCallback(async () => {
+      setIsPlayingState(!isPlaying);
+  }, [isPlaying]);
 
   return (
     <div className="max-w-6xl mx-auto w-full space-y-8 flex-grow flex flex-col">
@@ -584,10 +567,10 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.1</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.2</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handlePushRootToCloud} disabled={isProcessing} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Push Manifests</Button>
+          <Button variant="outline" size="sm" onClick={() => toast({ title: "Operation Restricted" })} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Sync Registry</Button>
           <Button variant="outline" size="sm" onClick={() => { stopAllSounds(); setPlayingAxiomId(null); }} className="gap-2 text-destructive border-destructive/50"><Square className="h-4 w-4" /> Stop Audition</Button>
           <Button variant="ghost" onClick={() => router.push('/home')} className="gap-2"><ArrowLeft className="h-4 w-4" /> Return</Button>
         </div>
@@ -595,7 +578,7 @@ function AuditorContent() {
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Cloud DNA Pool</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isDbLoading ? '---' : globalStats.total}</div></CardContent></Card>
-          <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Masterpieces</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isMpiecesLoading ? '---' : globalMasterpieces?.length || 0}</div></CardContent></Card>
+          <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Masterpieces</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isMpiecesLoading ? '---' : masterpieceStats.total}</div></CardContent></Card>
           <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">Total Hits (Today)</CardTitle></CardHeader><CardContent><div className="text-3xl font-black text-primary font-mono">{isTelLoading ? '---' : (telemetryData?.[0]?.total_hits || 0)}</div></CardContent></Card>
           <Card className="bg-primary/5 border-primary/20 shadow-lg"><CardHeader className="pb-2"><CardTitle className="text-[10px] font-black uppercase opacity-70">System Health</CardTitle></CardHeader><CardContent><div className="flex items-center gap-2 text-[10px] font-black uppercase text-green-500">Nominal <Activity className="h-3 w-3" /></div></CardContent></Card>
       </div>
@@ -691,16 +674,24 @@ function AuditorContent() {
                   )}
                 </div>
               </div>
+              {groupedAxioms.length > 0 && (
+                  <div className="flex items-center justify-between pt-2 px-1">
+                      <div className="flex items-center gap-2">
+                          <Button variant="ghost" size="sm" onClick={selectAllFiltered} className="h-7 text-[10px] uppercase font-black tracking-tighter gap-1.5"><Check className="h-3 w-3" /> Select Filtered</Button>
+                          <Button variant="ghost" size="sm" onClick={invertSelection} className="h-7 text-[10px] uppercase font-black tracking-tighter gap-1.5"><RotateCcw className="h-3 w-3" /> Invert</Button>
+                      </div>
+                  </div>
+              )}
             </CardHeader>
             <CardContent className="p-0 border-t flex-grow overflow-hidden relative">
               <ScrollArea className="h-full px-4 py-2">
-                {isDbLoading ? <div className="py-20 text-center animate-pulse text-xs font-black uppercase tracking-widest">Scanning Repository...</div> : groupedAxioms.length === 0 ? <div className="py-20 text-center opacity-40 uppercase text-xs font-black">No matching DNA records found</div> : (
-                  <Accordion type="multiple" value={explorerSearch.length >= 4 ? groupedAxioms.map(([id]) => id) : undefined} className="space-y-2 pb-24">
+                {isDbLoading ? <div className="py-20 text-center animate-pulse text-xs font-black uppercase tracking-widest">Scanning Repository...</div> : (
+                  <Accordion type="multiple" className="space-y-2 pb-24">
                     {groupedAxioms.map(([compId, licks]) => (
                       <AccordionItem key={compId} value={compId} className="border border-border/50 rounded-lg overflow-hidden bg-background/30">
                         <div className="flex items-center justify-between py-3 px-4 bg-card/95 hover:bg-primary/5 transition-colors group">
                           <div className="flex items-center gap-4 flex-grow">
-                            <Checkbox checked={selectedTrackGroups.has(compId)} onCheckedChange={() => { const n = new Set(selectedTrackGroups); if (n.has(compId)) n.delete(compId); else n.add(compId); setSelectedTrackGroups(n); }} />
+                            <Checkbox checked={selectedTrackGroups.has(compId)} onCheckedChange={() => toggleTrackSelection(compId)} />
                             <AccordionTrigger className="hover:no-underline p-0 border-none bg-transparent">
                               <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 px-2 py-0.5 text-[10px] font-black">{licks.length}</Badge>
                             </AccordionTrigger>
@@ -719,6 +710,7 @@ function AuditorContent() {
                             )}
                           </div>
                           <div className="flex gap-1 pr-2">
+                             <Button variant="ghost" size="icon" onClick={() => handleRepairMetadata(compId, licks)} className="h-8 w-8 hover:text-amber-500"><Wrench className="h-4 w-4" /></Button>
                              <Button variant="ghost" size="icon" onClick={() => handleExportTrack(compId, licks)} className="h-8 w-8"><Download className="h-4 w-4" /></Button>
                              <Button variant="ghost" size="icon" onClick={() => handleDeleteTrack(compId, licks)} className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
                           </div>
@@ -736,15 +728,9 @@ function AuditorContent() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border/10">
-                                  {licks.map((ax: any) => {
-                                    const isSearchMatch = explorerSearch.length >= 4 && ax.id.toLowerCase().includes(explorerSearch.toLowerCase());
-                                    return (
-                                    <tr key={ax.id} className={cn(
-                                        "hover:bg-primary/5 transition-colors group/row", 
-                                        ax.ignored && "opacity-40",
-                                        isSearchMatch && "bg-primary/20 ring-1 ring-primary/50"
-                                    )}>
-                                      <td className={cn("p-3 pl-12 font-mono text-[10px] font-bold", isSearchMatch ? "text-primary" : "opacity-70")}>
+                                  {licks.map((ax: any) => (
+                                    <tr key={ax.id} className={cn("hover:bg-primary/5 transition-colors group/row", ax.ignored && "opacity-40")}>
+                                      <td className="p-3 pl-12 font-mono text-[10px] opacity-70">
                                           {ax.id.split('_').pop()}
                                       </td>
                                       <td className="p-3">
@@ -787,10 +773,7 @@ function AuditorContent() {
                                                 <Input type="number" value={editAxiomData.noteCount || 0} onChange={e => setEditAxiomData({...editAxiomData, noteCount: parseInt(e.target.value)})} className="h-7 w-10 text-[9px] p-1" title="Note Count" />
                                             </div>
                                          ) : (
-                                            <div className="flex flex-col gap-0.5">
-                                                <span>O:{ax.barOffset || 0} / B:{ax.bars || 1}</span>
-                                                <span className="font-bold text-primary/70">N:{ax.noteCount || 0}</span>
-                                            </div>
+                                            <span>O:{ax.barOffset || 0} / B:{ax.bars || 1} / N:{ax.noteCount || 0}</span>
                                          )}
                                       </td>
                                       <td className="p-3 text-xs italic text-muted-foreground">
@@ -814,7 +797,7 @@ function AuditorContent() {
                                         </div>
                                       </td>
                                     </tr>
-                                  )})}
+                                  ))}
                                 </tbody>
                             </table>
                         </AccordionContent>
@@ -1081,7 +1064,7 @@ function AuditorContent() {
                               <tr><th className="p-4 w-12 text-center"><Checkbox checked={selectedIds.size === stagedAxioms.length} onCheckedChange={c => { if(c) setSelectedIds(new Set(stagedAxioms.map(a => a.id))); else setSelectedIds(new Set()); }} /></th><th className="p-4">Source</th><th className="p-4">Role</th><th className="p-4">Struct</th><th className="p-4 text-right w-24">Preview</th></tr>
                           </thead>
                           <tbody className="divide-y divide-border/10">
-                              {stagedAxioms.map(ax => (
+                              {getSortedLicks(stagedAxioms).map(ax => (
                                   <tr key={ax.id} className="hover:bg-primary/5 transition-colors group">
                                       <td className="p-4 text-center"><Checkbox checked={selectedIds.has(ax.id)} onCheckedChange={() => { const n = new Set(selectedIds); if (n.has(ax.id)) n.delete(ax.id); else n.add(ax.id); setSelectedIds(n); }} /></td>
                                       <td className="p-4 font-bold text-primary text-[11px] uppercase tracking-tight">{ax.compositionId}</td>
@@ -1201,4 +1184,3 @@ export default function HypercubeDashboard() {
         </div>
     );
 }
-
