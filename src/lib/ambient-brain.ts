@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V133.0 — "Shadow Ensemble Refined".
- * #ЗАЧЕМ: Гармония только Guitar Chords/Violin. Плотность пианино 0.6.
+ * @fileOverview Ambient Brain V133.5 — "Atmospheric Thinning & Bugfix".
+ * #ЗАЧЕМ: Разрежение SFX (x3) и Sparkles (x2) согласно ТЗ. Исправление TypeError (filter).
  */
 import type {
     FractalEvent,
@@ -128,7 +128,7 @@ export class AmbientBrain {
 
     private selectNextAxioms(epoch: number) {
         if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
-        const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
+        const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
         let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
         let filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('ambient'));
@@ -233,17 +233,21 @@ export class AmbientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.25) {
+        // SFX: Разряжено в 3 раза (0.25 -> 0.08)
+        if (this.random.next() < 0.08) {
             events.push({
                 type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 5.0, weight: 0.4, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
                 params: { rules: { categories: [{ name: 'sweep', weight: 0.6 }, { name: 'texture', weight: 0.39 }, { name: 'voice', weight: 0.01 }] } }
             });
         }
-        const sparkleCount = calculateMusiNum(epoch, 17, this.seed, 3) + 3;
-        for (let i = 0; i < sparkleCount; i++) {
-            events.push({
-                type: 'sparkles' as any, note: 60 + i, time: i * 0.8, duration: 3.0, weight: 0.75, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
-            });
+        // Sparkles: Разряжено в 2 раза (every bar -> every 2nd bar approx)
+        if (this.random.next() < 0.5) {
+            const sparkleCount = calculateMusiNum(epoch, 17, this.seed, 3) + 3;
+            for (let i = 0; i < sparkleCount; i++) {
+                events.push({
+                    type: 'sparkles' as any, note: 60 + i, time: i * 0.8, duration: 3.0, weight: 0.75, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
+                });
+            }
         }
         return events;
     }
