@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V43.0 — "Priority Alignment".
- * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и защита мелодии.
+ * @fileOverview Psybient / Neurospace Brain V43.2 — "Full Ensemble Integration".
+ * #ЗАЧЕМ: Активация SFX/Sparkles и переход на ShadowBassist Fills.
  */
 
 import type {
@@ -143,7 +143,7 @@ export class PsybientBrain {
             ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => {
                 const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
-                return axGenres.some(g => ['psybient', 'trance', 'downtempo', 'neurospace'].includes(g));
+                return axGenres.some(g => ['psybient', 'trance', 'downtempo', 'neurospace'].includes(String(g).toLowerCase()));
             });
 
         if (filteredPool.length > 0) {
@@ -152,6 +152,7 @@ export class PsybientBrain {
                 if (firstPick) {
                     this.sessionAnchorId = normalizeStr(firstPick.compositionId);
                     effectiveAnchor = this.sessionAnchorId;
+                    filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
                 }
             }
 
@@ -207,7 +208,6 @@ export class PsybientBrain {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 const isPiano = role.includes('piano');
-                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
                 if (isPiano && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
@@ -221,7 +221,7 @@ export class PsybientBrain {
         if (hints.bass) {
             const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar) : [];
             const gBass = this.renderGenerativeBass(resChord);
-            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'psybient');
             events.push(...finalBass);
         }
 

@@ -1,6 +1,5 @@
 /**
- * @fileOverview Ambient Brain V131.0 — "Priority Alignment".
- * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и подтверждение фильтрации гармонии.
+ * @fileOverview Ambient Brain V132.0 — "Shadow Fill Integration".
  */
 import type {
     FractalEvent,
@@ -106,7 +105,7 @@ export class AmbientBrain {
         return note;
     }
 
-    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number, tension: number): number {
+    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
         return (Math.abs(epoch - startEpoch)) % totalBars;
     }
@@ -173,14 +172,12 @@ export class AmbientBrain {
         const events: FractalEvent[] = [];
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const ensembleAnchor = this.soloistBusyUntilBar - ensembleTotalBars;
-        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars, tension);
+        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: ПЛАН №4550. Плотность аккомпанемента остается 0.65 для прозрачности.
         if (this.random.next() <= 0.65) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
-                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино установлена в 0.6.
                 let pianoChance = 0.6;
                 let isPianoRole = role.includes('piano');
                 if (isPianoRole && this.random.next() > pianoChance) return;
@@ -194,7 +191,7 @@ export class AmbientBrain {
         if (hints.bass) {
             const hBass = this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, mosaicBar) : [];
             const gBass = this.renderPulsatingBass(resChord);
-            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'ambient');
             events.push(...finalBass);
         }
 

@@ -1,6 +1,5 @@
 /**
- * @fileOverview Blues Brain V86.0 — "Priority Alignment".
- * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и расчистка микса.
+ * @fileOverview Blues Brain V86.2 — "Shadow Fill Integration".
  */
 
 import {
@@ -246,10 +245,9 @@ export class BluesBrain {
           filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
       } else {
           filteredPool = poolToUse.filter(ax => {
-              const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-              const axMoods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
+              const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
               const genreMatch = axGenres.some(g => String(g).toLowerCase().includes('blues'));
-              return genreMatch && (axMoods.length === 0 || axMoods.includes(this.mood));
+              return genreMatch && (ax.mood?.length === 0 || ax.mood?.includes(this.mood));
           });
       }
 
@@ -371,13 +369,11 @@ export class BluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
-        // #ЗАЧЕМ: ПЛАН №4550. Аккомпанемент 0.65.
         const shouldPlayAccomp = this.random.next() <= 0.65;
         if (shouldPlayAccomp) {
             this.currentAccompAxioms.forEach((ax) => {
                 const rawRole = ax.role.toLowerCase(); 
                 const isPiano = rawRole.includes('piano');
-                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
                 if (isPiano && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
@@ -403,7 +399,7 @@ export class BluesBrain {
     if (hints.bass) {
         const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension) : [];
         const gBass = tension > 0.7 ? this.renderWalkingBass(resChord, epoch) : this.renderRiffBass(resChord, epoch);
-        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues');
         events.push(...finalBass);
     }
 
@@ -419,7 +415,6 @@ export class BluesBrain {
     }
 
     if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
-        // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
         if (this.random.next() <= 0.6) {
             const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, []);
             if (pResult.events.length > 0) {
@@ -541,9 +536,9 @@ export class BluesBrain {
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
-      let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
+      let notes = this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR);
       notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
-      return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' }));
+      return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' }));
   }
 
   private renderRiffBass(chord: GhostChord, epoch: number): FractalEvent[] {
@@ -563,11 +558,11 @@ export class BluesBrain {
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
-      return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => {
+      return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
           const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
           const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
           return {
-              type, note: finalNote, time: (n.t - barOffset) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
+              type, note: finalNote, time: (n.t - offset) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
               params: { attack: n.params?.attack, release: 1.5 }
           };
       });

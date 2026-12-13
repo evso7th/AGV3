@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V43.0 — "Shadow Ensemble Integration".
- * #ЗАЧЕМ: Поддержка ShadowBassist для создания мощного индустриального унисона.
+ * @fileOverview Cyber Blues Brain V43.2 — "BaseBars Recovery".
+ * #ЗАЧЕМ: Исправление ReferenceError (baseBars) и интеграция ShadowBassist Fills.
  */
 
 import type {
@@ -86,7 +86,7 @@ export class CyberBluesBrain {
   private ensembleStatus: 'SIBLING' | 'ADAPTIVE' | 'LOCAL' = 'ADAPTIVE';
 
   private soloistBusyUntilBar: number = -1;
-  private soloistRestingUntilBar: number = -1;
+  private soloistRestUntilBar: number = -1;
 
   private currentTransposition: number = 0;
   private microTransposition: number = 0;
@@ -171,8 +171,6 @@ export class CyberBluesBrain {
   private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
-      if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) return undefined;
-
       const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
       let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
       
@@ -233,6 +231,8 @@ export class CyberBluesBrain {
                       }));
 
                       this.currentAccompAxioms = accompSiblings;
+                      
+                      const baseBars = selected.bars || 4;
                       this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
                       this.axiomStartEpoch = epoch;
                       this.soloistBusyUntilBar = epoch + baseBars;
@@ -274,10 +274,10 @@ export class CyberBluesBrain {
     }
 
     const isSoloistFree = epoch >= this.soloistBusyUntilBar;
-    if (isSoloistFree && this.soloistRestingUntilBar <= epoch) {
-        if (this.random.next() < 0.1 || tension < 0.15) this.soloistRestingUntilBar = epoch + 1; 
+    if (isSoloistFree && this.soloistRestUntilBar <= epoch) {
+        if (this.random.next() < 0.1 || tension < 0.15) this.soloistRestUntilBar = epoch + 1; 
     }
-    const isSoloistResting = epoch < this.soloistRestingUntilBar;
+    const isSoloistResting = epoch < this.soloistRestUntilBar;
 
     let newBpm: number | undefined;
     if (isSoloistFree && !isSoloistResting && !isBridge) {
@@ -290,22 +290,16 @@ export class CyberBluesBrain {
 
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension, isSoloistResting));
 
-    const usedTargetLayers = new Set<string>();
-    const instrumentOverrides: Partial<InstrumentHints> = {};
-
     const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
     const ensembleAnchor = this.axiomStartEpoch || 0;
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-    // #ЗАЧЕМ: Расчет аккомпанемента. Плотность 0.65.
     let accompEvents: FractalEvent[] = [];
-    const shouldPlayAccomp = this.random.next() <= 0.65;
-
-    if (shouldPlayAccomp) {
+    if (this.random.next() <= 0.65) {
         this.currentAccompAxioms.forEach((ax) => {
             const role = ax.role.toLowerCase(); 
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
-            if (target && (hints as any)[target] && !usedTargetLayers.has(target)) {
+            if (target && (hints as any)[target]) {
                 const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
                 if (rendered.length > 0) {
                     if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
@@ -326,8 +320,7 @@ export class CyberBluesBrain {
     if (hints.bass) {
         const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : [];
         const gBass = this.renderHeavyRiffBass(resChord, epoch, tension);
-        // #ЗАЧЕМ: ShadowBassist объединяет наследие и генерацию с учетом аккомпанемента.
-        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
+        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues');
         events.push(...finalBass);
         instrumentOverrides.bass = resolveSemanticTimbre('bass_rock_pick', tension, 'bass', 'cyber_blues');
     }
@@ -343,7 +336,8 @@ export class CyberBluesBrain {
         instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument || 'guitar_muffLead', tension, 'melody', 'cyber_blues');
     }
 
-    events.push(...this.renderAtmosphericEvents(epoch, tension));
+    const usedTargetLayers = new Set<string>();
+    const instrumentOverrides: Partial<InstrumentHints> = {};
 
     return {
         events, tension, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
