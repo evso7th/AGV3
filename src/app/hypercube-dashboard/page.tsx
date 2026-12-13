@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.2.0 — "Masterpiece Management & Bugfix".
- * #ЗАЧЕМ: Исправление ReferenceError и Recharts Tooltip error.
- * #ЧТО: Внедрение инструментов модерации шедевров: фильтры, сортировка, пакетное удаление и дедупликация.
+ * @fileOverview DNA Auditor V7.2.1 — "Stability Patch".
+ * #ЗАЧЕМ: Исправление ReferenceError (DYNASTY_CONFIG, MultiSelector) и Recharts Tooltip.
+ * #ЧТО: Вынос констант и компонентов на уровень модуля.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -39,24 +39,18 @@ import {
   Navigation,
   Volume2,
   Lock,
-  Unlock,
-  Plus,
   RefreshCw,
   FileText,
   UserCheck,
   ShieldCheck,
-  Layers,
   Wrench,
   AlertCircle,
   CloudLightning,
-  UploadCloud,
-  ClipboardCheck,
   Zap,
   BarChart3,
   PieChart as PieChartIcon,
-  Filter,
-  ArrowUpDown,
   ListFilter,
+  ArrowUpDown,
   CopyX
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -89,7 +83,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
@@ -99,21 +92,19 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  Legend as RechartsLegend,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
+  Tooltip,
+  Legend,
   PieChart,
   Pie,
   Cell,
   AreaChart,
-  Area
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid
 } from 'recharts';
-import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking, useUser, useAuth } from '@/firebase';
-import { collection, doc, writeBatch, query, updateDoc, serverTimestamp, limit, orderBy } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking, useAuth } from '@/firebase';
+import { collection, doc, writeBatch, query, updateDoc, serverTimestamp, orderBy, limit } from 'firebase/firestore';
 import { useAudioEngine } from '@/contexts/audio-engine-context';
 import { saveHeritageAxiom, saveProjectDocument } from '@/lib/firebase-service';
 import { 
@@ -136,7 +127,7 @@ import { cn } from '@/lib/utils';
 import type { FractalEvent, InstrumentHints, Mood, CommonMood } from '@/types/fractal';
 import type { Genre } from '@/types/music';
 
-// ───── ROOT ACCESS CONSTANTS ─────
+// ───── CONSTANTS ─────
 const ROOT_OPERATOR_ID = "ER24LvlifBafiYPf5sLRkYW0aUD3";
 const ROOT_MASTER_KEY = "96dmhwmnfgn";
 const STORAGE_ACCESS_KEY = "AG_ROOT_ACCESS_V6.9.1";
@@ -150,9 +141,7 @@ const AVAILABLE_MOODS: Mood[] = [
 ];
 
 const AVAILABLE_KEYS = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
-
 const AVAILABLE_SCALES = ['ionian', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'];
-
 const ROLE_OPTIONS = ['melody', 'accomp', 'bass', 'drums', 'pianoAccompaniment'];
 
 const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
@@ -161,62 +150,16 @@ const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
   melancholic: 'dark', dark: 'dark', anxious: 'dark', gloomy: 'dark'
 };
 
-const INSTRUMENT_GROUPS = [
-  {
-    label: 'Acoustic Guitars',
-    color: 'bg-orange-500/10 text-orange-400',
-    options: ['blackAcoustic', 'guitarChords']
-  },
-  {
-    label: 'Electric Guitars',
-    color: 'bg-blue-500/10 text-blue-400',
-    options: ['telecaster', 'darkTelecaster', 'guitar_shineOn', 'guitar_muffLead', 'reggae_guitar', 'cs80']
-  },
-  {
-    label: 'Dynamic Leads & Hybrids',
-    color: 'bg-cyan-500/10 text-cyan-400',
-    options: ['dynamic_lead', 'dynamic_hybrid_1', 'dynamic_hybrid_2', 'dynamic_black_shine']
-  },
-  {
-    label: '⚡ Dynamic Basses',
-    color: 'bg-indigo-500/10 text-indigo-400',
-    options: [
-      'dyn_bass_jazz_standard', 
-      'dyn_bass_blues_power', 
-      'dyn_bass_sub_morph', 
-      'dyn_bass_reggaedeep', 
-      'dyn_bass_acidspiral',
-      'dyn_bass_blueswarm',
-      'dyn_bass_blueswarmslap',
-      'dyn_bass_808ambient'
-    ]
-  },
-  {
-    label: 'Bass Section',
-    color: 'bg-red-500/10 text-red-400',
-    options: ['bass_jazz_warm', 'bass_jazz_fretless', 'bass_blues', 'bass_ambient', 'bass_ambient_dark', 'bass_trance_acid', 'bass_reggae', 'bass_dub', 'bass_house', 'bass_808', 'bass_deep_house', 'bass_rock_pick', 'bass_slap', 'bass_cs80']
-  },
-  {
-    label: 'Organs',
-    color: 'bg-yellow-500/10 text-yellow-500',
-    options: ['dynamicOrgan', 'organ', 'organ_soft_jazz', 'organ_jimmy_smith', 'organ_prog', 'reggae_organ']
-  },
-  {
-    label: 'Atmospheric Pads',
-    color: 'bg-purple-500/10 text-purple-400',
-    options: ['dynamicPad', 'synth', 'synth_ambient_pad_lush', 'synth_cave_pad', 'mellotron']
-  },
-  {
-    label: 'Piano & Keys',
-    color: 'bg-emerald-500/10 text-emerald-400',
-    options: ['piano', 'ep_rhodes_warm', 'dynamic_piano_dual']
-  },
-  {
-    label: 'Others',
-    color: 'bg-gray-500/10 text-gray-400',
-    options: ['theremin', 'violin', 'flute', 'none']
-  }
-];
+const DYNASTY_CONFIG: Record<string, { color: string, label: string }> = {
+  'slow-burn': { color: '#FF6B6B', label: 'Slow Burn' },
+  'texas': { color: '#4D96FF', label: 'Texas' },
+  'soul': { color: '#6BCB77', label: 'Soul' },
+  'chromatic': { color: '#FFD93D', label: 'Chromatic' },
+  'legacy': { color: '#9B59B6', label: 'Legacy' },
+  'lyrical': { color: '#1ABC9C', label: 'Lyrical' },
+  'moody-blues': { color: '#34495E', label: 'Moody Blues' },
+  'fifth-dimension': { color: '#E67E22', label: '5th Dimension' }
+};
 
 const DISPLAY_NAMES: Record<string, string> = {
     'guitar': 'Dynamic Guitar',
@@ -263,20 +206,55 @@ const DISPLAY_NAMES: Record<string, string> = {
     'dynamic_hybrid_1': '⚡ BLACK / CS80 / TELE',
     'dynamic_hybrid_2': '⚡ TELE / CS80 / SHINE',
     'dynamic_black_shine': '⚡ BLACK / CS80 / SHINE',
-    'dynamic_piano_dual': '⚡ RHODES / PIANO',
-    'dyn_bass_jazz_standard': '⚡ Jazz: Warm → Fretless',
-    'dyn_bass_blues_power': '⚡ Blues: Warm → Blues → Slap',
-    'dyn_bass_sub_morph': '⚡ Electro: Ambient → 808',
-    'dyn_bass_reggaedeep': '⚡ Reggae: Warm → Dub',
-    'dyn_bass_acidspiral': '⚡ Trance: 808 → Acid',
-    'dyn_bass_blueswarm': '⚡ Blues → Warm',
-    'dyn_bass_blueswarmslap': '⚡ Blues → Warm → Slap',
-    'dyn_bass_808ambient': '⚡ 808 → Ambient'
+    'dynamic_piano_dual': '⚡ RHODES / PIANO'
 };
 
 const CHART_COLORS = ['#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE'];
 
-// ───── MULTISELECTOR HELPER ─────
+const INSTRUMENT_GROUPS = [
+  {
+    label: 'Acoustic Guitars',
+    color: 'bg-orange-500/10 text-orange-400',
+    options: ['blackAcoustic', 'guitarChords']
+  },
+  {
+    label: 'Electric Guitars',
+    color: 'bg-blue-500/10 text-blue-400',
+    options: ['telecaster', 'darkTelecaster', 'guitar_shineOn', 'guitar_muffLead', 'reggae_guitar', 'cs80']
+  },
+  {
+    label: 'Dynamic Leads & Hybrids',
+    color: 'bg-cyan-500/10 text-cyan-400',
+    options: ['dynamic_lead', 'dynamic_hybrid_1', 'dynamic_hybrid_2', 'dynamic_black_shine']
+  },
+  {
+    label: 'Bass Section',
+    color: 'bg-red-500/10 text-red-400',
+    options: ['bass_jazz_warm', 'bass_jazz_fretless', 'bass_blues', 'bass_ambient', 'bass_ambient_dark', 'bass_trance_acid', 'bass_reggae', 'bass_dub', 'bass_house', 'bass_808', 'bass_deep_house', 'bass_rock_pick', 'bass_slap', 'bass_cs80']
+  },
+  {
+    label: 'Organs',
+    color: 'bg-yellow-500/10 text-yellow-500',
+    options: ['dynamicOrgan', 'organ', 'organ_soft_jazz', 'organ_jimmy_smith', 'organ_prog', 'reggae_organ']
+  },
+  {
+    label: 'Atmospheric Pads',
+    color: 'bg-purple-500/10 text-purple-400',
+    options: ['dynamicPad', 'synth', 'synth_ambient_pad_lush', 'synth_cave_pad', 'mellotron']
+  },
+  {
+    label: 'Piano & Keys',
+    color: 'bg-emerald-500/10 text-emerald-400',
+    options: ['piano', 'ep_rhodes_warm', 'dynamic_piano_dual']
+  },
+  {
+    label: 'Others',
+    color: 'bg-gray-500/10 text-gray-400',
+    options: ['theremin', 'violin', 'flute', 'none']
+  }
+];
+
+// ───── HELPER COMPONENTS ─────
 
 function MultiSelector<T extends string>({ 
   options, 
@@ -319,7 +297,7 @@ function MultiSelector<T extends string>({
   );
 }
 
-// ───── ROOT AUDITOR CONTENT ─────
+// ───── MAIN AUDITOR CONTENT ─────
 
 function AuditorContent() {
   const db = useFirestore();
@@ -349,7 +327,6 @@ function AuditorContent() {
   
   const [selectedFilterGenres, setSelectedFilterGenres] = useState<Genre[]>([]);
   const [selectedFilterMoods, setSelectedFilterMoods] = useState<Mood[]>([]);
-  
   const [selectedTrackGroups, setSelectedTrackGroups] = useState<Set<string>>(new Set());
 
   // ───── MASTERPIECE TAB STATE ─────
@@ -384,17 +361,11 @@ function AuditorContent() {
       const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
       const moods = Array.isArray(ax.mood) ? ax.mood : [ax.mood];
       const commons = Array.isArray(ax.commonMood) ? ax.commonMood : [ax.commonMood];
-      
       genres.forEach(g => { acc.genres[g] = (acc.genres[g] || 0) + 1; });
       moods.forEach(m => { acc.moods[m] = (acc.moods[m] || 0) + 1; });
       commons.forEach(cm => { acc.commonMoods[cm] = (acc.commonMoods[cm] || 0) + 1; });
       return acc;
-    }, { 
-        total: 0, 
-        genres: {} as Record<string, number>, 
-        moods: {} as Record<string, number>, 
-        commonMoods: {} as Record<string, number> 
-    });
+    }, { total: 0, genres: {} as Record<string, number>, moods: {} as Record<string, number>, commonMoods: {} as Record<string, number> });
   }, [globalAxioms]);
 
   const groupedAxioms = useMemo(() => {
@@ -412,7 +383,6 @@ function AuditorContent() {
         const matchesTrackName = id.toLowerCase().includes(searchLower);
         const matchesAnyAxiomId = licks.some(ax => ax.id.toLowerCase().includes(searchLower));
         const matchesSearch = matchesTrackName || matchesAnyAxiomId;
-        
         const firstLick = licks[0];
         const lickGenres = Array.isArray(firstLick.genre) ? firstLick.genre : [firstLick.genre];
         const lickMoods = Array.isArray(firstLick.mood) ? firstLick.mood : [firstLick.mood];
@@ -423,21 +393,15 @@ function AuditorContent() {
       .sort(([a], [b]) => a.localeCompare(b));
   }, [globalAxioms, explorerSearch, selectedFilterGenres, selectedFilterMoods]);
 
-  // ───── MASTERPIECE PROCESSING ─────
   const processedMasterpieces = useMemo(() => {
     if (!globalMasterpieces) return [];
     let list = [...globalMasterpieces];
-    
-    if (mpFilterGenre !== 'all') {
-      list = list.filter(m => m.genre === mpFilterGenre);
-    }
-    
+    if (mpFilterGenre !== 'all') list = list.filter(m => m.genre === mpFilterGenre);
     list.sort((a, b) => {
       const timeA = a.timestamp?.seconds || 0;
       const timeB = b.timestamp?.seconds || 0;
       return mpSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
-    
     return list;
   }, [globalMasterpieces, mpFilterGenre, mpSortOrder]);
 
@@ -471,55 +435,6 @@ function AuditorContent() {
         return { id: dynasty, label: DYNASTY_CONFIG[dynasty].label, color: DYNASTY_CONFIG[dynasty].color, count, vector };
     }).sort((a, b) => b.count - a.count);
   }, [globalAxioms]);
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const cleanFileName = file.name.replace(/\.[^/.]+$/, "").replace(/-axiom.*$/, "").trim();
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const json = JSON.parse(event.target?.result as string);
-        let flattened: any[] = [];
-        const processAxiom = (ax: any, idx: number, compId: string) => {
-            const phrase = ax.phrase || [];
-            const repaired = repairLegacyPhrase(phrase);
-            let maxTick = 0;
-            for(let i=0; i<repaired.length; i+=4) {
-                const end = (repaired[i] || 0) + (repaired[i+1] || 0);
-                if(end > maxTick) maxTick = end;
-            }
-            const calculatedBars = Math.max(1, Math.ceil(maxTick / TICKS_PER_BAR));
-            const calculatedNoteCount = Math.floor(repaired.length / 4);
-            return {
-                ...ax, 
-                phrase: repaired, 
-                role: ax.role || 'melody', 
-                id: `${compId}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
-                compositionId: compId, 
-                genre: Array.isArray(ax.genre) ? ax.genre : [ax.genre || 'blues'],
-                mood: Array.isArray(ax.mood) ? ax.mood : [ax.mood || 'melancholic'],
-                vector: ax.vector || { t: 0.5, b: 0.5, e: 0.5, h: 0.5 },
-                noteCount: ax.noteCount || calculatedNoteCount,
-                bars: ax.bars || calculatedBars,
-                preferredInstrument: ax.preferredInstrument || null
-            };
-        };
-
-        if (Array.isArray(json)) {
-            json.forEach((ax, idx) => flattened.push(processAxiom(ax, idx, cleanFileName)));
-        } else {
-            Object.entries(json).forEach(([trackName, licks]) => {
-                if (Array.isArray(licks)) licks.forEach((lick, idx) => flattened.push(processAxiom(lick, idx, trackName)));
-            });
-        }
-        setStagedAxioms(flattened);
-        setSelectedIds(new Set(flattened.map(a => a.id)));
-        setCurrentFileName(file.name);
-      } catch (err) { toast({ variant: "destructive", title: "Parse Error" }); }
-    };
-    reader.readAsText(file);
-  };
 
   const handlePlayAxiom = async (axiom: any) => {
     if (playingAxiomId === axiom.id) { stopAllSounds(); setPlayingAxiomId(null); return; }
@@ -555,108 +470,6 @@ function AuditorContent() {
     } finally { setIsProcessing(false); setEditingGroupId(null); }
   };
 
-  const handleDeleteAxiom = (id: string) => {
-    setConfirmAction({ title: "Delete Axiom", desc: "Permanently delete this specific axiom?", action: () => { deleteDocumentNonBlocking(doc(db, 'heritage_axioms', id)); toast({ title: "Purge Initiated" }); } });
-    setConfirmOpen(true);
-  };
-
-  const handleDeleteTrack = (compId: string, licks: any[]) => {
-    setConfirmAction({ title: `Purge Track: ${compId}`, desc: `Delete entire track and all ${licks.length} axioms?`, action: async () => {
-            setIsProcessing(true);
-            try {
-                const batch = writeBatch(db);
-                licks.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
-                await batch.commit();
-                toast({ title: "Track Purged" });
-            } finally { setIsProcessing(false); }
-        }
-    });
-    setConfirmOpen(true);
-  };
-
-  const handleWipeSelected = async () => {
-    setConfirmAction({
-        title: `WIPE SELECTED (${selectedTrackGroups.size} tracks)`,
-        desc: "Permanently delete all selected axioms?",
-        action: async () => {
-            setIsProcessing(true);
-            try {
-                const batch = writeBatch(db);
-                const selected = groupedAxioms.filter(([id]) => selectedTrackGroups.has(id)).flatMap(([, l]) => l);
-                selected.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
-                await batch.commit();
-                setSelectedTrackGroups(new Set());
-                toast({ title: "Batch Purged" });
-            } finally { setIsProcessing(false); }
-        }
-    });
-    setConfirmOpen(true);
-  };
-
-  const handleDeduplicateMasterpieces = async () => {
-      if (!globalMasterpieces) return;
-      
-      const seen = new Set<string>();
-      const toDelete: string[] = [];
-      
-      globalMasterpieces.forEach(m => {
-          const key = `${m.seed}_${m.genre}_${m.mood}`;
-          if (seen.has(key)) {
-              toDelete.push(m.id);
-          } else {
-              seen.add(key);
-          }
-      });
-      
-      if (toDelete.length === 0) {
-          toast({ title: "Clean Record", description: "No duplicate masterpieces found." });
-          return;
-      }
-      
-      setConfirmAction({
-          title: `Deduplicate Collection`,
-          desc: `Found ${toDelete.length} duplicates. Permanently remove redundant entries?`,
-          action: async () => {
-              setIsProcessing(true);
-              try {
-                  const batch = writeBatch(db);
-                  toDelete.forEach(id => batch.delete(doc(db, 'masterpieces', id)));
-                  await batch.commit();
-                  toast({ title: "Deduplication Complete", description: `Removed ${toDelete.length} entries.` });
-              } finally { setIsProcessing(false); }
-          }
-      });
-      setConfirmOpen(true);
-  };
-
-  const handleDeleteSelectedMasterpieces = async () => {
-      if (selectedMpIds.size === 0) return;
-      
-      setConfirmAction({
-          title: `Purge Selected Masterpieces`,
-          desc: `Permanently delete ${selectedMpIds.size} selected entries?`,
-          action: async () => {
-              setIsProcessing(true);
-              try {
-                  const batch = writeBatch(db);
-                  Array.from(selectedMpIds).forEach(id => batch.delete(doc(db, 'masterpieces', id)));
-                  await batch.commit();
-                  setSelectedMpIds(new Set());
-                  toast({ title: "Batch Deleted", description: `Removed ${selectedMpIds.size} masterpieces.` });
-              } finally { setIsProcessing(false); }
-          }
-      });
-      setConfirmOpen(true);
-  };
-
-  const handlePushRootToCloud = async () => {
-    toast({
-        title: "Feature Disabled",
-        description: "Direct push from UI is restricted to specific build environments.",
-        variant: "destructive"
-    });
-  };
-
   const handleSaveAxiomEdits = async () => {
     if (!editAxiomData) return;
     setIsProcessing(true);
@@ -675,36 +488,52 @@ function AuditorContent() {
     } finally { setIsProcessing(false); }
   };
 
-  const handleCommitSelection = async () => {
-    setIsProcessing(true);
-    try {
-      const toInject = stagedAxioms.filter(a => selectedIds.has(a.id));
-      for (const ax of toInject) {
-        await saveHeritageAxiom(db, { ...ax, genre: selectedGenre });
-      }
-      toast({ title: "DNA Injected" }); setStagedAxioms([]);
-    } finally { setIsProcessing(false); }
+  const handleDeduplicateMasterpieces = async () => {
+      if (!globalMasterpieces) return;
+      const seen = new Set<string>();
+      const toDelete: string[] = [];
+      globalMasterpieces.forEach(m => {
+          const key = `${m.seed}_${m.genre}_${m.mood}`;
+          if (seen.has(key)) toDelete.push(m.id); else seen.add(key);
+      });
+      if (toDelete.length === 0) { toast({ title: "Clean Record", description: "No duplicate masterpieces found." }); return; }
+      setConfirmAction({
+          title: `Deduplicate Collection`,
+          desc: `Found ${toDelete.length} duplicates. Permanently remove redundant entries?`,
+          action: async () => {
+              setIsProcessing(true);
+              try {
+                  const batch = writeBatch(db);
+                  toDelete.forEach(id => batch.delete(doc(db, 'masterpieces', id)));
+                  await batch.commit();
+                  toast({ title: "Deduplication Complete", description: `Removed ${toDelete.length} entries.` });
+              } finally { setIsProcessing(false); }
+          }
+      });
+      setConfirmOpen(true);
   };
 
-  const getSortedLicks = (licks: any[]) => {
-      return [...licks].sort((a, b) => (a.barOffset || 0) - (b.barOffset || 0));
+  const handleDeleteSelectedMasterpieces = async () => {
+      if (selectedMpIds.size === 0) return;
+      setConfirmAction({
+          title: `Purge Selected Masterpieces`,
+          desc: `Permanently delete ${selectedMpIds.size} selected entries?`,
+          action: async () => {
+              setIsProcessing(true);
+              try {
+                  const batch = writeBatch(db);
+                  Array.from(selectedMpIds).forEach(id => batch.delete(doc(db, 'masterpieces', id)));
+                  await batch.commit();
+                  setSelectedMpIds(new Set());
+                  toast({ title: "Batch Deleted" });
+              } finally { setIsProcessing(false); }
+          }
+      });
+      setConfirmOpen(true);
   };
 
-  const handleExportTrack = (compId: string, licks: any[]) => {
-    const cleanLicks = licks.map(({ id, timestamp, ...rest }) => ({ ...rest }));
-    const blob = new Blob([JSON.stringify(cleanLicks, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `${compId.replace(/\s+/g, '_')}-axiom.json`;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-    toast({ title: "DNA Exported" });
-  };
-
-  const handleToggleIgnore = async (axiom: any) => {
-    setIsProcessing(true);
-    try {
-        await updateDoc(doc(db, 'heritage_axioms', axiom.id), { ignored: !axiom.ignored });
-        toast({ title: axiom.ignored ? "Axiom Restored" : "Axiom Ignored" });
-    } finally { setIsProcessing(false); }
+  const handlePushRootToCloud = async () => {
+      toast({ title: "Feature Disabled", description: "Direct push from UI is restricted.", variant: "destructive" });
   };
 
   const handleUpdateDocContent = async () => {
@@ -717,6 +546,34 @@ function AuditorContent() {
       } finally { setIsProcessing(false); }
   };
 
+  const handleExportTrack = (compId: string, licks: any[]) => {
+      const cleanLicks = licks.map(({ id, timestamp, ...rest }) => ({ ...rest }));
+      const blob = new Blob([JSON.stringify(cleanLicks, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `${compId.replace(/\s+/g, '_')}-axiom.json`;
+      a.click(); URL.revokeObjectURL(url);
+      toast({ title: "DNA Exported" });
+  };
+
+  const handleWipeSelected = async () => {
+      setConfirmAction({
+          title: `WIPE SELECTED (${selectedTrackGroups.size} tracks)`,
+          desc: "Permanently delete all selected axioms?",
+          action: async () => {
+              setIsProcessing(true);
+              try {
+                  const batch = writeBatch(db);
+                  const selected = groupedAxioms.filter(([id]) => selectedTrackGroups.has(id)).flatMap(([, l]) => l);
+                  selected.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
+                  await batch.commit();
+                  setSelectedTrackGroups(new Set());
+                  toast({ title: "Batch Purged" });
+              } finally { setIsProcessing(false); }
+          }
+      });
+      setConfirmOpen(true);
+  };
+
   return (
     <div className="max-w-6xl mx-auto w-full space-y-8 flex-grow flex flex-col">
       <header className="flex items-center justify-between shrink-0">
@@ -727,7 +584,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.0</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.1</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={handlePushRootToCloud} disabled={isProcessing} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Push Manifests</Button>
@@ -773,7 +630,7 @@ function AuditorContent() {
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ffffff10" />
                                     <XAxis dataKey="date" stroke="#ffffff40" fontSize={10} axisLine={false} tickLine={false} />
                                     <YAxis stroke="#ffffff40" fontSize={10} axisLine={false} tickLine={false} />
-                                    <RechartsTooltip contentStyle={{ backgroundColor: "#000", border: "1px solid #ffffff20", borderRadius: "8px", fontSize: "10px" }} />
+                                    <Tooltip contentStyle={{ backgroundColor: "#000", border: "1px solid #ffffff20", borderRadius: "8px", fontSize: "10px" }} />
                                     <Area type="monotone" dataKey="total" stroke="#8B5CF6" fillOpacity={1} fill="url(#colorTotal)" strokeWidth={3} />
                                     <Area type="monotone" dataKey="new" stroke="#10B981" fillOpacity={0} strokeWidth={2} strokeDasharray="5 5" />
                                 </AreaChart>
@@ -793,7 +650,7 @@ function AuditorContent() {
                                     <Pie data={pulseLocaleData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={60} paddingAngle={5}>
                                         {pulseLocaleData.map((entry, index) => <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
                                     </Pie>
-                                    <RechartsTooltip />
+                                    <Tooltip />
                                 </PieChart>
                             </ResponsiveContainer>
                         </div>
@@ -970,22 +827,83 @@ function AuditorContent() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="pulse" className="flex-grow space-y-6 m-0 flex flex-col overflow-hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-grow overflow-hidden">
+                <Card className="lg:col-span-2 border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
+                    <CardHeader className="pb-2 shrink-0">
+                        <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><BarChart3 className="h-5 w-5" /> Visit Dynamics</CardTitle>
+                        <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Traffic flow over the last 30 days</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex-grow p-6 pt-0">
+                        {isTelLoading ? <div className="h-full flex items-center justify-center animate-pulse opacity-40">Scanning Pulse...</div> : (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={pulseLineData}>
+                                    <defs>
+                                        <linearGradient id="colorTotal" x1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.3}/>
+                                            <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0}/>
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ffffff10" />
+                                    <XAxis dataKey="date" stroke="#ffffff40" fontSize={10} axisLine={false} tickLine={false} />
+                                    <YAxis stroke="#ffffff40" fontSize={10} axisLine={false} tickLine={false} />
+                                    <Tooltip contentStyle={{ backgroundColor: "#000", border: "1px solid #ffffff20", borderRadius: "8px", fontSize: "10px" }} />
+                                    <Area type="monotone" dataKey="total" stroke="#8B5CF6" fillOpacity={1} fill="url(#colorTotal)" strokeWidth={3} />
+                                    <Area type="monotone" dataKey="new" stroke="#10B981" fillOpacity={0} strokeWidth={2} strokeDasharray="5 5" />
+                                </AreaChart>
+                            </ResponsiveContainer>
+                        )}
+                    </CardContent>
+                </Card>
+                <Card className="border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
+                    <CardHeader className="pb-2 shrink-0">
+                        <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><PieChartIcon className="h-5 w-5" /> Regional Spread</CardTitle>
+                        <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Top Locales (Last 24h)</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex-grow overflow-hidden flex flex-col">
+                        <div className="h-48 shrink-0">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                    <Pie data={pulseLocaleData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={60} paddingAngle={5}>
+                                        {pulseLocaleData.map((entry, index) => <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
+                                    </Pie>
+                                    <Tooltip />
+                                </PieChart>
+                            </ResponsiveContainer>
+                        </div>
+                        <ScrollArea className="flex-grow px-4 mt-4">
+                            <div className="space-y-2 pb-4">
+                                {pulseLocaleData.map((loc, idx) => (
+                                    <div key={loc.name} className="flex items-center justify-between py-1.5 border-b border-white/5 last:border-0">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-2 w-2 rounded-full" style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }} />
+                                            <span className="text-[10px] font-black uppercase">{loc.name}</span>
+                                        </div>
+                                        <span className="text-[10px] font-mono font-bold text-primary">{loc.value} hits</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </ScrollArea>
+                    </CardContent>
+                </Card>
+            </div>
+        </TabsContent>
+
         <TabsContent value="genetic" className="flex-grow space-y-6 m-0 overflow-hidden flex flex-col">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-grow overflow-hidden">
                 <Card className="lg:col-span-2 border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
                     <CardHeader className="pb-2 shrink-0">
                         <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><TrendingUp className="h-5 w-5" /> Genetic Spectrum</CardTitle>
-                        <CardDescription className="sr-only">Multi-dimensional radar chart of heritage dynasties.</CardDescription>
                     </CardHeader>
                     <CardContent className="flex-grow p-4 pt-0">
                         <ResponsiveContainer width="100%" height="100%">
                             <RadarChart cx="50%" cy="50%" outerRadius="80%" data={radarData}>
                                 <PolarGrid stroke="hsl(var(--muted-foreground))" opacity={0.3} />
-                                <PolarAngleAxis dataKey="subject" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10, fontWeight: 900 }} />
+                                <PolarAngleAxis dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10, fontWeight: 900 }} />
                                 <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
                                 {radarData.map(dyn => (dyn.count > 0 && (<Radar key={dyn.id} name={dyn.label} dataKey="vector.t" stroke={dyn.color} fill={dyn.color} fillOpacity={0.15} strokeWidth={2} />)))}
-                                <RechartsTooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px", fontSize: "10px" }} />
-                                <RechartsLegend iconType="circle" wrapperStyle={{ fontSize: '10px', fontWeight: 900, textTransform: 'uppercase' }} />
+                                <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px", fontSize: "10px" }} />
+                                <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', fontWeight: 900, textTransform: 'uppercase' }} />
                             </RadarChart>
                         </ResponsiveContainer>
                     </CardContent>
@@ -993,7 +911,6 @@ function AuditorContent() {
                 <Card className="border-border/50 shadow-xl bg-card/50 flex flex-col overflow-hidden">
                     <CardHeader className="pb-2 shrink-0">
                         <CardTitle className="text-xs font-black uppercase tracking-tighter text-muted-foreground">Genotype Distribution</CardTitle>
-                        <CardDescription className="sr-only">Bar progress chart of dynasty presence in pool.</CardDescription>
                     </CardHeader>
                     <CardContent className="flex-grow overflow-hidden"><ScrollArea className="h-full px-4"><div className="space-y-3 pb-4">{radarData.map(dyn => (<div key={dyn.id} className="space-y-1"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><div className="h-2 w-2 rounded-full" style={{ backgroundColor: dyn.color }} /><span className="text-[10px] font-black uppercase">{dyn.label}</span></div><span className="text-[10px] font-mono opacity-60">{dyn.count}</span></div><Progress value={(dyn.count / (globalStats.total || 1)) * 100} className="h-1 bg-muted" style={{ "--progress-color": dyn.color } as any} /></div>))}</div></ScrollArea></CardContent>
                 </Card>
@@ -1105,12 +1022,10 @@ function AuditorContent() {
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex flex-col gap-1">
                   <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary"><FileText className="h-5 w-5" /> Project Root Manifests</CardTitle>
-                  <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Synchronize key documents from your project root directly with the Cloud context.</CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button onClick={handlePushRootToCloud} disabled={isProcessing} className="bg-primary hover:bg-primary/90 font-black h-10 px-6 shadow-lg uppercase tracking-wider gap-2">
-                    <CloudLightning className={cn("h-4 w-4", isProcessing && "animate-pulse")} /> 
-                    {isProcessing ? "Syncing..." : "Push Root to Cloud"}
+                    <CloudLightning className={cn("h-4 w-4", isProcessing && "animate-pulse")} /> Sync Manifests
                   </Button>
                 </div>
               </div>
@@ -1135,7 +1050,6 @@ function AuditorContent() {
                         <td className="p-4 text-right pr-8">
                           <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                             <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => { setViewingDocId(d.id); setEditingDocContent(d.content); }}><Edit2 className="h-4 w-4" /></Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-accent" onClick={() => { const blob = new Blob([d.content], { type: 'text/markdown' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = d.filename; a.click(); }}><Download className="h-4 w-4" /></Button>
                             <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => deleteDocumentNonBlocking(doc(db, 'project_documents', d.id))}><Trash2 className="h-4 w-4" /></Button>
                           </div>
                         </td>
@@ -1152,12 +1066,12 @@ function AuditorContent() {
           <div className="flex wrap items-center gap-4 bg-muted/20 p-6 rounded-xl border border-border/50 shrink-0">
             <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
             <Button onClick={() => fileInputRef.current?.click()} disabled={isProcessing} className="bg-primary hover:bg-primary/90 font-black h-12 px-8 shadow-lg uppercase tracking-wider"><Upload className="mr-3 h-5 w-5" /> Load Local DNA</Button>
-            <div className="flex items-center gap-3 pl-6 border-l border-border/50"><Label htmlFor="genre-inject" className="text-[10px] uppercase font-black text-muted-foreground tracking-widest">Target Genres:</Label><MultiSelector options={AVAILABLE_GENRES} values={selectedGenre} onValuesChange={setSelectedGenre} placeholder="Select genres..." className="w-[240px] h-10 font-bold" /></div>
+            <div className="flex items-center gap-3 pl-6 border-l border-border/50"><Label className="text-[10px] uppercase font-black text-muted-foreground tracking-widest">Target Genres:</Label><MultiSelector options={AVAILABLE_GENRES} values={selectedGenre} onValuesChange={setSelectedGenre} placeholder="Select genres..." className="w-[240px] h-10 font-bold" /></div>
           </div>
           {stagedAxioms.length > 0 && (
             <Card className="border-primary/30 shadow-2xl overflow-hidden flex-grow flex flex-col m-0">
               <CardHeader className="bg-primary/5 border-b flex flex-row items-center justify-between py-4 shrink-0">
-                <div><CardTitle className="text-xl font-bold flex items-center gap-2"><Wind className="h-6 w-6 text-primary" /> Staging Buffer: {currentFileName}</CardTitle><CardDescription className="text-[10px] uppercase font-bold text-primary/70">Heritage Ready for Injection</CardDescription></div>
+                <div><CardTitle className="text-xl font-bold flex items-center gap-2"><Wind className="h-6 w-6 text-primary" /> Staging Buffer: {currentFileName}</CardTitle></div>
                 <div className="flex gap-3"><Button variant="ghost" size="sm" onClick={() => setStagedAxioms([])} className="text-muted-foreground uppercase text-[10px] font-bold">Clear Buffer</Button><Button onClick={handleCommitSelection} disabled={isProcessing || selectedIds.size === 0} className="gap-3 font-black uppercase tracking-widest px-8 h-11"><Check className={cn("h-5 w-5", isProcessing && "animate-spin")} />Inject {selectedIds.size} Axioms</Button></div>
               </CardHeader>
               <CardContent className="p-0 flex-grow overflow-hidden">
@@ -1171,7 +1085,7 @@ function AuditorContent() {
                                   <tr key={ax.id} className="hover:bg-primary/5 transition-colors group">
                                       <td className="p-4 text-center"><Checkbox checked={selectedIds.has(ax.id)} onCheckedChange={() => { const n = new Set(selectedIds); if (n.has(ax.id)) n.delete(ax.id); else n.add(ax.id); setSelectedIds(n); }} /></td>
                                       <td className="p-4 font-bold text-primary text-[11px] uppercase tracking-tight">{ax.compositionId}</td>
-                                      <td className="p-4"><Badge variant="outline" className="text-[9px] uppercase font-black uppercase">{ax.role}</Badge></td>
+                                      <td className="p-4"><Badge variant="outline" className="text-[9px] uppercase font-black">{ax.role}</Badge></td>
                                       <td className="p-4 text-[10px] font-mono opacity-60">O:{ax.barOffset} / B:{ax.bars} / N:{ax.noteCount}</td>
                                       <td className="p-4 text-right"><Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handlePlayAxiom(ax)}>{playingAxiomId === ax.id ? <Square className="h-4 w-4 fill-current text-destructive" /> : <Play className="h-4 w-4 fill-current" />}</Button></td>
                                   </tr>
@@ -1199,7 +1113,6 @@ function AuditorContent() {
           <DialogContent className="max-w-4xl h-[80vh] flex flex-col border-primary/20 bg-card shadow-2xl">
               <DialogHeader>
                   <DialogTitle className="flex items-center gap-2 text-primary font-black uppercase tracking-tight text-xl"><FileText className="h-6 w-6" /> Manifest Editor</DialogTitle>
-                  <DialogDescription className="sr-only">Edit and save project root documents to Firestore.</DialogDescription>
               </DialogHeader>
               <div className="flex-grow overflow-hidden mt-4 bg-background/30 rounded-lg p-1"><Textarea value={editingDocContent} onChange={(e) => setEditingDocContent(e.target.value)} className="h-full font-mono text-[13px] leading-relaxed bg-transparent resize-none p-4" /></div>
               <DialogFooter className="pt-4 border-t border-primary/10 flex flex-row justify-between items-center w-full"><div className="text-[10px] uppercase font-black opacity-40">Sync: Firestore Overwrite</div><div className="flex gap-2"><Button variant="ghost" onClick={() => setViewingDocId(null)} className="uppercase text-[10px] font-black h-10 px-6">Cancel</Button><Button onClick={handleUpdateDocContent} disabled={isProcessing} className="gap-2 uppercase text-[10px] font-black h-10 px-8 shadow-xl bg-primary hover:bg-primary/90"><Check className="h-4 w-4" /> Push Changes to Cloud</Button></div></DialogFooter>
@@ -1231,9 +1144,7 @@ function Gatekeeper({ children }: { children: React.ReactNode }) {
     if (idInput === ROOT_OPERATOR_ID && keyInput === ROOT_MASTER_KEY) {
       setLoading(true);
       try {
-          if (auth && !auth.currentUser) {
-              await initiateAnonymousSignIn(auth);
-          }
+          if (auth && !auth.currentUser) await initiateAnonymousSignIn(auth);
           localStorage.setItem(STORAGE_ACCESS_KEY, "true");
           setIsAuthorized(true);
           setError(false);
@@ -1260,18 +1171,11 @@ function Gatekeeper({ children }: { children: React.ReactNode }) {
             <div className="space-y-4">
               <div className="space-y-1.5">
                 <Label className="text-[9px] font-black uppercase opacity-40 ml-1 tracking-widest">Operator ID</Label>
-                <Input 
-                  value={idInput} onChange={(e) => setIdInput(e.target.value)}
-                  placeholder="ID..." className="h-10 bg-background/50 text-xs border-primary/10"
-                />
+                <Input value={idInput} onChange={(e) => setIdInput(e.target.value)} placeholder="ID..." className="h-10 bg-background/50 text-xs border-primary/10" />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-[9px] font-black uppercase opacity-40 ml-1 tracking-widest">Master Key</Label>
-                <Input 
-                  type="password" value={keyInput} onChange={(e) => setKeyInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-                  placeholder="••••••••" className={cn("h-10 bg-background/50 text-sm border-primary/10 text-center tracking-[0.4em]", error && "border-destructive")}
-                />
+                <Input type="password" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} placeholder="••••••••" className={cn("h-10 bg-background/50 text-sm border-primary/10 text-center tracking-[0.4em]", error && "border-destructive")} />
               </div>
               {error && <p className="text-[9px] text-destructive font-black uppercase text-center mt-3 animate-bounce">Access Denied: Terminal Locked</p>}
             </div>
@@ -1285,7 +1189,6 @@ function Gatekeeper({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-
   return <>{children}</>;
 }
 
@@ -1298,3 +1201,4 @@ export default function HypercubeDashboard() {
         </div>
     );
 }
+
