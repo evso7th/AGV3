@@ -1,9 +1,8 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.2.2 — "Full Recovery Patch".
- * #ЗАЧЕМ: Исправление ReferenceError (missing handlers) после рефакторинга.
- * #ЧТО: Восстановление handleFileSelect, handleCommitSelection, handleDeleteTrack и др.
+ * @fileOverview DNA Auditor V7.2.5 — "Stability & Scope Recovery".
+ * #ЗАЧЕМ: Исправление ReferenceError (isPlaying) и восстановление обработчиков Masterpieces.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -303,7 +302,7 @@ function AuditorContent() {
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
-  const { isInitialized, initialize, playRawEvents, stopAllSounds } = useAudioEngine();
+  const { isInitialized, isPlaying, setIsPlaying, initialize, playRawEvents, stopAllSounds } = useAudioEngine();
   
   const axiomsQuery = useMemoFirebase(() => query(collection(db, 'heritage_axioms')), [db]);
   const { data: globalAxioms, isLoading: isDbLoading } = useCollection(axiomsQuery);
@@ -498,7 +497,207 @@ function AuditorContent() {
       return [...licks].sort((a, b) => (a.barOffset || 0) - (b.barOffset || 0));
   };
 
+  const handlePlayPause = useCallback(async () => {
+      setIsPlaying(!isPlaying);
+  }, [isPlaying, setIsPlaying]);
+
+  const handleDeduplicateMasterpieces = async () => {
+    if (!globalMasterpieces || globalMasterpieces.length === 0) return;
+    setIsProcessing(true);
+    try {
+      const seen = new Set<string>();
+      const duplicates: string[] = [];
+      globalMasterpieces.forEach(m => {
+        const key = `${m.seed}_${m.genre}_${m.mood}`;
+        if (seen.has(key)) duplicates.push(m.id);
+        else seen.add(key);
+      });
+      if (duplicates.length > 0) {
+        const batch = writeBatch(db);
+        duplicates.forEach(id => batch.delete(doc(db, 'masterpieces', id)));
+        await batch.commit();
+        toast({ title: "Duplicates Purged", description: `Removed ${duplicates.length} redundant entries.` });
+      } else {
+        toast({ title: "No Duplicates Found" });
+      }
+    } finally { setIsProcessing(false); }
+  };
+
+  const handleDeleteSelectedMasterpieces = async () => {
+    if (selectedMpIds.size === 0) return;
+    setConfirmAction({
+      title: `Delete ${selectedMpIds.size} Masterpieces`,
+      desc: "This action will permanently remove selected likes/finds from the global pool.",
+      action: async () => {
+        setIsProcessing(true);
+        try {
+          const batch = writeBatch(db);
+          selectedMpIds.forEach(id => batch.delete(doc(db, 'masterpieces', id)));
+          await batch.commit();
+          setSelectedMpIds(new Set());
+          toast({ title: "Selection Purged" });
+        } finally { setIsProcessing(false); }
+      }
+    });
+    setConfirmOpen(true);
+  };
+
+  const handleUpdateTrackMetadata = async (oldId: string, newId: string, newGenres: Genre[], newMoods: Mood[], newBpm: number, newKey: string, newScale: string, newTs: string, licks: any[]) => {
+    setIsProcessing(true);
+    try {
+        const batch = writeBatch(db);
+        const newCommonMoods = Array.from(new Set(newMoods.map(m => MOOD_TO_COMMON[m])));
+        licks.forEach(ax => {
+            batch.update(doc(db, 'heritage_axioms', ax.id), {
+                compositionId: newId, genre: newGenres, mood: newMoods, commonMood: newCommonMoods,
+                nativeBpm: newBpm, nativeKey: newKey, nativeScale: newScale, timeSignature: newTs
+            });
+        });
+        await batch.commit();
+        toast({ title: "Track Metadata Updated" });
+    } finally { setIsProcessing(false); setEditingGroupId(null); }
+  };
+
+  const handleSaveAxiomEdits = async () => {
+    if (!editAxiomData) return;
+    setIsProcessing(true);
+    try {
+        const ref = doc(db, 'heritage_axioms', editAxiomData.id);
+        const newMoods = Array.isArray(editAxiomData.mood) ? editAxiomData.mood : [editAxiomData.mood];
+        const newCommons = Array.from(new Set(newMoods.map((m: Mood) => MOOD_TO_COMMON[m] || 'neutral')));
+        await updateDoc(ref, { 
+            role: editAxiomData.role, 
+            narrative: editAxiomData.narrative, 
+            vector: editAxiomData.vector, 
+            mood: newMoods, 
+            commonMood: newCommons, 
+            nativeBpm: editAxiomData.nativeBpm ? parseInt(editAxiomData.nativeBpm) : null,
+            nativeKey: editAxiomData.nativeKey || 'C',
+            nativeScale: editAxiomData.nativeScale || 'dorian',
+            preferredInstrument: editAxiomData.preferredInstrument || null,
+            noteCount: editAxiomData.noteCount || 0,
+            barOffset: editAxiomData.barOffset || 0,
+            bars: editAxiomData.bars || 1
+        });
+        toast({ title: "Axiom Updated" }); setEditingAxiomId(null); setEditAxiomData(null);
+    } catch (e) { toast({ variant: "destructive", title: "Update Failed" }); }
+    finally { setIsProcessing(false); }
+  };
+
+  const handleExportTrack = (compId: string, licks: any[]) => {
+      const cleanLicks = licks.map(({ id, timestamp, ...rest }) => ({ ...rest }));
+      const blob = new Blob([JSON.stringify(cleanLicks, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${compId.replace(/\s+/g, '_')}-axiom.json`; a.click(); URL.revokeObjectURL(url);
+      toast({ title: "DNA Exported" });
+  };
+
+  const handlePushRootToCloud = async () => {
+      setIsProcessing(true);
+      try {
+          // Placeholder for real action
+          toast({ title: "Sync Triggered" });
+      } finally { setIsProcessing(false); }
+  };
+
+  const handleUpdateDocContent = async () => {
+      if (!viewingDocId || !editingDocContent) return;
+      setIsProcessing(true);
+      try {
+          const docRef = doc(db, 'project_documents', viewingDocId);
+          await updateDoc(docRef, { content: editingDocContent, timestamp: serverTimestamp() });
+          toast({ title: "Manifest Updated" }); setViewingDocId(null);
+      } finally { setIsProcessing(false); }
+  };
+
+  const handlePlayAxiom = async (axiom: any) => {
+    if (playingAxiomId === axiom.id) { stopAllSounds(); setPlayingAxiomId(null); return; }
+    if (!isInitialized) await initialize();
+    stopAllSounds();
+    const phrase = decompressCompactPhrase(axiom.phrase);
+    if (phrase.length === 0) return;
+    
+    const minTick = Math.min(...phrase.map(n => n.t));
+    const role = (axiom.role || 'melody').toLowerCase();
+    let channel: any = 'melody';
+    if (role === 'bass') channel = 'bass';
+    else if (role.startsWith('drums')) channel = 'drums';
+    else if (role.includes('piano')) channel = 'pianoAccompaniment';
+    else if (role.includes('accomp')) channel = 'accompaniment';
+
+    const instrument = resolveSemanticTimbre(axiom.preferredInstrument || (channel === 'bass' ? 'bass_jazz_warm' : 'organ_soft_jazz'), 0.5, channel);
+    
+    const events: FractalEvent[] = phrase.map(n => ({
+        type: channel,
+        note: (channel === 'bass' ? 31 : (channel === 'drums' ? 36 : 60)) + (DEGREE_TO_SEMITONE[n.deg] || 0),
+        time: (n.t - minTick) * TICK_TO_BEAT,
+        duration: n.d * TICK_TO_BEAT,
+        weight: 0.8, technique: n.tech as any, dynamics: 'p', phrasing: 'legate'
+    }));
+    
+    playRawEvents(events, { [channel]: instrument }, axiom.nativeBpm || 72);
+    setPlayingAxiomId(axiom.id);
+    
+    const maxDuration = Math.max(...events.map(e => e.time + e.duration));
+    setTimeout(() => {
+        setPlayingAxiomId(prev => prev === axiom.id ? null : prev);
+    }, (maxDuration + 1) * 1000);
+  };
+
   // ───── MEMOS ─────
+
+  const globalStats = useMemo(() => {
+    if (!globalAxioms) return { total: 0, genres: {}, moods: {}, commonMoods: {} };
+    return globalAxioms.reduce((acc, ax) => {
+      acc.total++;
+      const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
+      const moods = Array.isArray(ax.mood) ? ax.mood : [ax.mood];
+      const commons = Array.isArray(ax.commonMood) ? ax.commonMood : [ax.commonMood];
+      genres.forEach(g => { acc.genres[g] = (acc.genres[g] || 0) + 1; });
+      moods.forEach(m => { acc.moods[m] = (acc.moods[m] || 0) + 1; });
+      commons.forEach(cm => { acc.commonMoods[cm] = (acc.commonMoods[cm] || 0) + 1; });
+      return acc;
+    }, { total: 0, genres: {} as Record<string, number>, moods: {} as Record<string, number>, commonMoods: {} as Record<string, number> });
+  }, [globalAxioms]);
+
+  const groupedAxioms = useMemo(() => {
+    if (!globalAxioms) return [];
+    const groups = globalAxioms.reduce((acc, ax) => {
+      const id = ax.compositionId || "Unknown_Track";
+      if (!acc[id]) acc[id] = [];
+      acc[id].push(ax);
+      return acc;
+    }, {} as Record<string, any[]>);
+
+    return Object.entries(groups)
+      .filter(([id, licks]) => {
+        const searchLower = explorerSearch.toLowerCase();
+        const matchesName = id.toLowerCase().includes(searchLower);
+        const matchesUid = licks.some(ax => ax.id.toLowerCase().includes(searchLower));
+        const matchesSearch = matchesName || matchesUid;
+        
+        const firstLick = licks[0];
+        const lickGenres = Array.isArray(firstLick.genre) ? firstLick.genre : [firstLick.genre];
+        const lickMoods = Array.isArray(firstLick.mood) ? firstLick.mood : [firstLick.mood];
+        const matchesGenre = selectedFilterGenres.length === 0 || selectedFilterGenres.some(g => lickGenres.includes(g));
+        const matchesMood = selectedFilterMoods.length === 0 || selectedFilterMoods.some(m => lickMoods.includes(m));
+        return matchesSearch && matchesGenre && matchesMood;
+      })
+      .sort(([a], [b]) => a.localeCompare(b));
+  }, [globalAxioms, explorerSearch, selectedFilterGenres, selectedFilterMoods]);
+
+  const radarData = useMemo(() => {
+    if (!globalAxioms) return [];
+    return Object.keys(DYNASTY_CONFIG).map(dynasty => {
+        const relatedAxioms = globalAxioms.filter(ax => ax.tags?.includes(dynasty));
+        const count = relatedAxioms.length;
+        const vector = relatedAxioms.reduce((acc, ax) => {
+            acc.t += ax.vector?.t || 0; acc.b += ax.vector?.b || 0; acc.e += ax.vector?.e || 0; acc.h += ax.vector?.h || 0;
+            return acc;
+        }, { t: 0, b: 0, e: 0, h: 0 });
+        if (count > 0) { vector.t /= count; vector.b /= count; vector.e /= count; vector.h /= count; }
+        return { id: dynasty, label: DYNASTY_CONFIG[dynasty].label, color: DYNASTY_CONFIG[dynasty].color, count, vector };
+    }).sort((a, b) => b.count - a.count);
+  }, [globalAxioms]);
 
   const masterpieceStats = useMemo(() => {
       if (!globalMasterpieces) return { total: 0, userLikes: 0, arbiterFinds: 0 };
@@ -539,23 +738,7 @@ function AuditorContent() {
       return Object.entries(latest.locales).map(([label, value]) => ({ name: label, value })).sort((a,b) => (b.value as number) - (a.value as number));
   }, [telemetryData]);
 
-  const radarData = useMemo(() => {
-    if (!globalAxioms) return [];
-    return Object.keys(DYNASTY_CONFIG).map(dynasty => {
-        const relatedAxioms = globalAxioms.filter(ax => ax.tags?.includes(dynasty));
-        const count = relatedAxioms.length;
-        const vector = relatedAxioms.reduce((acc, ax) => {
-            acc.t += ax.vector?.t || 0; acc.b += ax.vector?.b || 0; acc.e += ax.vector?.e || 0; acc.h += ax.vector?.h || 0;
-            return acc;
-        }, { t: 0, b: 0, e: 0, h: 0 });
-        if (count > 0) { vector.t /= count; vector.b /= count; vector.e /= count; vector.h /= count; }
-        return { id: dynasty, label: DYNASTY_CONFIG[dynasty].label, color: DYNASTY_CONFIG[dynasty].color, count, vector };
-    }).sort((a, b) => b.count - a.count);
-  }, [globalAxioms]);
-
-  const handlePlayPause = useCallback(async () => {
-      setIsPlayingState(!isPlaying);
-  }, [isPlaying]);
+  const filtersActive = explorerSearch || selectedFilterGenres.length > 0 || selectedFilterMoods.length > 0;
 
   return (
     <div className="max-w-6xl mx-auto w-full space-y-8 flex-grow flex flex-col">
@@ -567,7 +750,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.2</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.5</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => toast({ title: "Operation Restricted" })} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Sync Registry</Button>
@@ -920,12 +1103,12 @@ function AuditorContent() {
                               </SelectContent>
                           </Select>
                           
-                          <Button 
-                            variant="outline" size="icon" title="Sort by Date" className="h-9 w-9 bg-background/50 border-primary/10"
+                          <button 
+                            title="Sort by Date" className="h-9 w-9 flex items-center justify-center rounded border border-primary/10 bg-background/50 hover:bg-muted transition-colors"
                             onClick={() => setMpSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
                           >
                               <ArrowUpDown className={cn("h-4 w-4 transition-transform", mpSortOrder === 'asc' && "rotate-180")} />
-                          </Button>
+                          </button>
 
                           <div className="w-[1px] h-6 bg-white/10 mx-1" />
 
@@ -1049,7 +1232,7 @@ function AuditorContent() {
           <div className="flex wrap items-center gap-4 bg-muted/20 p-6 rounded-xl border border-border/50 shrink-0">
             <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
             <Button onClick={() => fileInputRef.current?.click()} disabled={isProcessing} className="bg-primary hover:bg-primary/90 font-black h-12 px-8 shadow-lg uppercase tracking-wider"><Upload className="mr-3 h-5 w-5" /> Load Local DNA</Button>
-            <div className="flex items-center gap-3 pl-6 border-l border-border/50"><Label className="text-[10px] uppercase font-black text-muted-foreground tracking-widest">Target Genres:</Label><MultiSelector options={AVAILABLE_GENRES} values={selectedGenre} onValuesChange={setSelectedGenre} placeholder="Select genres..." className="w-[240px] h-10 font-bold" /></div>
+            <div className="flex items-center gap-3 pl-6 border-l border-border/50"><Label htmlFor="genre-inject" className="text-[10px] uppercase font-black text-muted-foreground tracking-widest">Target Genres:</Label><MultiSelector options={AVAILABLE_GENRES} values={selectedGenre} onValuesChange={setSelectedGenre} placeholder="Select genres..." className="w-[240px] h-10 font-bold" /></div>
           </div>
           {stagedAxioms.length > 0 && (
             <Card className="border-primary/30 shadow-2xl overflow-hidden flex-grow flex flex-col m-0">
