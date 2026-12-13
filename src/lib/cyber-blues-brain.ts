@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V43.3 — "Scope Security Protocol".
- * #ЗАЧЕМ: Исправление ReferenceError (instrumentOverrides) и завершение Shadow Ensemble.
+ * @fileOverview Cyber Blues Brain V43.4 — "Atmospheric Drive Integration".
+ * #ЗАЧЕМ: Активация SFX и Sparkles согласно ТЗ. Вероятность 0.5, упор на эффекты (лазеры).
  */
 
 import type {
@@ -325,7 +325,7 @@ export class CyberBluesBrain {
     if (hints.bass) {
         const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : [];
         const gBass = this.renderHeavyRiffBass(resChord, epoch, tension);
-        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues');
+        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
         events.push(...finalBass);
         instrumentOverrides.bass = resolveSemanticTimbre('bass_rock_pick', tension, 'bass', 'cyber_blues');
     }
@@ -340,6 +340,9 @@ export class CyberBluesBrain {
         events.push(...mEvents);
         instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument || 'guitar_muffLead', tension, 'melody', 'cyber_blues');
     }
+
+    // #ЗАЧЕМ: Активация атмосферного слоя.
+    events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     return {
         events, tension, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
@@ -436,12 +439,22 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
-      if (this.random.next() < 0.3) { 
-          events.push({ 
-            type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
-            dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing, params: { category: 'all' } 
+      
+      // SFX: 50% probability
+      if (this.random.next() < 0.50) {
+          events.push({
+              type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+              params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
           });
       }
+
+      // Sparkles: 50% probability
+      if (this.random.next() < 0.50) {
+          events.push({
+              type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
+          });
+      }
+      
       return events;
   }
 
