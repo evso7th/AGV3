@@ -1,8 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V95.0 — "Background Resilience Protocol".
- * #ЗАЧЕМ: Восстановление стабильной игры в фоновой вкладке на мобильных устройствах.
- * #ЧТО: 1. Адаптивный Lookahead (1.8с в фоне).
- *       2. Вызов poke() для ре-активации аудио-моста.
+ * @fileOverview Audio Engine Context V97.0 — "Final Lifecycle Stability".
+ * #ЗАЧЕМ: Исправление 404 и стабилизация повторной инициализации AudioContext.
  */
 'use client';
 
@@ -24,11 +22,18 @@ import { GUITAR_LOUDNESS_TRIM_DB } from '@/lib/guitar-loudness';
 import { loadDnaCache, saveDnaCache } from '@/lib/dna-cache';
 import { BroadcastEngine } from '@/lib/broadcast-engine';
 import { backgroundMediaService } from '@/lib/background-media-service';
-import { buildMultiInstrument, type InstrumentAPI, setGlobalVoiceLimit, globalAllNotesOff, collectExpiredVoices } from '@/lib/instrument-factory';
+import { 
+    buildMultiInstrument, 
+    type InstrumentAPI, 
+    setGlobalVoiceLimit, 
+    globalAllNotesOff, 
+    collectExpiredVoices,
+    globalPurge
+} from '@/lib/instrument-factory';
 import type { FractalEvent } from '@/types/fractal';
 import { collection, getDocs, query } from 'firebase/firestore';
-import { useFirestore, useAuth } from '@/firebase/provider';
-import { V2_PRESETS, V1_TO_V2_PRESET_MAP } from '@/lib/presets-v2';
+import { useFirestore } from '@/firebase/provider';
+import { V1_TO_V2_PRESET_MAP } from '@/lib/presets-v2';
 import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
 
@@ -107,7 +112,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const [tension, setTension] = useState(0.5);
 
   const [voiceLimit, setVoiceLimitState] = useState<number>(64);
-  const voiceLimitRef = useRef(voiceLimit);
+  const voiceLimitRef = useRef(64);
   
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -143,7 +148,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const initializationInFlightRef = useRef(false);
   const workerRef = useRef<Worker | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const garbageCollectorIntervalRef = useRef<any>(null);
   const settingsRef = useRef<WorkerSettings | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
@@ -271,6 +275,13 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   }, []);
 
   const handleTogglePlay = useCallback(async (playing: boolean) => {
+      if (playing) {
+          if (!isInitialized) {
+              const success = await initialize();
+              if (!success) return;
+          }
+      }
+
       const context = audioContextRef.current; if (!context || !workerRef.current) return;
       
       if (playing) { 
@@ -292,7 +303,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               broadcastEngineRef.current.start();
               setIsBroadcastActive(true);
           } else if (broadcastEngineRef.current) {
-              broadcastEngineRef.current.poke(); // #ЗАЧЕМ: Ре-активация моста жестом
+              broadcastEngineRef.current.poke();
           }
 
           stopAllSounds(); 
@@ -318,7 +329,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               setIsBroadcastActive(false);
           }
       }
-  }, [stopAllSounds, triggerStreamPulse]);
+  }, [isInitialized, initialize, stopAllSounds, triggerStreamPulse]);
 
   const setCalibrationGain = useCallback((key: string, val: number) => {
       setCalibrationGains(prev => {
@@ -449,33 +460,30 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   const initialize = useCallback(async () => {
     if (isInitialized || initializationInFlightRef.current) return true;
+    
+    if (audioContextRef.current && audioContextRef.current.state === 'closed') {
+        audioContextRef.current = null;
+    }
+
     initializationInFlightRef.current = true; setIsInitializing(true);
     try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        audioContextRef.current = new AudioCtx({ latencyHint: 'playback' });
+        if (!audioContextRef.current) {
+            audioContextRef.current = new AudioCtx({ latencyHint: 'playback' });
+        }
+        
         const context = audioContextRef.current!; 
         
         if (context.state === 'suspended') await context.resume();
 
         context.onstatechange = () => {
-            console.log(`[AudioEngine] Context state changed to: ${context.state}`);
             if ((context.state === 'suspended' || (context.state as string) === 'interrupted') && isPlayingRef.current) {
-                console.warn('[AudioEngine] Auto-resuming suspended AudioContext in background...');
-                context.resume().catch((err) => {
-                    console.error('[AudioEngine] Failed to resume AudioContext automatically:', err);
-                });
+                context.resume().catch(() => {});
             }
         };
 
         setGlobalVoiceLimit(voiceLimit);
 
-        if (garbageCollectorIntervalRef.current) clearInterval(garbageCollectorIntervalRef.current);
-        garbageCollectorIntervalRef.current = setInterval(() => {
-            if (audioContextRef.current) {
-                collectExpiredVoices(audioContextRef.current.currentTime);
-            }
-        }, 100);
-        
         masterGainNodeRef.current = context.createGain(); 
         samplersMasterGainRef.current = context.createGain(); 
         speakerGainNodeRef.current = context.createGain();
@@ -569,7 +577,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
 
-                // #ЗАЧЕМ: Адаптивное планирование для выживания в фоне (ПЛАН №3806).
                 const isBackground = typeof document !== 'undefined' && document.hidden;
                 const lookahead = isBackground ? 1.8 : 0.8; 
                 const minTolerance = isBackground ? 0.35 : 0.25;
@@ -603,10 +610,36 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, triggerVinyl, dnaSourcePreference, scheduleEvents, voiceLimit, stopAllSounds]);
 
   useEffect(() => {
+    if (isPlaying && isInitialized) {
+        const interval = setInterval(() => {
+            if (audioContextRef.current) {
+                collectExpiredVoices(audioContextRef.current.currentTime);
+            }
+        }, 100);
+        return () => clearInterval(interval);
+    }
+  }, [isPlaying, isInitialized]);
+
+  useEffect(() => {
     return () => {
         if (workerRef.current) workerRef.current.terminate();
-        if (audioContextRef.current) audioContextRef.current.close();
-        if (garbageCollectorIntervalRef.current) clearInterval(garbageCollectorIntervalRef.current);
+        
+        [
+          drumMachineRef, foundryDrumMachineRef,
+          blackGuitarSamplerRef, telecasterSamplerRef, darkTelecasterSamplerRef, iCs80SamplerRef,
+          accompanimentManagerV2Ref, melodyManagerV2Ref, bassManagerV2Ref,
+          harmonyManagerRef, pianoAccompanimentManagerRef,
+          sparklePlayerRef, sfxSynthManagerRef
+        ].forEach(ref => {
+          if (ref.current && (ref.current as any).dispose) (ref.current as any).dispose();
+        });
+
+        globalPurge(); 
+
+        if (audioContextRef.current) {
+            audioContextRef.current.close().catch(() => {});
+            audioContextRef.current = null;
+        }
         backgroundMediaService.disable();
         backgroundMediaService.releaseWakeLock();
     };
@@ -649,12 +682,36 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       stopRecording: () => { if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') { mediaRecorderRef.current.stop(); setIsRecordingState(false); } },
       toggleBroadcast: toggleBroadcastCallback, triggerVinyl,
       playRawEvents: (ev: any, h: any, t: any) => { if(audioContextRef.current) scheduleEvents(ev, audioContextRef.current.currentTime + 0.1, t || 72, 0, 144, h); },
-      stopAllSounds, startPreview: async (p: any, t: any, l: any) => { if (!isInitialized) await initialize(); loopingRef.current = l; setIsPreviewPlaying(true); const pi = await buildMultiInstrument(audioContextRef.current!, { type: t, preset: p, output: masterGainNodeRef.current! }); previewInstrumentRef.current = pi; const ss = () => { const n = audioContextRef.current!.currentTime + 0.1; [{m:60,t:0,d:0.5},{m:64,t:0.5,d:0.5},{m:67,t:1,d:1},{m:72,t:2,d:2}].forEach(note => { pi.noteOn(note.m, n + note.t, 0.8, note.d); }); if (loopingRef.current) previewTimeoutRef.current = setTimeout(ss, 4000); else previewTimeoutRef.current = setTimeout(() => setIsPreviewPlaying(false), 4000); }; ss(); }, stopPreview: () => { if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current); if (previewInstrumentRef.current) { previewInstrumentRef.current.allNotesOff(); previewInstrumentRef.current.disconnect(); previewInstrumentRef.current = null; } setIsPreviewPlaying(false); }, updatePreviewPreset: (p: any) => { previewInstrumentRef.current?.setPreset(p); }, togglePreviewLoop: () => { loopingRef.current = !loopingRef.current; setIsPreviewLooping(loopingRef.current); }
+      stopAllSounds, 
+      startPreview: async (p: any, t: any, l: any) => { 
+          if (!isInitialized) await initialize(); 
+          loopingRef.current = l; 
+          setIsPreviewPlaying(true); 
+          const pi = await buildMultiInstrument(audioContextRef.current!, { type: t, preset: p, output: masterGainNodeRef.current! }); 
+          previewInstrumentRef.current = pi; 
+          const ss = () => { 
+              if (!previewInstrumentRef.current) return;
+              const n = audioContextRef.current!.currentTime + 0.1; 
+              [{m:60,t:0,d:0.5},{m:64,t:0.5,d:0.5},{m:67,t:1,d:1},{m:72,t:2,d:2}].forEach(note => { pi.noteOn(note.m, n + note.t, 0.8, note.d); }); 
+              if (loopingRef.current) previewTimeoutRef.current = setTimeout(ss, 4000); 
+              else previewTimeoutRef.current = setTimeout(() => setIsPreviewPlaying(false), 4000); 
+          }; ss(); 
+      }, 
+      stopPreview: () => { 
+          if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current); 
+          if (previewInstrumentRef.current) { 
+              previewInstrumentRef.current.allNotesOff(); 
+              previewInstrumentRef.current.dispose(); 
+              previewInstrumentRef.current = null; 
+          } setIsPreviewPlaying(false); 
+      }, 
+      updatePreviewPreset: (p: any) => { previewInstrumentRef.current?.setPreset(p); }, 
+      togglePreviewLoop: () => { loopingRef.current = !loopingRef.current; setIsPreviewLooping(loopingRef.current); }
   }), [
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, availableCompositions, initialize, voiceLimit, setVoiceLimit, handleTogglePlay, refreshCloudAxioms,
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,
       stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
-      dnaSourcePreference, setDnaSourcePreference
+      dnaSourcePreference, setDnaSourcePreference, isPreviewPlaying, isPreviewLooping, startPreview, stopPreview
   ]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;

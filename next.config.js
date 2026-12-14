@@ -2,12 +2,12 @@
 const withPWA = require('next-pwa')({
   dest: 'public',
   register: true,
-  skipWaiting: false, // Changed to false to support update prompts
+  skipWaiting: true,
   disable: process.env.NODE_ENV === 'development'
 });
 
 const nextConfig = {
-  output: 'export',
+  // Removed output: 'export' to prevent 404 issues in development/hosted environments
   typescript: {
     ignoreBuildErrors: true,
   },
@@ -19,4 +19,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+module.exports = withPWA(nextConfig);

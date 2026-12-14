@@ -1,9 +1,8 @@
 /**
- * @fileOverview Центральная фабрика инструментов V27.6 — "Absolute Priority Reform".
- * @version V27.6
+ * @fileOverview Центральная фабрика инструментов V27.8 — "Memory & SSR Resilience".
+ * @version V27.8
  * 
- * #ЗАЧЕМ: Защита мелодии от обрезания хвостов и расчистка "стены звука" аккомпанемента.
- * #ЧТО: ПЛАН №4551. Мелодия и Ударные — уровень 3 (MAX). Аккомпанемент и Пианино — уровень 1.
+ * #ЗАЧЕМ: Реализация плана №3805 (Этап 1) + Защита от ReferenceError на сервере.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -33,7 +32,6 @@ export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 64;
 
-// #ЗАЧЕМ: ПЛАН №4602. Увеличение времени затухания до 100мс для естественного растворения.
 const STEAL_FADE_SEC = 0.1; 
 const TEXTURE_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
@@ -50,7 +48,6 @@ const ENABLE_FILTER_LFO = true;
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.5, organ: 1.0, synth: 4.5, bass: 2.5 };
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 4.0, organ: 0.6, synth: 4.0, bass: 1.5 };
 
-// #ЗАЧЕМ: ПЛАН №4551. Новая иерархия выживания.
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
   'sparkles': 0,
@@ -89,6 +86,7 @@ const normalizeRole = (r?: string | null) => (r ? (ROLE_ALIASES[r] ?? r) : null)
 // ───── DSP HELPERS ─────
 
 const curveCache = new Map<string, Float32Array>();
+const MAX_CURVES = 64; 
 const DRIVE_REF_LEVEL = 0.45;
 
 const shapeAt = (type: string, x: number, k: number) => {
@@ -101,6 +99,11 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
     const key = `${type}:${q}:v27`;
     const hit = curveCache.get(key); if (hit) return hit;
     
+    if (curveCache.size >= MAX_CURVES) {
+        const first = curveCache.keys().next().value;
+        if (first) curveCache.delete(first);
+    }
+
     const n = 4096, c = new Float32Array(n);
     const k = type === 'muff' ? 1 + q * 6 : q * 4;
     const refOut = shapeAt(type, DRIVE_REF_LEVEL, k);
@@ -143,9 +146,13 @@ export const hardKill = (v: VoiceRecord | any) => {
   if (v.nodes) {
     v.nodes.forEach((n: AudioNode) => {
       try {
-        if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
-          n.onended = null; 
-          n.stop(); 
+        // SSR Safe check for browser-only classes
+        const isOsc = typeof window !== 'undefined' && n instanceof OscillatorNode;
+        const isBuf = typeof window !== 'undefined' && n instanceof AudioBufferSourceNode;
+        
+        if (isOsc || isBuf) { 
+          (n as any).onended = null; 
+          (n as any).stop(); 
         }
         n.disconnect();
       } catch (e) {}
@@ -175,6 +182,12 @@ export const globalAllNotesOff = () => {
   fadingVoices.clear();
 };
 
+export const globalPurge = () => {
+    globalAllNotesOff();
+    curveCache.clear();
+    instrumentCounter = 0;
+};
+
 export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) => {
   if (!voiceRecord || voiceRecord.disposed) return;
   voiceRecord.disposed = true;
@@ -196,7 +209,6 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
     const cur = g.value;
     g.cancelScheduledValues(t);
     g.setValueAtTime(cur, t);
-    // #ЗАЧЕМ: ПЛАН №4601. Естественное затухание при краже голосов.
     g.exponentialRampToValueAtTime(0.0001, stopAt);
   } catch (e) { 
     hardKill(voiceRecord); 
@@ -205,16 +217,17 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
   
   voiceRecord.nodes?.forEach((n: AudioNode) => {
     try {
-      if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
-        n.onended = null; 
-        n.stop(stopAt + 0.002); 
+      const isOsc = typeof window !== 'undefined' && n instanceof OscillatorNode;
+      const isBuf = typeof window !== 'undefined' && n instanceof AudioBufferSourceNode;
+      if (isOsc || isBuf) { 
+        (n as any).onended = null; 
+        (n as any).stop(stopAt + 0.002); 
       }
     } catch (e) {}
   });
   
   voiceRecord.hardStopTime = stopAt + 0.005;
   fadingVoices.add(voiceRecord);
-  setTimeout(() => hardKill(voiceRecord), STEAL_FADE_SEC * 1000 + 50);
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
