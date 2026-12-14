@@ -1,8 +1,11 @@
 /**
- * @fileOverview Центральная фабрика инструментов V27.8 — "Memory & SSR Resilience".
- * @version V27.8
+ * @fileOverview Центральная фабрика инструментов V28.1 — "SSR & Memory Integrity".
+ * @version V28.1
  * 
- * #ЗАЧЕМ: Реализация плана №3805 (Этап 1) + Защита от ReferenceError на сервере.
+ * #ЗАЧЕМ: Реализация плана №3805 (Этап 1).
+ * - Полная изоляция от SSR (защита от ReferenceError на сервере).
+ * - Глобальная зачистка реестра голосов (globalPurge).
+ * - Ограничение кэша кривых (LRU/FIFO 64).
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -28,6 +31,7 @@ type VoiceRecord = {
 
 // ───── GLOBAL STATE & LIMITS ─────
 
+// Множества экспортируются для внешнего аудита, но управляются внутри
 export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 64;
@@ -42,7 +46,6 @@ const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 
 const ENABLE_ROLE_BALANCE = true;
 const ENABLE_RELEASE_CAP = true;
-const ENABLE_NON_BASS_REVERB = false; 
 const ENABLE_FILTER_LFO = true;
 
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.5, organ: 1.0, synth: 4.5, bass: 2.5 };
@@ -96,7 +99,7 @@ const shapeAt = (type: string, x: number, k: number) => {
 
 const getDriveCurve = (type: string, amount: number): Float32Array => {
     const q = Math.round(amount * 100) / 100;
-    const key = `${type}:${q}:v27`;
+    const key = `${type}:${q}:v28`;
     const hit = curveCache.get(key); if (hit) return hit;
     
     if (curveCache.size >= MAX_CURVES) {
@@ -133,26 +136,33 @@ const getReverbIR = (ctx: AudioContext): AudioBuffer => {
 
 // ───── PURGE & CLEANUP ─────
 
+/**
+ * #ЗАЧЕМ: Жесткое удаление голоса с очисткой всех ссылок.
+ * Добавлены SSR guards для безопасного вызова в любых условиях.
+ */
 export const hardKill = (v: VoiceRecord | any) => {
   if (!v || v.hardKilled) return;
   v.hardKilled = true;
   
+  // 1. Разрыв связей AudioParam (LFO, etc.)
   if (v.paramLinks) {
     v.paramLinks.forEach((link: ParamLink) => {
       try { link.src.disconnect(link.param); } catch (e) {}
     });
   }
 
+  // 2. Остановка и отключение узлов
   if (v.nodes) {
-    v.nodes.forEach((n: AudioNode) => {
+    const isBrowser = typeof window !== 'undefined';
+    v.nodes.forEach((n: any) => {
       try {
-        // SSR Safe check for browser-only classes
-        const isOsc = typeof window !== 'undefined' && n instanceof OscillatorNode;
-        const isBuf = typeof window !== 'undefined' && n instanceof AudioBufferSourceNode;
-        
-        if (isOsc || isBuf) { 
-          (n as any).onended = null; 
-          (n as any).stop(); 
+        if (isBrowser) {
+          // Используем строковые проверки для OscillatorNode и AudioBufferSourceNode
+          const cName = n.constructor?.name;
+          if (cName === 'OscillatorNode' || cName === 'AudioBufferSourceNode') {
+            n.onended = null;
+            n.stop();
+          }
         }
         n.disconnect();
       } catch (e) {}
@@ -173,21 +183,29 @@ export const setGlobalVoiceLimit = (limit: number) => {
   if (isFinite(limit) && limit > 0) globalVoiceLimit = limit;
 };
 
+/**
+ * #ЗАЧЕМ: Полная зачистка всех активных и гаснущих голосов.
+ */
 export const globalAllNotesOff = () => {
+  // Копируем множества перед итерацией, так как hardKill удаляет из них
   const active = Array.from(globalActiveVoices);
   const fading = Array.from(fadingVoices);
   active.forEach(v => hardKill(v));
   fading.forEach(v => hardKill(v));
-  globalActiveVoices.clear();
-  fadingVoices.clear();
 };
 
+/**
+ * #ЗАЧЕМ: Сброс фабрики в исходное состояние (при unmount).
+ */
 export const globalPurge = () => {
     globalAllNotesOff();
     curveCache.clear();
     instrumentCounter = 0;
 };
 
+/**
+ * #ЗАЧЕМ: Мягкое вытеснение голоса (Voice Stealing) с фейд-аутом 100мс.
+ */
 export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) => {
   if (!voiceRecord || voiceRecord.disposed) return;
   voiceRecord.disposed = true;
@@ -196,7 +214,7 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
   const gain: GainNode | null = voiceRecord.voiceState?.node ?? null;
   const ctx: AudioContext | null = voiceRecord.ctx ?? null;
   
-  if (immediate || !gain || !ctx) { 
+  if (immediate || !gain || !ctx || ctx.state === 'closed') { 
     hardKill(voiceRecord); 
     return; 
   }
@@ -215,31 +233,44 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
     return; 
   }
   
-  voiceRecord.nodes?.forEach((n: AudioNode) => {
+  voiceRecord.nodes?.forEach((n: any) => {
     try {
-      const isOsc = typeof window !== 'undefined' && n instanceof OscillatorNode;
-      const isBuf = typeof window !== 'undefined' && n instanceof AudioBufferSourceNode;
-      if (isOsc || isBuf) { 
-        (n as any).onended = null; 
-        (n as any).stop(stopAt + 0.002); 
+      const cName = n.constructor?.name;
+      if (cName === 'OscillatorNode' || cName === 'AudioBufferSourceNode') { 
+        n.onended = null; 
+        n.stop(stopAt + 0.005); 
       }
     } catch (e) {}
   });
   
-  voiceRecord.hardStopTime = stopAt + 0.005;
+  voiceRecord.hardStopTime = stopAt + 0.01;
   fadingVoices.add(voiceRecord);
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  for (const v of fadingVoices) if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
-  for (const voice of globalActiveVoices) if (voice.expirationTime < audioCtxTime || voice.disposed) deepCleanup(voice, true);
+  // 1. Собираем те, чье время фейда истекло
+  const fading = Array.from(fadingVoices);
+  for (const v of fading) {
+    if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
+  }
+
+  // 2. Собираем те, чья длительность (duration + release) вышла
+  const active = Array.from(globalActiveVoices);
+  for (const voice of active) {
+    if (voice.expirationTime < audioCtxTime || voice.disposed) {
+      deepCleanup(voice, true);
+    }
+  }
 };
 
 export const enforceVoiceLimit = () => {
   if (globalActiveVoices.size <= globalVoiceLimit) return;
   const toKillCount = globalActiveVoices.size - globalVoiceLimit;
+  
+  // Создаем массив только из живых, чтобы не сортировать лишнее
   const allVoices = Array.from(globalActiveVoices).filter(v => !v.disposed);
   
+  // Сортировка O(N log N) - в идеале заменить на приоритетную очередь
   allVoices.sort((a, b) => {
     const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
     const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
@@ -302,7 +333,7 @@ const createIndependentVoice = (
 
   const voiceGain = ctx.createGain();
   const nodes: AudioNode[] = [voiceGain];
-  const paramLinks: { src: AudioNode; param: AudioParam }[] = [];
+  const paramLinks: ParamLink[] = [];
 
   const MIN_EVENT = 0.002;
   const dur = Math.max(duration, 0.02);
@@ -321,7 +352,7 @@ const createIndependentVoice = (
   const level = clamp(peak * roleMult, 0, 1.5);
 
   const oscs: OscillatorNode[] = [];
-  let primarySource: OscillatorNode | null = null;
+  let primarySource: any = null;
 
   if (type === 'guitar') {
     const osc = ctx.createOscillator();
@@ -397,11 +428,13 @@ const createIndependentVoice = (
   voiceGain.gain.setTargetAtTime(0.0001, releaseStart, releaseTau);
 
   const record: VoiceRecord = {
-    nodes, paramLinks: [], voiceState: { node: voiceGain, startTime: now },
+    nodes, paramLinks, voiceState: { node: voiceGain, startTime: now },
     disposed: false, type, role: balanceKey, instrumentId, expirationTime, ctx
   };
 
-  if (primarySource) primarySource.onended = () => deepCleanup(record, true);
+  if (primarySource) {
+    primarySource.onended = () => deepCleanup(record, true);
+  }
 
   globalActiveVoices.add(record);
   return record; 
@@ -477,6 +510,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   const mudCut = ctx.createBiquadFilter(); mudCut.type = 'peaking';
 
   const applyTone = (p: any) => {
+    if (destroyed) return;
     const now = ctx.currentTime;
     mudCut.frequency.setTargetAtTime(type === 'bass' ? 220 : 280, now, 0.03);
     mudCut.gain.setTargetAtTime(type === 'bass' ? -2.5 : -4.5, now, 0.03);
@@ -494,7 +528,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   return {
     get preset() { return currentPreset; },
     noteOn: (midi, when = ctx.currentTime, velocity = 1.0, duration = 1.0, params = null) => {
-      if (destroyed) return;
+      if (destroyed || !ctx || ctx.state === 'closed') return;
       const noteSeed = hash32(instSeed, noteCounter++, midi, params?.tick ?? 0);
       const rand = mulberry32(noteSeed);
       createIndependentVoice(ctx, type, currentPreset, instrumentGain, midi, when, velocity, duration,
@@ -502,10 +536,35 @@ export async function buildMultiInstrument(ctx: AudioContext, {
         { rand });
     },
     allNotesOff: () => killOwn(false),
-    setPreset: (p) => { currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.7, ctx.currentTime, 0.05); applyTone(p); },
-    setVolume: (v) => instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02),
-    dispose: () => { destroyed = true; killOwn(true); [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); currentOut = null as any; },
-    disconnect: () => { [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); },
-    connect: (dest) => { if (destroyed || !dest) return; currentOut = dest; panner.connect(dest); }
+    setPreset: (p) => { 
+        if (destroyed) return;
+        currentPreset = { ...p }; 
+        instrumentGain.gain.setTargetAtTime(p.volume ?? 0.7, ctx.currentTime, 0.05); 
+        applyTone(p); 
+    },
+    setVolume: (v) => {
+        if (destroyed) return;
+        instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02);
+    },
+    dispose: () => { 
+        destroyed = true; 
+        killOwn(true); 
+        try {
+            [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); 
+        } catch (e) {}
+        currentOut = null as any; 
+    },
+    disconnect: () => { 
+        try {
+            [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); 
+        } catch (e) {}
+    },
+    connect: (dest) => { 
+        if (destroyed || !dest) return; 
+        currentOut = dest; 
+        try {
+            panner.connect(dest); 
+        } catch (e) {}
+    }
   };
 }
