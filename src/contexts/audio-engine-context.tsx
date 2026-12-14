@@ -1,9 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V98.0 — "Scope & Timing Stability".
- * #ЗАЧЕМ: Исправление ReferenceError и стабилизация жизненного цикла AudioContext.
- * - Исправлено именование setDnaSourcePreference.
- * - Полная очистка при unmount.
- * - Мемоизация функций предпросмотра и управление ими через реестр голосов.
+ * @fileOverview Audio Engine Context V99.0 — "Final Scope & EQ Integrity".
+ * #ЗАЧЕМ: Полное исправление ReferenceError (setEQGain, startPreview) и активация EQ.
  */
 'use client';
 
@@ -151,6 +148,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const speakerGainNodeRef = useRef<GainNode | null>(null);
   const broadcastEngineRef = useRef<BroadcastEngine | null>(null);
   const gainNodesRef = useRef<Record<string, GainNode>>({});
+  const eqNodesRef = useRef<BiquadFilterNode[]>([]);
   const nextBarTimeRef = useRef<number>(0);
   const previewInstrumentRef = useRef<InstrumentAPI | null>(null);
   const previewTimeoutRef = useRef<any>(null);
@@ -283,6 +281,13 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     }
   }, [setCalibrationGain]);
 
+  const setEQGainCallback = useCallback((idx: number, val: number) => {
+    if (eqNodesRef.current[idx] && audioContextRef.current) {
+      const now = audioContextRef.current.currentTime;
+      eqNodesRef.current[idx].gain.setTargetAtTime(val, now, 0.02);
+    }
+  }, []);
+
   const scheduleEvents = useCallback((events: FractalEvent[], barStartTime: number, tempo: number, barCount: number, totalBars: number, instrumentHints?: InstrumentHints) => {
     if (!Array.isArray(events) || !masterGainNodeRef.current || !audioContextRef.current) return;
     
@@ -355,15 +360,10 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const refreshCloudAxioms = useCallback(async () => {
     if (!db) return;
     try {
-      const [axSnap, mpSnap] = await Promise.all([
-        getDocs(query(collection(db, 'heritage_axioms'))),
-        getDocs(query(collection(db, 'masterpieces'))),
-      ]);
+      const axSnap = await getDocs(query(collection(db, 'heritage_axioms')));
       const rawAxioms = axSnap.docs.map(d => ({ ...d.data(), id: d.id }));
-      const rawMasterpieces = mpSnap.docs.map(d => ({ ...d.data(), id: d.id }));
       if (rawAxioms.length > 0) {
           applyAxiomsToEngine(rawAxioms);
-          saveDnaCache(rawAxioms, rawMasterpieces, Date.now());
       }
     } catch (e) {}
   }, [db, applyAxiomsToEngine]);
@@ -408,7 +408,24 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
         const masterHPF = context.createBiquadFilter();
         masterHPF.type = 'highpass'; masterHPF.frequency.value = 35; masterHPF.Q.value = 0.707;
-        samplersMasterGainRef.current.connect(masterGainNodeRef.current); 
+        
+        // --- EQ CHAIN ---
+        const eqFrequencies = [60, 125, 250, 500, 1000, 2000, 4000];
+        const eqNodes: BiquadFilterNode[] = [];
+        let lastNode: AudioNode = samplersMasterGainRef.current;
+        
+        eqFrequencies.forEach((freq, i) => {
+            const filter = context.createBiquadFilter();
+            filter.type = (i === 0) ? 'lowshelf' : (i === eqFrequencies.length - 1 ? 'highshelf' : 'peaking');
+            filter.frequency.value = freq;
+            filter.gain.value = 0; 
+            lastNode.connect(filter);
+            lastNode = filter;
+            eqNodes.push(filter);
+        });
+        eqNodesRef.current = eqNodes;
+
+        lastNode.connect(masterGainNodeRef.current); 
         masterGainNodeRef.current.connect(masterHPF);
 
         const masterLimiter = context.createDynamicsCompressor();
@@ -419,6 +436,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         masterLimiter.connect(analyserNodeRef.current);
         analyserNodeRef.current.connect(speakerGainNodeRef.current); 
         speakerGainNodeRef.current.connect(context.destination);
+        
         const recDest = context.createMediaStreamDestination(); 
         masterGainNodeRef.current.connect(recDest);
         recDestRef.current = recDest;
@@ -637,7 +655,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       setVolume: setVolumeCallback, 
       setInstrument: async (part: any, name: any) => { if (!isInitialized) return; const p = (V1_TO_V2_PRESET_MAP as any)[name] || name; if (part === 'bass' && bassManagerV2Ref.current) await bassManagerV2Ref.current.setInstrument(p || name); else if (part === 'melody' && melodyManagerV2Ref.current) await melodyManagerV2Ref.current.setInstrument(p || name); else if (part === 'accompaniment' && accompanimentManagerV2Ref.current) await accompanimentManagerV2Ref.current.setInstrument(p || name); else if (part === 'harmony' && harmonyManagerRef.current) await harmonyManagerRef.current.setInstrument(p || name); },
       setBassTechnique: () => {}, setTextureSettings: (s: any) => { setVolumeCallback('sparkles', s.sparkles.enabled ? s.sparkles.volume : 0); setVolumeCallback('sfx', s.sfx.enabled ? s.sfx.volume : 0); },
-      setEQGain: (idx: number, val: number) => { setEQGain(idx, val); }, 
+      setEQGain: setEQGainCallback, 
       setCalibrationGain, calibrationGains, startMasterFadeOut: () => {}, cancelMasterFadeOut: () => {}, 
       startRecording: (prefix?: string) => { if (!recDestRef.current || isRecording) return; recordedChunksRef.current = []; const mediaRecorder = new MediaRecorder(recDestRef.current.stream); mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunksRef.current.push(e.data); }; mediaRecorder.onstop = () => { const blob = new Blob(recordedChunksRef.current, { type: 'audio/webm' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${prefix ? prefix + '_' : ''}AuraGroove_${new Date().toISOString().split('T')[0]}.webm`; a.click(); }; mediaRecorder.start(); mediaRecorderRef.current = mediaRecorder; setIsRecordingState(true); }, 
       stopRecording: () => { if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') { mediaRecorderRef.current.stop(); setIsRecordingState(false); } },
@@ -652,7 +670,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, availableCompositions, initialize, voiceLimit, handleTogglePlay, refreshCloudAxioms,
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,
       stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
-      dnaSourcePreference, isPreviewPlaying, isPreviewLooping, startPreview, stopPreview, updatePreviewPreset, togglePreviewLoop
+      dnaSourcePreference, isPreviewPlaying, isPreviewLooping, startPreview, stopPreview, updatePreviewPreset, togglePreviewLoop,
+      setEQGainCallback
   ]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
