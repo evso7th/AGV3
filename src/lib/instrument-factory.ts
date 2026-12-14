@@ -33,7 +33,7 @@ export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 64;
 
-const STEAL_FADE_SEC = 0.005; 
+const STEAL_FADE_SEC = 0.015; 
 const TEXTURE_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
@@ -195,7 +195,8 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
     const cur = g.value;
     g.cancelScheduledValues(t);
     g.setValueAtTime(cur, t);
-    g.linearRampToValueAtTime(0.0001, stopAt);
+    // #ЗАЧЕМ: ПЛАН №4601. Естественное затухание при краже голосов.
+    g.exponentialRampToValueAtTime(0.0001, stopAt);
   } catch (e) { 
     hardKill(voiceRecord); 
     return; 
