@@ -1,7 +1,7 @@
 /**
- * @fileOverview Background Audio Service V1.1 — "Foreground Service Lock"
- * #ЗАЧЕМ: Предотвращение душирования процесса Chromium при сворачивании и блокировке экрана.
- * #ЧТО: Бесшумный HTML5 аудио-мост и интеграция с MediaSession API.
+ * @fileOverview Background Audio Service V1.2 — "Resource Recovery Protocol"
+ * #ЗАЧЕМ: Предотвращение душирования процесса Chromium и очистка системных ресурсов.
+ * #ЧТО: ПЛАН №3805 (Этап 2) — Добавлена очистка MediaSession обработчиков.
  */
 
 export class BackgroundAudioService {
@@ -53,12 +53,28 @@ export class BackgroundAudioService {
   }
 
   /**
-   * Отключение фоновой заглушки
+   * Отключение фоновой заглушки и очистка обработчиков
    */
   public disable(): void {
     if (this.silentAudio) {
       this.silentAudio.pause();
       this.silentAudio = null;
+    }
+    this.cleanupHandlers();
+  }
+
+  /**
+   * #ЗАЧЕМ: ПЛАН №3805. Явное обнуление системных обработчиков медиа.
+   */
+  private cleanupHandlers(): void {
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      const actions: MediaSessionAction[] = ['play', 'pause', 'stop', 'nexttrack', 'previoustrack'];
+      actions.forEach(action => {
+        try {
+          navigator.mediaSession.setActionHandler(action, null);
+        } catch (e) {}
+      });
+      console.log('[BackgroundService] MediaSession handlers cleared.');
     }
   }
 
@@ -66,7 +82,7 @@ export class BackgroundAudioService {
    * Дополнительная блокировка засыпания экрана (Screen Wake Lock API)
    */
   public async requestWakeLock(): Promise<void> {
-    if (typeof window !== 'undefined' && 'wakeLock' in navigator) {
+    if (typeof navigator !== 'undefined' && 'wakeLock' in navigator) {
       try {
         this.wakeLock = await (navigator as any).wakeLock.request('screen');
         console.log('[BackgroundService] WakeLock active.');
