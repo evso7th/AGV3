@@ -1,6 +1,6 @@
 /**
- * @fileOverview Offline Sync Center V2.1 — "Source Intel Toggle".
- * #ЗАЧЕМ: ПЛАН №2300 — Добавлен переключатель Cloud-First vs Vault-First.
+ * @fileOverview Offline Sync Center V2.2 — "Batch Acceleration".
+ * #ЗАЧЕМ: ПЛАН №3805. Пакетная загрузка сэмплов для ускорения синхронизации.
  */
 'use client';
 
@@ -40,6 +40,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 const SYNC_SCHEDULED_KEY = 'AG_OfflineSync_Scheduled';
+const BATCH_SIZE = 10; // Количество параллельных запросов
 
 export function OfflineSyncCenter() {
   const [isOpen, setIsOpen] = useState(false);
@@ -60,7 +61,6 @@ export function OfflineSyncCenter() {
 
   const refreshStats = useCallback(async () => {
     try {
-      // 1. Audio Assets Stats
       await vault.init();
       const count = await vault.getCachedCount();
       setCachedCount(count);
@@ -73,7 +73,6 @@ export function OfflineSyncCenter() {
         }
       }
 
-      // 2. DNA Stats (Axioms & Masterpieces)
       const dna = await loadDnaCache();
       setAxiomsCount(dna.axioms?.length || 0);
       setMasterpiecesCount(dna.masterpieces?.length || 0);
@@ -84,16 +83,10 @@ export function OfflineSyncCenter() {
     }
   }, []);
 
-  /**
-   * #ЗАЧЕМ: Прогрев кода. Обращаемся ко всем основным страницам, 
-   * чтобы Service Worker поместил их в CacheStorage.
-   */
   const warmUpAppCode = useCallback(async () => {
     const routes = ['/', '/home', '/aura-groove', '/hypercube-dashboard', '/timbre-lab'];
-    console.log('[Vault] Warming up app code...');
     for (const route of routes) {
       try {
-        // Обычный fetch заставит Service Worker перехватить запрос и сохранить ответ.
         await fetch(route, { priority: 'low' });
       } catch (e) {}
     }
@@ -107,13 +100,9 @@ export function OfflineSyncCenter() {
     localStorage.removeItem(SYNC_SCHEDULED_KEY);
 
     try {
-      // 1. ПРИНУДИТЕЛЬНАЯ СИНХРОНИЗАЦИЯ DNA (Firestore -> Local Cache)
       await syncDna();
-
-      // 2. ПРОГРЕВ КОДА ПРИЛОЖЕНИЯ
       await warmUpAppCode();
 
-      // 3. СИНХРОНИЗАЦИЯ ATOMS (Samples)
       const res = await fetch('/audio-manifest.json');
       if (!res.ok) throw new Error('Manifest unavailable');
       
@@ -121,28 +110,21 @@ export function OfflineSyncCenter() {
       if (!Array.isArray(manifest)) throw new Error('Invalid manifest');
 
       setTotalFiles(manifest.length);
-      let count = await vault.getCachedCount();
       
+      // #ЗАЧЕМ: Пакетная загрузка.
+      const toFetch = [];
       for (const url of manifest) {
         const exists = await vault.get(url);
-        if (!exists) {
-          try {
-            await vault.fetch(url);
-            count++;
-            if (count % 20 === 0) {
-                setCachedCount(count);
-            }
-          } catch (err) {
-            console.warn(`[Sync] Skip: ${url}`);
-          }
-        }
+        if (!exists) toFetch.push(url);
+      }
+
+      for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
+        const chunk = toFetch.slice(i, i + BATCH_SIZE);
+        await Promise.all(chunk.map(url => vault.fetch(url).catch(() => null)));
+        setCachedCount(prev => prev + chunk.length);
       }
       
-      setCachedCount(count);
-      
-      // Финальное обновление стат
       await refreshStats();
-
       setStatus('complete');
       toast({ title: "System Synchronized", description: "All atoms, code and DNA records are now local." });
     } catch (e: any) {
@@ -200,12 +182,11 @@ export function OfflineSyncCenter() {
               <Zap className="h-6 w-6 fill-current" /> Masterforge Vault
             </DialogTitle>
             <DialogDescription className="text-[10px] uppercase font-bold opacity-50 tracking-[0.2em]">
-              Asset & DNA Synchronization Unit v2.1
+              Asset & DNA Synchronization Unit v2.2
             </DialogDescription>
           </DialogHeader>
 
           <div className="py-6 space-y-6">
-            {/* AUDIO ATOMS SECTION (Always Visible) */}
             <div className="space-y-3">
               <div className="flex justify-between items-end">
                 <Label className="text-[10px] font-black uppercase text-primary/70 flex items-center gap-1.5">
@@ -222,7 +203,6 @@ export function OfflineSyncCenter() {
               </div>
             </div>
 
-            {/* COLLAPSIBLE DNA & MAINTENANCE */}
             <Accordion type="single" collapsible className="w-full border-none">
               <AccordionItem value="dna-intel" className="border-none">
                 <AccordionTrigger className="hover:no-underline py-2 border-none">
@@ -236,7 +216,6 @@ export function OfflineSyncCenter() {
                   </div>
                 </AccordionTrigger>
                 <AccordionContent className="pt-4 pb-0 space-y-4">
-                    {/* SOURCE INTEL MODE TOGGLE */}
                     <div className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/5">
                         <div className="space-y-0.5">
                             <Label className="text-[10px] font-black uppercase text-primary/70 flex items-center gap-1.5 cursor-pointer">
@@ -252,7 +231,6 @@ export function OfflineSyncCenter() {
                         />
                     </div>
 
-                    {/* DNA STATS */}
                     <div className="grid grid-cols-2 gap-3">
                         <div className="p-3 rounded-lg bg-white/5 border border-white/5 space-y-1">
                             <div className="text-[8px] font-black uppercase opacity-40 flex items-center gap-1">
@@ -275,7 +253,6 @@ export function OfflineSyncCenter() {
                         </p>
                     )}
 
-                    {/* MAINTENANCE BUTTON */}
                     <div className="pt-6 border-t border-white/10 flex flex-col items-center gap-3">
                         <Button 
                             variant="ghost" 
@@ -299,7 +276,6 @@ export function OfflineSyncCenter() {
               </div>
             )}
 
-            {/* ACTION BUTTONS (Always Visible) */}
             <div className="grid grid-cols-2 gap-4 pt-2">
               <Button 
                 onClick={startSync} 

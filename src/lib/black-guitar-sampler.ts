@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Black Acoustic Sampler V6.6 — "Timing Resiliency".
- * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
+ * @fileOverview Black Acoustic Sampler V6.7 — "Memoization & Resilience".
+ * #ЗАЧЕМ: Реализация этапа 3 плана №3805. Кэширование поиска сэмплов.
  */
 
 type VelocityLayer = 'p' | 'mf' | 'f';
@@ -68,6 +68,7 @@ export class BlackGuitarSampler {
     private audioContext: AudioContext;
     private destination: AudioNode;
     private noteBuffers = new Map<number, NoteBuffers>();
+    private sampleCache = new Map<string, { buffer: AudioBuffer, midi: number, name: string }>(); // #ЗАЧЕМ: Кэш поиска.
     public isInitialized = false;
     private isFullyInitialized = false;
     private isLoading = false;
@@ -225,6 +226,11 @@ export class BlackGuitarSampler {
     }
 
     private findBestDynamicSample(targetMidi: number, velocity: number, mood?: string): { buffer: AudioBuffer | null, sampleMidi: number, name: string } {
+        // #ЗАЧЕМ: Кэширование выбора сэмпла.
+        const cacheKey = `${targetMidi}_${Math.round(velocity * 4)}_${mood || ''}`;
+        const hit = this.sampleCache.get(cacheKey);
+        if (hit) return hit;
+
         const availableMidis = Array.from(this.noteBuffers.keys());
         if (availableMidis.length === 0) return { buffer: null, sampleMidi: targetMidi, name: 'none' };
         const closestMidi = availableMidis.reduce((prev, curr) => Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev);
@@ -245,13 +251,15 @@ export class BlackGuitarSampler {
         const pool = layers[layerKey].length > 0 ? layers[layerKey] : (layers.mf.length > 0 ? layers.mf : layers.f);
         if (pool.length === 0) return { buffer: null, sampleMidi: closestMidi, name: 'none' };
         const namedBuf = pool[Math.floor(Math.random() * pool.length)];
-        return { buffer: namedBuf.buffer, sampleMidi: closestMidi, name: namedBuf.name };
+        
+        const result = { buffer: namedBuf.buffer, sampleMidi: closestMidi, name: namedBuf.name };
+        this.sampleCache.set(cacheKey, result);
+        return result;
     }
     
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
 
-        // #ЗАЧЕМ: Защита от RangeError.
         const now = this.audioContext.currentTime;
         const playTime = Math.max(startTime, now + 0.005);
 
@@ -300,6 +308,7 @@ export class BlackGuitarSampler {
             } catch(e) {} 
         });
         this.activeSources.clear();
+        this.sampleCache.clear();
     }
 
     public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.bodyFilter.disconnect(); this.saturation.disconnect(); this.toneFilter.disconnect(); this.outputTrim.disconnect(); }

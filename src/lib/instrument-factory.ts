@@ -1,11 +1,10 @@
 /**
- * @fileOverview Центральная фабрика инструментов V28.1 — "SSR & Memory Integrity".
- * @version V28.1
+ * @fileOverview Центральная фабрика инструментов V28.5 — "Sovereign Optimization".
+ * @version V28.5
  * 
- * #ЗАЧЕМ: Реализация плана №3805 (Этап 1).
- * - Полная изоляция от SSR (защита от ReferenceError на сервере).
- * - Глобальная зачистка реестра голосов (globalPurge).
- * - Ограничение кэша кривых (LRU/FIFO 64).
+ * #ЗАЧЕМ: Реализация этапа 3 плана №3805.
+ * - Исключение мелодии из общего пула кражи голосов.
+ * - Оптимизация алгоритма Voice Stealing.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -31,10 +30,10 @@ type VoiceRecord = {
 
 // ───── GLOBAL STATE & LIMITS ─────
 
-// Множества экспортируются для внешнего аудита, но управляются внутри
 export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 64;
+const MAX_MELODY_VOICES = 32;
 
 const STEAL_FADE_SEC = 0.1; 
 const TEXTURE_SEED = 0x9E3779B9;
@@ -136,28 +135,21 @@ const getReverbIR = (ctx: AudioContext): AudioBuffer => {
 
 // ───── PURGE & CLEANUP ─────
 
-/**
- * #ЗАЧЕМ: Жесткое удаление голоса с очисткой всех ссылок.
- * Добавлены SSR guards для безопасного вызова в любых условиях.
- */
 export const hardKill = (v: VoiceRecord | any) => {
   if (!v || v.hardKilled) return;
   v.hardKilled = true;
   
-  // 1. Разрыв связей AudioParam (LFO, etc.)
   if (v.paramLinks) {
     v.paramLinks.forEach((link: ParamLink) => {
       try { link.src.disconnect(link.param); } catch (e) {}
     });
   }
 
-  // 2. Остановка и отключение узлов
   if (v.nodes) {
     const isBrowser = typeof window !== 'undefined';
     v.nodes.forEach((n: any) => {
       try {
         if (isBrowser) {
-          // Используем строковые проверки для OscillatorNode и AudioBufferSourceNode
           const cName = n.constructor?.name;
           if (cName === 'OscillatorNode' || cName === 'AudioBufferSourceNode') {
             n.onended = null;
@@ -183,29 +175,19 @@ export const setGlobalVoiceLimit = (limit: number) => {
   if (isFinite(limit) && limit > 0) globalVoiceLimit = limit;
 };
 
-/**
- * #ЗАЧЕМ: Полная зачистка всех активных и гаснущих голосов.
- */
 export const globalAllNotesOff = () => {
-  // Копируем множества перед итерацией, так как hardKill удаляет из них
   const active = Array.from(globalActiveVoices);
   const fading = Array.from(fadingVoices);
   active.forEach(v => hardKill(v));
   fading.forEach(v => hardKill(v));
 };
 
-/**
- * #ЗАЧЕМ: Сброс фабрики в исходное состояние (при unmount).
- */
 export const globalPurge = () => {
     globalAllNotesOff();
     curveCache.clear();
     instrumentCounter = 0;
 };
 
-/**
- * #ЗАЧЕМ: Мягкое вытеснение голоса (Voice Stealing) с фейд-аутом 100мс.
- */
 export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) => {
   if (!voiceRecord || voiceRecord.disposed) return;
   voiceRecord.disposed = true;
@@ -248,13 +230,11 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  // 1. Собираем те, чье время фейда истекло
   const fading = Array.from(fadingVoices);
   for (const v of fading) {
     if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
   }
 
-  // 2. Собираем те, чья длительность (duration + release) вышла
   const active = Array.from(globalActiveVoices);
   for (const voice of active) {
     if (voice.expirationTime < audioCtxTime || voice.disposed) {
@@ -263,23 +243,36 @@ export const collectExpiredVoices = (audioCtxTime: number) => {
   }
 };
 
+/**
+ * #ЗАЧЕМ: ПЛАН №3805. Оптимизированный Voice Stealing.
+ * - Мелодия больше не вытесняется другими инструментами.
+ * - Раздельные квоты для melody и остальных ролей.
+ */
 export const enforceVoiceLimit = () => {
-  if (globalActiveVoices.size <= globalVoiceLimit) return;
-  const toKillCount = globalActiveVoices.size - globalVoiceLimit;
+  const allLive = Array.from(globalActiveVoices).filter(v => !v.disposed);
   
-  // Создаем массив только из живых, чтобы не сортировать лишнее
-  const allVoices = Array.from(globalActiveVoices).filter(v => !v.disposed);
-  
-  // Сортировка O(N log N) - в идеале заменить на приоритетную очередь
-  allVoices.sort((a, b) => {
-    const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
-    const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
-    if (prioA !== prioB) return prioA - prioB;
-    return (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0);
-  });
-  
-  const targets = allVoices.slice(0, toKillCount);
-  targets.forEach(v => deepCleanup(v));
+  const melodies = allLive.filter(v => v.role === 'melody');
+  const others = allLive.filter(v => v.role !== 'melody');
+
+  // 1. Контроль мелодии (макс 32)
+  if (melodies.length > MAX_MELODY_VOICES) {
+    const toKill = melodies.length - MAX_MELODY_VOICES;
+    melodies.sort((a, b) => (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0));
+    melodies.slice(0, toKill).forEach(v => deepCleanup(v));
+  }
+
+  // 2. Контроль общего лимита (для всех остальных)
+  const remainingGlobalLimit = Math.max(32, globalVoiceLimit - melodies.length);
+  if (others.length > remainingGlobalLimit) {
+      const toKill = others.length - remainingGlobalLimit;
+      others.sort((a, b) => {
+          const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
+          const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
+          if (prioA !== prioB) return prioA - prioB;
+          return (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0);
+      });
+      others.slice(0, toKill).forEach(v => deepCleanup(v));
+  }
 };
 
 // ───── INSTRUMENT LOGIC ─────
