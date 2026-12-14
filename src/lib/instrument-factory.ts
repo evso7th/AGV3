@@ -33,7 +33,8 @@ export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 64;
 
-const STEAL_FADE_SEC = 0.015; 
+// #ЗАЧЕМ: ПЛАН №4602. Увеличение времени затухания до 100мс для естественного растворения.
+const STEAL_FADE_SEC = 0.1; 
 const TEXTURE_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
@@ -213,7 +214,7 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
   
   voiceRecord.hardStopTime = stopAt + 0.005;
   fadingVoices.add(voiceRecord);
-  setTimeout(() => hardKill(voiceRecord), 100);
+  setTimeout(() => hardKill(voiceRecord), STEAL_FADE_SEC * 1000 + 50);
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
