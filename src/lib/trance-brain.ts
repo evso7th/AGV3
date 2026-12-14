@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.7 — "Ensemble Fill Engine".
- * #ЗАЧЕМ: Активация SFX/Sparkles по образу Foundry. Плотность пианино 0.6.
+ * @fileOverview Trance Brain V36.8 — "Preferred Instrument Protocol".
+ * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
  */
 
 import type {
@@ -146,6 +146,7 @@ export class TranceBrain {
         this.sessionAxiomHistory.push(selected.id);
         this.currentTrackName = selected.compositionId;
         this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+        this.currentPreferredInstrument = selected.preferredInstrument || null;
         const cid = normalizeStr(selected.compositionId);
         
         this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
@@ -173,6 +174,7 @@ export class TranceBrain {
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
+    const instrumentOverrides: Partial<InstrumentHints> = {};
 
     const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
     const ensembleAnchor = epoch - (epoch % ensembleTotalBars);
@@ -200,13 +202,17 @@ export class TranceBrain {
     }
 
     if (hints.melody) {
+      // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
+      if (this.currentPreferredInstrument) {
+          instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'trance');
+      }
       const m = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, mosaicBar) : this.renderTranceLead(resChord, epoch);
       events.push(...m);
     }
 
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-    return { events, tension, trackName: this.currentTrackName, activeAxioms: { ensemble: 'Shadow Trance' } };
+    return { events, tension, trackName: this.currentTrackName, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Trance' } };
   }
 
   private renderTranceBass(chord: GhostChord, epoch: number): FractalEvent[] {

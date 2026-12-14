@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V133.6 — "Extreme Sparkle Thinning".
- * #ЗАЧЕМ: Дополнительное разрежение Sparkles (еще в 2 раза, итого x4 от базы) по запросу пользователя.
+ * @fileOverview Ambient Brain V133.7 — "Preferred Instrument Protocol".
+ * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
  */
 import type {
     FractalEvent,
@@ -167,6 +167,8 @@ export class AmbientBrain {
         if (epoch >= this.soloistBusyUntilBar) this.selectNextAxioms(epoch);
 
         const events: FractalEvent[] = [];
+        const instrumentOverrides: Partial<InstrumentHints> = {};
+
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const ensembleAnchor = this.soloistBusyUntilBar - ensembleTotalBars;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
@@ -179,7 +181,10 @@ export class AmbientBrain {
                 if (role.includes('piano') && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
-                if (hints[target]) accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                if (hints[target]) {
+                    accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                    if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'ambient');
+                }
             });
         }
         events.push(...accompEvents);
@@ -192,20 +197,24 @@ export class AmbientBrain {
         }
 
         if (hints.melody && this.currentTheme) {
+            // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
+            if (this.currentTheme.preferredInstrument) {
+                instrumentOverrides.melody = resolveSemanticTimbre(this.currentTheme.preferredInstrument, tension, 'melody', 'ambient');
+            }
             events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, mosaicBar));
         }
 
         if (hints.harmony) {
             if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
-                // #ЗАЧЕМ: Гармония только Guitar Chords или Violin.
                 this.activeHarmonyInstrument = this.random.next() < 0.5 ? 'guitarChords' : 'violin';
+                instrumentOverrides.harmony = this.activeHarmonyInstrument;
                 const hEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
                 events.push(...hEvents);
             }
         }
 
         events.push(...this.renderAtmosphericEvents(epoch, tension));
-        return { events, tension, trackName: this.currentTrackName, instrumentOverrides: { harmony: this.activeHarmonyInstrument } };
+        return { events, tension, trackName: this.currentTrackName, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Ambient' } };
     }
 
     private renderDerivativeHarmony(currentChord: GhostChord, epoch: number, timbre: 'violin' | 'guitarChords'): FractalEvent[] {
@@ -233,14 +242,12 @@ export class AmbientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        // SFX: Разряжено в 3 раза (0.25 -> 0.08)
         if (this.random.next() < 0.08) {
             events.push({
                 type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 5.0, weight: 0.4, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
                 params: { rules: { categories: [{ name: 'sweep', weight: 0.6 }, { name: 'texture', weight: 0.39 }, { name: 'voice', weight: 0.01 }] } }
             });
         }
-        // Sparkles: Разряжено еще в 2 раза (0.5 -> 0.25)
         if (this.random.next() < 0.25) {
             const sparkleCount = calculateMusiNum(epoch, 17, this.seed, 3) + 3;
             for (let i = 0; i < sparkleCount; i++) {

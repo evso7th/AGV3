@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V14.0 — "Shadow Ensemble Integration".
- * #ЗАЧЕМ: Поддержка ShadowBassist для создания мощного индустриального монолита.
+ * @fileOverview Dark Foundry Brain V14.5 — "Preferred Instrument Protocol".
+ * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
  */
 
 import type {
@@ -64,6 +64,7 @@ export class DarkFoundryBrain {
     
     private currentTrackName: string = 'Foundry Pulse';
     private currentNativeRoot: number | null = null;
+    private currentPreferredInstrument: string | null = null;
     private soloistBusyUntilBar: number = -1;
     private currentMutationType: string = 'none';
     private sessionAxiomHistory: string[] = [];
@@ -128,6 +129,7 @@ export class DarkFoundryBrain {
                     this.sessionAxiomHistory.push(selected.id);
                     this.currentTrackName = selected.compositionId;
                     this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                    this.currentPreferredInstrument = selected.preferredInstrument || null;
                     
                     const cid = normalizeStr(selected.compositionId);
                     const mPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
@@ -184,8 +186,14 @@ export class DarkFoundryBrain {
             events.push(...finalBass);
         }
 
-        if (hints.melody && this.currentTheme && epoch < this.currentTheme.endBar) {
-            events.push(...this.renderHeritageMelody(epoch, resChord, tension, mosaicBar));
+        if (hints.melody) {
+            // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
+            if (this.currentPreferredInstrument) {
+                instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'foundry');
+            }
+            if (this.currentTheme && epoch < this.currentTheme.endBar) {
+                events.push(...this.renderHeritageMelody(epoch, resChord, tension, mosaicBar));
+            }
         }
 
         events.push(...this.renderAtmosphericEvents(epoch, tension));

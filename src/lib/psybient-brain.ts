@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V43.3 — "Ensemble Fill Engine".
- * #ЗАЧЕМ: Гармония только Guitar Chords/Violin. Плотность пианино 0.6. Активация SFX/Sparkles.
+ * @fileOverview Psybient / Neurospace Brain V43.5 — "Preferred Instrument Protocol".
+ * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
  */
 
 import type {
@@ -230,8 +230,14 @@ export class PsybientBrain {
             events.push(...finalBass);
         }
 
-        if (hints.melody && this.currentAxiom.length > 0) {
-            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
+        if (hints.melody) {
+            // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
+            if (this.currentPreferredInstrument) {
+                instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'psybient');
+            }
+            if (this.currentAxiom.length > 0) {
+                events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
+            }
         }
 
         if (hints.harmony) {
