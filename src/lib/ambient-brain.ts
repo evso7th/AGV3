@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V133.7 — "Preferred Instrument Protocol".
- * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
+ * @fileOverview Ambient Brain V133.8 — "Percussion Enrichment".
+ * #ЗАЧЕМ: Добавление текстурной перкуссии в Ambient.
  */
 import type {
     FractalEvent,
@@ -76,6 +76,7 @@ export class AmbientBrain {
     }
 
     public updateCloudAxioms(axioms: any[], activeAnchorId: string | null, useHeritage: boolean, axiomHistory: string[], selectedCompositionIds?: string[]) {
+        this.cloudAxioms = axioms || [];
         this.config.cloudAxioms = axioms || [];
         this.config.activeAnchorId = activeAnchorId ?? null;
         this.config.useHeritage = useHeritage ?? true;
@@ -177,7 +178,6 @@ export class AmbientBrain {
         if (this.random.next() <= 0.65) {
             this.currentAccompThemes.forEach(ax => {
                 const role = ax.role.toLowerCase();
-                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
                 if (role.includes('piano') && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
@@ -197,7 +197,6 @@ export class AmbientBrain {
         }
 
         if (hints.melody && this.currentTheme) {
-            // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
             if (this.currentTheme.preferredInstrument) {
                 instrumentOverrides.melody = resolveSemanticTimbre(this.currentTheme.preferredInstrument, tension, 'melody', 'ambient');
             }
@@ -213,8 +212,36 @@ export class AmbientBrain {
             }
         }
 
+        // #ЗАЧЕМ: Добавление генеративной перкуссии.
+        events.push(...this.renderGenerativePercussion(epoch, tension));
         events.push(...this.renderAtmosphericEvents(epoch, tension));
+
         return { events, tension, trackName: this.currentTrackName, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Ambient' } };
+    }
+
+    /**
+     * #ЗАЧЕМ: ПЛАН №4115. Добавление текстурных щелчков и перкуссии в Ambient.
+     */
+    private renderGenerativePercussion(epoch: number, tension: number): FractalEvent[] {
+        const events: FractalEvent[] = [];
+        const percCount = calculateMusiNum(epoch, 7, this.seed, 3) + 1; // 1-3 события
+        for (let i = 0; i < percCount; i++) {
+            if (this.random.next() < 0.35 + (tension * 0.25)) {
+                const percId = (calculateMusiNum(epoch + i, 13, this.seed, 15) + 1).toString().padStart(3, '0');
+                events.push({
+                    type: `drum_perc-${percId}` as any,
+                    note: 60,
+                    time: this.random.next() * 4, // Случайное распределение по всему такту
+                    duration: 0.1,
+                    weight: 0.2 + (this.random.next() * 0.2),
+                    technique: 'hit' as Technique,
+                    dynamics: 'p' as Dynamics,
+                    phrasing: 'staccato' as Phrasing,
+                    pan: (this.random.next() * 2 - 1)
+                });
+            }
+        }
+        return events;
     }
 
     private renderDerivativeHarmony(currentChord: GhostChord, epoch: number, timbre: 'violin' | 'guitarChords'): FractalEvent[] {

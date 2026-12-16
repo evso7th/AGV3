@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.8 — "Preferred Instrument Protocol".
- * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
+ * @fileOverview Trance Brain V36.9 — "Percussion Enrichment".
+ * #ЗАЧЕМ: Добавление ритмической перкуссии в Trance.
  */
 
 import type {
@@ -19,6 +19,7 @@ import {
   decompressCompactPhrase,
   calculateMusiNum,
   normalizeStr,
+  repairLegacyPhrase,
   invertPhrase,
   retrogradePhrase,
   applyRhythmicJitter,
@@ -202,7 +203,6 @@ export class TranceBrain {
     }
 
     if (hints.melody) {
-      // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
       if (this.currentPreferredInstrument) {
           instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'trance');
       }
@@ -269,6 +269,26 @@ export class TranceBrain {
               type: 'sparkles' as any, note: 60, time: this.rng.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
           });
       }
+      
+      // #ЗАЧЕМ: Добавление ритмической перкуссии в Trance.
+      const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
+      subdivisions.forEach(t => {
+          if (this.rng.chance(30 + (tension * 30))) {
+              const percId = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, 15) + 1).toString().padStart(3, '0');
+              events.push({
+                  type: `drum_perc-${percId}` as any,
+                  note: 60,
+                  time: t * TICK_TO_BEAT,
+                  duration: 0.1,
+                  weight: 0.3 + (this.rng.next() * 0.2),
+                  technique: 'hit' as Technique,
+                  dynamics: 'mf' as Dynamics,
+                  phrasing: 'staccato' as Phrasing,
+                  pan: (this.rng.next() * 0.6 - 0.3)
+              });
+          }
+      });
+
       return events;
   }
 }

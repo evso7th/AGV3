@@ -1,7 +1,14 @@
 /** @type {import('next').NextConfig} */
+
+const withPWA = require('next-pwa')({
+  dest: 'public',
+  register: true,
+  skipWaiting: true,
+  disable: process.env.NODE_ENV === 'development',
+});
+
 const nextConfig = {
-  // Disabling static export to stabilize development routing
-  // Removed withPWA to eliminate service worker interference during debugging
+  output: 'export',
   typescript: {
     ignoreBuildErrors: true,
   },
@@ -13,4 +20,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+module.exports = withPWA(nextConfig);

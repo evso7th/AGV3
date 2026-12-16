@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V43.5 — "Preferred Instrument Protocol".
- * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
+ * @fileOverview Psybient / Neurospace Brain V43.6 — "Percussion Enrichment".
+ * #ЗАЧЕМ: Добавление ритмической перкуссии в Neuro Space.
  */
 
 import type {
@@ -13,7 +13,7 @@ import type {
     InstrumentPart,
     Genre
 } from '@/types/music';
-import type { CommonMood, Dynamics, Phrasing, Technique } from '@/types/fractal';
+import type { Technique, Dynamics, Phrasing } from '@/types/fractal';
 import {
     calculateMusiNum,
     DEGREE_TO_SEMITONE,
@@ -31,6 +31,20 @@ import {
 import { ShadowBassist } from './shadow-bassist';
 
 const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
+
+class SeededRNG {
+  private state: number;
+  constructor(seed: number) { this.state = seed; }
+  next(): number {
+    this.state = (this.state * 1664525 + 1013904223) % Math.pow(2, 32);
+    return this.state / Math.pow(2, 32);
+  }
+  nextInt(max: number): number { 
+      if (max <= 0) return 0;
+      return Math.floor(this.next() * max); 
+  }
+  chance(p: number): boolean { return this.next() < p / 100; }
+}
 
 export class PsybientBrain {
     private seed: number;
@@ -204,7 +218,7 @@ export class PsybientBrain {
         if (hints.drums) events.push(...this.renderVariedTranceBeat(epoch, tension));
 
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const ensembleAnchor = this.axiomStartEpoch || 0;
+        const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
@@ -212,7 +226,6 @@ export class PsybientBrain {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 const isPiano = role.includes('piano');
-                // #ЗАЧЕМ: Плотность пианино 0.6.
                 if (isPiano && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
@@ -231,7 +244,6 @@ export class PsybientBrain {
         }
 
         if (hints.melody) {
-            // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
             if (this.currentPreferredInstrument) {
                 instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'psybient');
             }
@@ -242,7 +254,6 @@ export class PsybientBrain {
 
         if (hints.harmony) {
             if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
-                // #ЗАЧЕМ: Гармония только Guitar Chords или Violin.
                 const hTimbre = this.random.next() < 0.5 ? 'guitarChords' : 'violin';
                 instrumentOverrides.harmony = hTimbre;
                 const harmonyEvents = this.renderDerivativeHarmony(resChord, hTimbre);
@@ -275,6 +286,26 @@ export class PsybientBrain {
         if ((epoch % 16) >= 14) kickType = VARIETY_KICKS[calculateMusiNum(this.seed, 11, epoch, VARIETY_KICKS.length)];
         [0, 3, 6, 9].forEach(t => events.push({ type: kickType as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.0, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing }));
+        
+        // #ЗАЧЕМ: Добавление ритмической перкуссии в Neuro Space.
+        const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
+        subdivisions.forEach(t => {
+            if (this.random.next() < 0.3 + (tension * 0.4)) {
+                const percId = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, 15) + 1).toString().padStart(3, '0');
+                events.push({
+                    type: `drum_perc-${percId}` as any,
+                    note: 60,
+                    time: t * TICK_TO_BEAT,
+                    duration: 0.1,
+                    weight: 0.35 + (this.random.next() * 0.25),
+                    technique: 'hit' as Technique,
+                    dynamics: 'mf' as Dynamics,
+                    phrasing: 'staccato' as Phrasing,
+                    pan: (this.random.next() * 0.6 - 0.3)
+                });
+            }
+        });
+
         return events;
     }
 
