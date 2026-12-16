@@ -2,8 +2,8 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V7.7 — "Kick Variety Expansion".
- * #ЗАЧЕМ: Добавление новых сэмплов бочки для динамической смены в тяжелых жанрах.
+ * @fileOverview Drum Machine V7.8 — "Tube Percussion Expansion".
+ * #ЗАЧЕМ: Добавление новой библиотеки "трубок" (PVC, Metal, Glass) в арсенал.
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -63,6 +63,18 @@ const DRUM_SAMPLES: Record<string, string> = {
     'perc-013': '/assets/drums/perc-013.ogg',
     'perc-014': '/assets/drums/perc-014.ogg',
     'perc-015': '/assets/drums/perc-015.ogg',
+
+    // #ЗАЧЕМ: Расширение Tube Percussion
+    'tube-001': '/assets/music/tube/102540__sandyrb__tube-pop.ogg',
+    'tube-002': '/assets/music/tube/15876__jonathanjansen__cardboard-tube-2.ogg',
+    'tube-003': '/assets/music/tube/222447__speedenza__metal-tube-1-small.ogg',
+    'tube-004': '/assets/music/tube/321805__lloydevans09__pvc_pipe_hit_1.ogg',
+    'tube-005': '/assets/music/tube/321809__lloydevans09__pvc_pipe_hit_2.ogg',
+    'tube-006': '/assets/music/tube/421171__akustika__pvc-tube-01.ogg',
+    'tube-007': '/assets/music/tube/426431__dersinnsspace__tube-hit-04-high.ogg',
+    'tube-008': '/assets/music/tube/426432__dersinnsspace__tube-hit-03-mid.ogg',
+    'tube-009': '/assets/music/tube/528157__gecop__irontube.ogg',
+    'tube-010': '/assets/music/tube/707925__nikasound__glass-tube-popping.ogg',
     
     'ride': '/assets/drums/ride.ogg',
     'ride_wetter': '/assets/drums/ride_wetter.ogg',
@@ -95,7 +107,7 @@ const BLUES_KIT_CORE = [
     'drum_kick_reso', 'kick_drum6', 'snare', 'snare_ghost_note', 
     '25693__walter_odington__hackney-hat-1', 'closed_hi_hat_ghost', 
     'open_hh_bottom2', 'ride_wetter', 'ride', 'crash2',
-    'perc-001', 'perc-005',
+    'perc-001', 'perc-005', 'tube-001', 'tube-004',
     'drum_foundry_pd_27', 'drum_foundry_standard', 'drum_foundry_quality',
     'drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'
 ];
@@ -223,7 +235,7 @@ export class DrumMachine {
             let velocity = event.weight;
             const isFill = event.params?.isFill === true;
             
-            if (sampleName.startsWith('perc-')) {
+            if (sampleName.startsWith('perc-') || sampleName.startsWith('tube-')) {
                 velocity *= isFill ? 0.4 : 0.3; 
             } else if (sampleName.includes('ride') || sampleName.includes('crash')) {
                 velocity *= isFill ? 1.2 : 1.0;

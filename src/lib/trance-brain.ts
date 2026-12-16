@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V36.9 — "Percussion Enrichment".
- * #ЗАЧЕМ: Добавление ритмической перкуссии в Trance.
+ * @fileOverview Trance Brain V36.10 — "Tube Enrichment".
+ * #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Trance.
  */
 
 import type {
@@ -270,13 +270,16 @@ export class TranceBrain {
           });
       }
       
-      // #ЗАЧЕМ: Добавление ритмической перкуссии в Trance.
+      // #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Trance.
       const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
       subdivisions.forEach(t => {
           if (this.rng.chance(30 + (tension * 30))) {
-              const percId = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, 15) + 1).toString().padStart(3, '0');
+              const isTube = this.rng.next() > 0.65; // 35% шанс на трубку
+              const idNum = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
+              const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
+
               events.push({
-                  type: `drum_perc-${percId}` as any,
+                  type: type as any,
                   note: 60,
                   time: t * TICK_TO_BEAT,
                   duration: 0.1,

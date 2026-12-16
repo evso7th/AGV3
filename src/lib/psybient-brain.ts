@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient / Neurospace Brain V43.6 — "Percussion Enrichment".
- * #ЗАЧЕМ: Добавление ритмической перкуссии в Neuro Space.
+ * @fileOverview Psybient / Neurospace Brain V43.7 — "Tube Enrichment".
+ * #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Neuro Space.
  */
 
 import type {
@@ -287,13 +287,16 @@ export class PsybientBrain {
         [0, 3, 6, 9].forEach(t => events.push({ type: kickType as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.0, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing }));
         
-        // #ЗАЧЕМ: Добавление ритмической перкуссии в Neuro Space.
+        // #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Neuro Space.
         const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
         subdivisions.forEach(t => {
             if (this.random.next() < 0.3 + (tension * 0.4)) {
-                const percId = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, 15) + 1).toString().padStart(3, '0');
+                const isTube = this.random.next() > 0.6; // 40% шанс на трубку вместо щелчка
+                const idNum = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
+                const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
+
                 events.push({
-                    type: `drum_perc-${percId}` as any,
+                    type: type as any,
                     note: 60,
                     time: t * TICK_TO_BEAT,
                     duration: 0.1,

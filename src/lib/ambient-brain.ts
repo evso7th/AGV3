@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V133.8 — "Percussion Enrichment".
- * #ЗАЧЕМ: Добавление текстурной перкуссии в Ambient.
+ * @fileOverview Ambient Brain V133.9 — "Tube Enrichment".
+ * #ЗАЧЕМ: Добавление текстурной перкуссии и трубок в Ambient.
  */
 import type {
     FractalEvent,
@@ -76,7 +76,6 @@ export class AmbientBrain {
     }
 
     public updateCloudAxioms(axioms: any[], activeAnchorId: string | null, useHeritage: boolean, axiomHistory: string[], selectedCompositionIds?: string[]) {
-        this.cloudAxioms = axioms || [];
         this.config.cloudAxioms = axioms || [];
         this.config.activeAnchorId = activeAnchorId ?? null;
         this.config.useHeritage = useHeritage ?? true;
@@ -212,7 +211,7 @@ export class AmbientBrain {
             }
         }
 
-        // #ЗАЧЕМ: Добавление генеративной перкуссии.
+        // #ЗАЧЕМ: Добавление генеративной перкуссии (Percs + Tubes).
         events.push(...this.renderGenerativePercussion(epoch, tension));
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
@@ -220,18 +219,22 @@ export class AmbientBrain {
     }
 
     /**
-     * #ЗАЧЕМ: ПЛАН №4115. Добавление текстурных щелчков и перкуссии в Ambient.
+     * #ЗАЧЕМ: ПЛАН №4116. Добавление текстурных щелчков и трубок в Ambient.
      */
     private renderGenerativePercussion(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        const percCount = calculateMusiNum(epoch, 7, this.seed, 3) + 1; // 1-3 события
+        const percCount = calculateMusiNum(epoch, 7, this.seed, 3) + 1; 
         for (let i = 0; i < percCount; i++) {
             if (this.random.next() < 0.35 + (tension * 0.25)) {
-                const percId = (calculateMusiNum(epoch + i, 13, this.seed, 15) + 1).toString().padStart(3, '0');
+                // 50% шанс на обычный щелчок, 50% на трубку
+                const isTube = this.random.next() > 0.5;
+                const idNum = (calculateMusiNum(epoch + i, 13, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
+                const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
+
                 events.push({
-                    type: `drum_perc-${percId}` as any,
+                    type: type as any,
                     note: 60,
-                    time: this.random.next() * 4, // Случайное распределение по всему такту
+                    time: this.random.next() * 4,
                     duration: 0.1,
                     weight: 0.2 + (this.random.next() * 0.2),
                     technique: 'hit' as Technique,
