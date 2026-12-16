@@ -10,17 +10,14 @@ interface ProvidersProps {
 
 /**
  * #ЗАЧЕМ: Единая точка входа для всех клиентских провайдеров.
- * #ЧТО: Регистрация Service Worker для PWA и консолидация сервисов.
+ * #ЧТО: ПЛАН — Регистрация Service Worker временно отключена.
  */
 export function Providers({ children }: ProvidersProps) {
-  useEffect(() => {
+  /* useEffect(() => {
     if (
       typeof window !== 'undefined' &&
-      'serviceWorker' in navigator &&
-      window.workbox !== undefined
+      'serviceWorker' in navigator
     ) {
-      // next-pwa автоматически внедряет window.workbox
-      // Но для надежности регистрируем явно
       const swUrl = '/sw.js';
       navigator.serviceWorker
         .register(swUrl)
@@ -31,7 +28,7 @@ export function Providers({ children }: ProvidersProps) {
           console.error('[PWA] Service Worker registration failed:', error);
         });
     }
-  }, []);
+  }, []); */
 
   return (
     <FirebaseClientProvider>

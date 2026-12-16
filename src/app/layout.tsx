@@ -5,18 +5,18 @@ import { Providers } from '@/components/Providers';
 
 /**
  * #ЗАЧЕМ: Корневой лейаут AuraGroove.
- * #ЧТО: ПЛАН №2205 — Включение манифеста для поддержки Persistent Storage в Chrome.
+ * #ЧТО: ПЛАН №2205 — Временно отключена поддержка PWA (манифест и Apple Web App).
  */
 export const metadata: Metadata = {
   title: 'AuraGroove',
   description: 'AI-powered ambient music generator',
-  manifest: '/manifest.json', 
-  appleWebApp: {
+  /* manifest: '/manifest.json', // Временно отключено */
+  /* appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
     title: 'AuraGroove',
     startupImage: '/assets/icons/icon_512.png',
-  },
+  }, */
   formatDetection: {
     telephone: false,
   },
