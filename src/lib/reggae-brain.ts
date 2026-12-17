@@ -1,7 +1,7 @@
 /**
- * @fileOverview Reggae Brain V37.0 — "Elastic Resolution Protocol".
- * #ЗАЧЕМ: Поддержка аксиом с высоким разрешением (48/96 тиков) без потери нот.
- * #ЧТО: Динамический расчет dataResolution и ре-маппинг в системную сетку 12/8.
+ * @fileOverview Reggae Brain V38.2 — "Elastic Resolution & Mutation Protocol".
+ * #ЗАЧЕМ: Поддержка аксиом с высоким разрешением и активация мутаций.
+ * #ЧТО: Ре-маппинг в 12/8 и исправление регистра ролей.
  */
 
 import type {
@@ -77,6 +77,7 @@ export class ReggaeBrain {
 
     private wrapMelody(midi: number): number {
         let v = midi;
+        if (isNaN(v)) return 60;
         while (v > this.MELODY_CEILING) v -= 12;
         while (v < 42) v += 12; 
         return v;
@@ -107,23 +108,17 @@ export class ReggaeBrain {
         return (epoch - startEpoch) % totalBars;
     }
 
-    /**
-     * #ЗАЧЕМ: Расчет реального разрешения данных (тиков на такт).
-     */
     private calculateDataResolution(phrase: any[], declaredBars: number): number {
         if (!phrase || phrase.length === 0 || !declaredBars) return TICKS_PER_BAR;
         let maxT = 0;
         for (const n of phrase) if (n.t > maxT) maxT = n.t;
         
-        // Расчитываем сколько тиков приходится на один такт в исходных данных
-        const rawResolution = Math.ceil((maxT + 1) / declaredBars);
-        
-        // Округляем к ближайшему стандартному (12, 24, 48, 96)
-        if (rawResolution <= 12) return 12;
-        if (rawResolution <= 24) return 24;
-        if (rawResolution <= 48) return 48;
-        if (rawResolution <= 96) return 96;
-        return rawResolution;
+        const rawRes = (maxT + 1) / declaredBars;
+        if (rawRes <= 12.5) return 12;
+        if (rawRes <= 24.5) return 24;
+        if (rawRes <= 48.5) return 48;
+        if (rawRes <= 96.5) return 96;
+        return Math.round(rawRes);
     }
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
@@ -136,7 +131,7 @@ export class ReggaeBrain {
             ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => {
                 const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map((g: string) => String(g).toLowerCase());
-                return axGenres.some((g: string) => ['reggae', 'dub', 'roots', 'ska', 'jamaica'].includes(g));
+                return axGenres.some((g: string) => ['reggae', 'dub', 'roots', 'ska'].includes(g));
             });
 
         if (filteredPool.length === 0 && !effectiveAnchor) filteredPool = poolToUse;
@@ -151,8 +146,9 @@ export class ReggaeBrain {
                 }
             }
 
-            let melodyPool = filteredPool.filter(ax => ax.role === 'melody');
-            if (melodyPool.length === 0) melodyPool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
+            // Case-insensitive role check
+            let melodyPool = filteredPool.filter(ax => String(ax.role).toLowerCase() === 'melody');
+            if (melodyPool.length === 0) melodyPool = filteredPool.filter(ax => ax.role && String(ax.role).toLowerCase().includes('accomp'));
 
             if (melodyPool.length > 0) {
                 const lastOffset = this.currentTheme ? this.currentTheme.offset : -1;
@@ -168,9 +164,8 @@ export class ReggaeBrain {
                     const rawPhrase = decompressCompactPhrase(selected.phrase);
                     const resolution = this.calculateDataResolution(rawPhrase, baseBars);
                     
-                    const mPhrase = mergeIdenticalNotes(rawPhrase);
                     this.currentTheme = { 
-                        phrase: mPhrase, 
+                        phrase: mergeIdenticalNotes(rawPhrase), 
                         startBar: epoch, 
                         endBar: epoch + baseBars, 
                         id: selected.id, 
@@ -179,16 +174,15 @@ export class ReggaeBrain {
                     };
 
                     const cid = normalizeStr(selected.compositionId);
-                    const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    const bassSibling = poolToUse.find(ax => String(ax.role).toLowerCase() === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                     this.currentBassAxiom = bassSibling ? decompressCompactPhrase(bassSibling.phrase) : [];
 
-                    const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                    this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (String(ax.role).toLowerCase().includes('accomp') || String(ax.role).toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                         phrase: decompressCompactPhrase(ax.phrase),
                         role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                     }));
 
-                    this.currentAccompAxioms = accompSiblings;
-                    this.currentAxiomMaxTick = baseBars * resolution; // Используем нативное разрешение
+                    this.currentAxiomMaxTick = baseBars * resolution;
                     this.soloistBusyUntilBar = epoch + baseBars;
                     return selected.nativeBpm || undefined;
                 }
@@ -204,6 +198,15 @@ export class ReggaeBrain {
         const tension = dna.tensionMap?.[epoch] ?? 0.5;
         if (epoch >= this.soloistBusyUntilBar) this.selectNextAxiom(navInfo, dna, epoch);
 
+        // --- MUTATION UPDATE ---
+        if (epoch % 4 === 0) {
+            const r = this.random.next();
+            if (r < 0.2) this.currentMutationType = 'inversion';
+            else if (r < 0.4) this.currentMutationType = 'retrograde';
+            else if (r < 0.5) this.currentMutationType = 'jitter';
+            else this.currentMutationType = 'none';
+        }
+
         const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
         const resChord = { ...currentChord, rootNote: resRoot };
         const events: FractalEvent[] = [];
@@ -213,16 +216,14 @@ export class ReggaeBrain {
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-        // --- 1. DRUMS ---
         if (hints.drums) events.push(...this.renderDynamicReggaeDrums(epoch, tension, DRUM_KITS.reggae.standard));
 
-        // --- 2. ACCOMPANIMENT & HARMONY ---
         let accompEvents: FractalEvent[] = [];
-        if (this.random.next() <= 0.65) {
+        if (this.random.next() <= 0.75) {
             this.currentAccompAxioms.forEach(ax => {
-                const role = ax.role.toLowerCase();
+                const role = String(ax.role).toLowerCase();
                 const isPiano = role.includes('piano');
-                if (isPiano && this.random.next() > 0.6) return;
+                if (isPiano && this.random.next() > 0.4) return; // Плотность пианино 0.4
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
                 if (target && (hints as any)[target]) {
@@ -234,13 +235,12 @@ export class ReggaeBrain {
                 }
             });
 
-            if (accompEvents.length === 0) {
-                if (hints.accompaniment) accompEvents.push(...this.renderJazzDubSkank(epoch, resChord, tension));
+            if (accompEvents.length === 0 && hints.accompaniment) {
+                accompEvents.push(...this.renderJazzDubSkank(epoch, resChord, tension));
             }
         }
         events.push(...accompEvents);
 
-        // --- 3. MELODY ---
         if (hints.melody) {
             if (this.currentTheme && epoch < this.currentTheme.endBar) {
                 const m = this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar);
@@ -251,7 +251,6 @@ export class ReggaeBrain {
             }
         }
 
-        // --- 4. BASS ---
         if (hints.bass) {
             const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
             const gBass = this.renderGenerativeBass(epoch, resChord, tension);
@@ -300,9 +299,6 @@ export class ReggaeBrain {
         return events;
     }
 
-    /**
-     * #ЗАЧЕМ: Ремаппинг высокого разрешения в 12/8.
-     */
     private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
         if (!this.currentTheme) return [];
         const resolution = this.currentTheme.resolution;
@@ -316,7 +312,7 @@ export class ReggaeBrain {
             time: (n.t - offset) * scaleFactor * TICK_TO_BEAT, 
             duration: n.d * scaleFactor * TICK_TO_BEAT * 1.5, 
             weight: 1.15, 
-            technique: (n.tech === 'bn' ? 'bn' : 'pick') as Technique, 
+            technique: (n.tech === 'bn' || n.tech === 'vb' ? 'vb' : 'pick') as Technique, 
             dynamics: 'f' as Dynamics, 
             phrasing: 'legato' as Phrasing,
             params: { attack: 0.005, release: 3.5 }
@@ -385,6 +381,24 @@ export class ReggaeBrain {
         return events;
     }
 
-    private constrainBassOctave(n: number): number { let v = n; while (v > 47) v -= 12; while (v < 31) v += 12; return v; }
-    private constrainAccompanimentOctave(n: number): number { let v = n; while (n > 71) n -= 12; while (n < 48) n += 12; return v; }
+    private phraseBarCount(phrase: any[]): number { 
+        if (!phrase || phrase.length === 0) return 4;
+        let maxT = 0;
+        for (const n of phrase) if (n.t > maxT) maxT = n.t;
+        return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1); 
+    }
+    private constrainBassOctave(n: number): number { 
+        let v = n; 
+        if (isNaN(v)) return 36;
+        while (v > 47) v -= 12; 
+        while (v < 31) v += 12; 
+        return v; 
+    }
+    private constrainAccompanimentOctave(n: number): number { 
+        let v = n; 
+        if (isNaN(v)) return 48;
+        while (v > 71) v -= 12; 
+        while (v < 48) v += 12; 
+        return v; 
+    }
 }

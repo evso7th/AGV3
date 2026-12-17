@@ -1,10 +1,9 @@
 /**
- * @fileOverview Центральная фабрика инструментов V28.5 — "Sovereign Optimization".
- * @version V28.5
+ * @fileOverview Центральная фабрика инструментов V28.7 — "Safe Envelope Control".
+ * @version V28.7
  * 
- * #ЗАЧЕМ: Реализация этапа 3 плана №3805.
- * - Исключение мелодии из общего пула кражи голосов.
- * - Оптимизация алгоритма Voice Stealing.
+ * #ЗАЧЕМ: Исправление резких переходов для Регги.
+ * - Узаконена минимальная атака 5мс для баса.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -243,25 +242,18 @@ export const collectExpiredVoices = (audioCtxTime: number) => {
   }
 };
 
-/**
- * #ЗАЧЕМ: ПЛАН №3805. Оптимизированный Voice Stealing.
- * - Мелодия больше не вытесняется другими инструментами.
- * - Раздельные квоты для melody и остальных ролей.
- */
 export const enforceVoiceLimit = () => {
   const allLive = Array.from(globalActiveVoices).filter(v => !v.disposed);
   
   const melodies = allLive.filter(v => v.role === 'melody');
   const others = allLive.filter(v => v.role !== 'melody');
 
-  // 1. Контроль мелодии (макс 32)
   if (melodies.length > MAX_MELODY_VOICES) {
     const toKill = melodies.length - MAX_MELODY_VOICES;
     melodies.sort((a, b) => (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0));
     melodies.slice(0, toKill).forEach(v => deepCleanup(v));
   }
 
-  // 2. Контроль общего лимита (для всех остальных)
   const remainingGlobalLimit = Math.max(32, globalVoiceLimit - melodies.length);
   if (others.length > remainingGlobalLimit) {
       const toKill = others.length - remainingGlobalLimit;
@@ -330,6 +322,7 @@ const createIndependentVoice = (
 
   const MIN_EVENT = 0.002;
   const dur = Math.max(duration, 0.02);
+  // #ЗАЧЕМ: Узаконена минимальная атака для баса.
   const attackTime = clamp(Math.min(adsr.a, dur * 0.4), type === 'bass' ? 0.005 : 0.001, 8);
   const decayTau = Math.max(adsr.d / 3, 0.001);
   const noteOffTime = now + Math.max(dur, attackTime + MIN_EVENT);
