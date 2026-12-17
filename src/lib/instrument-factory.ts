@@ -1,9 +1,10 @@
 /**
- * @fileOverview Центральная фабрика инструментов V28.7 — "Safe Envelope Control".
- * @version V28.7
+ * @fileOverview Центральная фабрика инструментов V28.8 — "Eternal Tail Protocol".
+ * @version V28.8
  * 
- * #ЗАЧЕМ: Исправление резких переходов для Регги.
- * - Узаконена минимальная атака 5мс для баса.
+ * #ЗАЧЕМ: Полное освобождение хвостов мелодии (ПЛАН №4700).
+ * - Отключен RELEASE_CAP.
+ * - Увеличен лимит мелодических голосов до 64.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -31,10 +32,10 @@ type VoiceRecord = {
 
 export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
-let globalVoiceLimit = 64;
-const MAX_MELODY_VOICES = 32;
+let globalVoiceLimit = 128;
+const MAX_MELODY_VOICES = 64; // #ЗАЧЕМ: Расширено для длинных хвостов.
 
-const STEAL_FADE_SEC = 0.1; 
+const STEAL_FADE_SEC = 0.2; // #ЗАЧЕМ: Более плавное гашение.
 const TEXTURE_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
@@ -43,7 +44,7 @@ const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 // ───── FLAGS & CAPS ─────
 
 const ENABLE_ROLE_BALANCE = true;
-const ENABLE_RELEASE_CAP = true;
+const ENABLE_RELEASE_CAP = false; // #ЗАЧЕМ: ПОЛНОЕ ОТКЛЮЧЕНИЕ ОБРЕЗКИ.
 const ENABLE_FILTER_LFO = true;
 
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 4.5, organ: 1.0, synth: 4.5, bass: 2.5 };
@@ -322,7 +323,6 @@ const createIndependentVoice = (
 
   const MIN_EVENT = 0.002;
   const dur = Math.max(duration, 0.02);
-  // #ЗАЧЕМ: Узаконена минимальная атака для баса.
   const attackTime = clamp(Math.min(adsr.a, dur * 0.4), type === 'bass' ? 0.005 : 0.001, 8);
   const decayTau = Math.max(adsr.d / 3, 0.001);
   const noteOffTime = now + Math.max(dur, attackTime + MIN_EVENT);

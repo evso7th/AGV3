@@ -1,6 +1,6 @@
 /**
- * @fileOverview Reggae Brain V41.0 — "Rolling Ribbon Protocol".
- * #ЗАЧЕМ: Линейное воспроизведение длинных аксиом и система мутаций для ямайского риддима.
+ * @fileOverview Reggae Brain V41.1 — "Unbound Tails Protocol".
+ * #ЗАЧЕМ: Освобождение мелодии от принудительного обрезания длительности.
  */
 
 import type {
@@ -99,9 +99,6 @@ export class ReggaeBrain {
         }
     }
 
-    /**
-     * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
-     */
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
         const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
@@ -289,13 +286,14 @@ export class ReggaeBrain {
 
         const barNotes = phrase.filter(n => n.t >= offset && n.t < offset + resolution);
         const goldenTicks = [0, 3, 6, 9].map(t => t * (resolution / 12));
-        const useNarrativeFilter = barNotes.length > 3;
 
         return barNotes.map(n => {
             const relativeTick = n.t - offset;
             const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
-            let weight = useNarrativeFilter ? (isGolden ? 1.1 : 0.4) : (isGolden ? 1.1 : 0.85);
-            let durationScale = useNarrativeFilter ? (isGolden ? 2.5 : 0.5) : (isGolden ? 1.8 : 1.0);
+            
+            // #ЗАЧЕМ: ПЛАН №4701. Убрано обрезание длительности для не-золотых нот.
+            let weight = isGolden ? 1.1 : 0.85;
+            let durationScale = isGolden ? 2.5 : 1.0;
 
             return {
                 type: 'melody', 
@@ -305,7 +303,7 @@ export class ReggaeBrain {
                 weight, 
                 technique: (n.tech === 'bn' || isGolden ? 'vb' : 'pick') as Technique, 
                 dynamics: isGolden ? 'f' : 'mf' as Dynamics, 
-                phrasing: (useNarrativeFilter && !isGolden) ? 'staccato' : 'legato' as Phrasing,
+                phrasing: 'legato' as Phrasing,
                 params: { attack: isGolden ? 0.005 : 0.02, release: 3.5 }
             };
         });
@@ -353,22 +351,17 @@ export class ReggaeBrain {
         const events: FractalEvent[] = [];
         const kickWeight = tension > 0.7 ? 1.4 : 1.15;
         
-        // --- THE RIDDIM ENGINE ---
         if (tension < 0.45) {
-            // ONE DROP: Kick + Snare strictly on beat 3 (tick 6)
             events.push({ type: kit.kick[0], note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: kickWeight, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
             events.push({ type: kit.snare[0], note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
         } else if (tension < 0.75) {
-            // ROCKERS: Kick on 1 and 3 (0 and 6)
             [0, 6].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: kickWeight, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
             events.push({ type: kit.snare[0], note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
         } else {
-            // STEPPERS: Kick on all 4 beats
             [0, 3, 6, 9].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: kickWeight, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
             events.push({ type: kit.snare[0], note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
         }
 
-        // Standard Reggae Hat: 8th notes with offbeat accent
         [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
             const isOffbeat = (Math.floor(t * 10) % 30 !== 0); 
             events.push({ 
@@ -390,7 +383,6 @@ export class ReggaeBrain {
         const root = chord.rootNote + 12;
         const intervals = chord.chordType === 'minor' ? [0, 3, 7, 10] : [0, 4, 7, 11];
         const events: FractalEvent[] = [];
-        // Skank strictly on beats 2 and 4 (ticks 3 and 9)
         [3, 9].forEach(t => {
             intervals.forEach(i => events.push({
                 type: 'accompaniment', note: this.constrainAccompanimentOctave(root + i),
@@ -417,13 +409,11 @@ export class ReggaeBrain {
         const notes: any[] = [];
         
         if (patternIdx === 0) {
-            // "The Lazy Walk"
             notes.push({ t: 1.5, n: root });
             notes.push({ t: 4.5, n: root + scale[1] });
             notes.push({ t: 6, n: root + scale[2] });
             notes.push({ t: 9, n: root });
         } else {
-            // "The Syncopated Anchor"
             notes.push({ t: 3, n: root });
             notes.push({ t: 6, n: root + 7 });
             notes.push({ t: 7.5, n: root + 10 });
@@ -438,7 +428,7 @@ export class ReggaeBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.05) { // Снижено согласно ТЗ
+        if (this.random.next() < 0.05) { 
             events.push({ 
               type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
               dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
@@ -447,6 +437,12 @@ export class ReggaeBrain {
         return events;
     }
 
+    private phraseBarCount(phrase: any[]): number { 
+        if (!phrase || phrase.length === 0) return 4;
+        let maxT = 0;
+        for (const n of phrase) if (n.t > maxT) maxT = n.t;
+        return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1); 
+    }
     private constrainBassOctave(n: number): number { 
         let v = n; 
         if (isNaN(v)) return 36;

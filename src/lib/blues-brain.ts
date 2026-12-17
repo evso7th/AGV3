@@ -1,5 +1,6 @@
 /**
- * @fileOverview Blues Brain V86.2 — "Shadow Fill Integration".
+ * @fileOverview Blues Brain V86.3 — "Unbound Tails Protocol".
+ * #ЗАЧЕМ: Освобождение мелодии от принудительного обрезания длительности.
  */
 
 import {
@@ -515,18 +516,20 @@ export class BluesBrain {
     const barOffset = mosaicBar * (TICKS_PER_BAR / timeScale);
     const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + (TICKS_PER_BAR / timeScale));
     const goldenTicks = [0, 3, 6, 9]; 
-    const useNarrativeFilter = barNotes.length > 3;
 
     return barNotes.map((n) => {
         const relativeTick = n.t - barOffset;
         const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
-        let weight = useNarrativeFilter ? (isGolden ? 0.95 : 0.3) : (isGolden ? 0.95 : 0.75);
-        let durationScale = useNarrativeFilter ? (isGolden ? 2.0 : 0.4) : (isGolden ? 1.5 : 1.0);
+        
+        // #ЗАЧЕМ: ПЛАН №4701. Убрано обрезание длительности.
+        let weight = isGolden ? 0.95 : 0.75;
+        let durationScale = isGolden ? 1.5 : 1.0;
+
         return {
             type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
             time: relativeTick * TICK_TO_BEAT * timeScale, duration: (n.d * TICK_TO_BEAT * timeScale) * durationScale,
             weight, technique: (n.tech === 'vb' || isGolden ? 'vb' : 'pick') as any, 
-            phrasing: (useNarrativeFilter && !isGolden) ? 'staccato' : (n.phrasing || 'legato'),
+            phrasing: n.phrasing || 'legato',
             params: { attack: (isGolden ? 0.005 : 0.02), release: 3.5 }
         };
     });

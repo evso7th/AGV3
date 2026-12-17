@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V44.0 — "Rolling Ribbon Protocol".
- * #ЗАЧЕМ: Линейное воспроизведение длинных аксиом и система мутаций для тяжелого рок-блюза.
+ * @fileOverview Cyber Blues Brain V44.1 — "Unbound Tails Protocol".
+ * #ЗАЧЕМ: Освобождение мелодии от принудительного обрезания длительности.
  */
 
 import type {
@@ -121,9 +121,6 @@ export class CyberBluesBrain {
       }
   }
 
-  /**
-   * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
-   */
   private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
       if (totalBars <= 0 || isNaN(totalBars)) return 0;
       const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
@@ -134,7 +131,7 @@ export class CyberBluesBrain {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter((ax: any) => ax && ax.ignored !== true);
-      let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
+      let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
       if (effectiveAnchor) {
@@ -182,7 +179,7 @@ export class CyberBluesBrain {
                       this.currentPreferredInstrument = selected.preferredInstrument || null;
                       
                       this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
-                      const actualBars = selected.bars || this.phraseBarCount(this.currentAxiom);
+                      const actualBars = this.phraseBarCount(this.currentAxiom);
 
                       const cid = normalizeStr(selected.compositionId);
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
@@ -356,11 +353,19 @@ export class CyberBluesBrain {
       let mutated = this.applyMutationLogic(this.currentAxiom, tension, this.seed + ensembleAnchor);
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
       const offset = localBar * TICKS_PER_BAR;
-      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT * 1.5, weight: 0.9, 
-          technique: 'bn' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.8 }
-      }));
+      
+      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+          const isGolden = [0, 3, 6, 9].some(gt => Math.abs((n.t - offset) - gt) < 0.1);
+          
+          // #ЗАЧЕМ: ПЛАН №4701. Убрано обрезание длительности.
+          let durationScale = isGolden ? 2.0 : 1.0;
+
+          return {
+              type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
+              time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT * durationScale, weight: isGolden ? 0.95 : 0.8, 
+              technique: 'bn' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.8 }
+          };
+      });
   }
 
   private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
