@@ -1,6 +1,7 @@
 /**
- * @fileOverview Ambient Brain V134.0 — "Rolling Ribbon Protocol".
- * #ЗАЧЕМ: Линейное воспроизведение длинных аксиом и система мутаций.
+ * @fileOverview Ambient Brain V134.1 — "Stability Recovery".
+ * #ЗАЧЕМ: Исправление TypeError: Cannot read properties of undefined (reading 'forEach').
+ * #ЧТО: Унификация имен свойств currentAccompAxioms и currentBassAxiom.
  */
 import type {
     FractalEvent,
@@ -49,9 +50,9 @@ export class AmbientBrain {
     private currentTrackName: string = 'Space Odyssey';
     private currentMutationType: string = 'none';
     
-    private currentTheme: { phrase: any[], id: string, bars: number, preferredInstrument?: string } | null = null;
-    private currentBassTheme: { phrase: any[], id: string } | null = null;
-    private currentAccompThemes: any[] = [];
+    private currentMelodyAxiom: { phrase: any[], id: string, bars: number, preferredInstrument?: string } | null = null;
+    private currentBassAxiom: { phrase: any[], id: string } | null = null;
+    private currentAccompAxioms: any[] = [];
     private currentAxiomMaxTick: number = 64;
 
     private microTransposition: number = 0;
@@ -100,9 +101,6 @@ export class AmbientBrain {
         return note;
     }
 
-    /**
-     * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
-     */
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
         const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
@@ -126,6 +124,12 @@ export class AmbientBrain {
 
     private selectNextAxioms(epoch: number) {
         if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
+        
+        // Сброс текущего состояния перед выбором
+        this.currentMelodyAxiom = null;
+        this.currentBassAxiom = null;
+        this.currentAccompAxioms = [];
+
         const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
         let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
         
@@ -150,18 +154,20 @@ export class AmbientBrain {
                     this.sessionAxiomHistory.push(selected.id);
                     this.currentTrackName = selected.compositionId;
                     const cid = normalizeStr(selected.compositionId);
-                    this.currentTheme = { ...selected, phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)) };
-                    const actualBars = selected.bars || this.phraseBarCount(this.currentTheme.phrase);
+                    
+                    const mPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
+                    this.currentMelodyAxiom = { ...selected, phrase: mPhrase };
+                    const actualBars = selected.bars || this.phraseBarCount(mPhrase);
                     
                     const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                    this.currentBassTheme = bass ? { ...bass, phrase: decompressCompactPhrase(bass.phrase) } : null;
+                    this.currentBassAxiom = bass ? { ...bass, phrase: decompressCompactPhrase(bass.phrase) } : null;
                     
-                    this.currentAccompThemes = poolToUse.filter(ax => (ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano'))) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
+                    this.currentAccompAxioms = poolToUse.filter(ax => (ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano'))) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
                         .map(ax => ({ ...ax, phrase: decompressCompactPhrase(ax.phrase) }));
                     
                     this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
                     this.axiomStartEpoch = epoch;
-                    this.soloistBusyUntilBar = epoch + 4; // Ротация каждые 4 такта для вариативности
+                    this.soloistBusyUntilBar = epoch + 4; 
                 }
             }
         }
@@ -202,17 +208,17 @@ export class AmbientBrain {
         events.push(...accompEvents);
 
         if (hints.bass) {
-            const hBass = this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, ensembleAnchor, mosaicBar) : [];
+            const hBass = this.currentBassAxiom ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom.phrase, 'bass', tension, ensembleAnchor, mosaicBar) : [];
             const gBass = this.renderPulsatingBass(resChord);
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'ambient');
             events.push(...finalBass);
         }
 
-        if (hints.melody && this.currentTheme) {
-            if (this.currentTheme.preferredInstrument) {
-                instrumentOverrides.melody = resolveSemanticTimbre(this.currentTheme.preferredInstrument, tension, 'melody', 'ambient');
+        if (hints.melody && this.currentMelodyAxiom) {
+            if (this.currentMelodyAxiom.preferredInstrument) {
+                instrumentOverrides.melody = resolveSemanticTimbre(this.currentMelodyAxiom.preferredInstrument, tension, 'melody', 'ambient');
             }
-            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, ensembleAnchor, mosaicBar));
+            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentMelodyAxiom.phrase, 'melody', tension, ensembleAnchor, mosaicBar));
         }
 
         if (hints.harmony) {
@@ -295,5 +301,12 @@ export class AmbientBrain {
             }
         }
         return events;
+    }
+
+    private constrainAccompanimentOctave(n: number): number { 
+        let v = n; 
+        while (v > 71) v -= 12; 
+        while (v < 48) v += 12; 
+        return v; 
     }
 }
