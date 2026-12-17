@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V43.5 — "Atmospheric Thinning".
- * #ЗАЧЕМ: Снижение вероятности SFX и Sparkles до 0.2 согласно ТЗ.
+ * @fileOverview Cyber Blues Brain V44.0 — "Rolling Ribbon Protocol".
+ * #ЗАЧЕМ: Линейное воспроизведение длинных аксиом и система мутаций для тяжелого рок-блюза.
  */
 
 import type {
@@ -34,41 +34,8 @@ import { ShadowBassist } from './shadow-bassist';
 const HEAVY_BLUES_GENRES = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
 const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
-export interface CyberBluesBrainConfig {
-  tempo: number;
-  rootNote: number;
-  emotion: {
-    melancholy: number;
-    darkness: number;
-    aggression?: number;
-  };
-  sessionLickHistory?: string[];
-  cloudAxioms?: any[];
-  selectedCompositionIds?: string[];
-  activeAnchorId?: string | null;
-  activeAnchorRoot?: number | null;
-  genre: string;
-  useHeritage: boolean;
-  isImprovising: boolean;
-}
-
-export const DEFAULT_CONFIG: CyberBluesBrainConfig = {
-  tempo: 82,
-  rootNote: 55,
-  genre: 'cyber_blues',
-  useHeritage: true,
-  isImprovising: false,
-  emotion: {
-    melancholy: 0.45,
-    darkness: 0.85,
-    aggression: 0.80
-  }
-};
-
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-
 export class CyberBluesBrain {
-  private config: CyberBluesBrainConfig;
+  private config: any;
   private seed: number;
   private mood: Mood;
   private random: any;
@@ -107,15 +74,12 @@ export class CyberBluesBrain {
     this.state = { lastMutationType: 'none', lastTension: 0.5 };
 
     this.config = {
-      ...DEFAULT_CONFIG,
+      tempo: 82,
+      rootNote: 55,
       genre: genre || 'cyber_blues',
       useHeritage: useHeritage,
       isImprovising: true,
-      emotion: {
-        melancholy: 0.45,
-        darkness: 0.85,
-        aggression: 0.80
-      }
+      cloudAxioms: []
     };
   }
 
@@ -157,20 +121,19 @@ export class CyberBluesBrain {
       }
   }
 
+  /**
+   * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
+   */
   private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
       if (totalBars <= 0 || isNaN(totalBars)) return 0;
       const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
-      if (this.config.isImprovising) {
-          return calculateMusiNum(epoch + startOffset, 11, this.seed, totalBars);
-      }
-      const barsElapsed = epoch - startEpoch;
-      return (barsElapsed + startOffset) % totalBars;
+      return (Math.abs(epoch - startEpoch) + startOffset) % totalBars;
   }
 
   private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
-      const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
+      const poolToUse = this.config.cloudAxioms.filter((ax: any) => ax && ax.ignored !== true);
       let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
@@ -219,6 +182,7 @@ export class CyberBluesBrain {
                       this.currentPreferredInstrument = selected.preferredInstrument || null;
                       
                       this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
+                      const actualBars = selected.bars || this.phraseBarCount(this.currentAxiom);
 
                       const cid = normalizeStr(selected.compositionId);
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
@@ -231,10 +195,9 @@ export class CyberBluesBrain {
 
                       this.currentAccompAxioms = accompSiblings;
                       
-                      const baseBars = selected.bars || 4;
-                      this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                      this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
                       this.axiomStartEpoch = epoch;
-                      this.soloistBusyUntilBar = epoch + baseBars;
+                      this.soloistBusyUntilBar = epoch + 4;
                       this.ensembleStatus = 'SIBLING';
                       return selected.nativeBpm || undefined;
                   }
@@ -257,21 +220,18 @@ export class CyberBluesBrain {
   public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
     const tension = dna.tensionMap?.[epoch] ?? 0.5;
     this.state.lastTension = tension;
-    const isBridge = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
-
-    const usedTargetLayers = new Set<string>();
-    const instrumentOverrides: Partial<InstrumentHints> = {};
 
     if (navInfo.isPartTransition) {
+        this.soloistBusyUntilBar = epoch;
         this.currentTransposition = [0, 2, -2, 5, 7, -5][this.random.nextInt(6)];
     }
 
     if (epoch % 4 === 0) {
         const mutationRand = this.random.next();
         const mutationThreshold = this.config.isImprovising ? 0.9 : 0.65;
-        if (mutationRand < mutationThreshold * 0.4) this.state.lastMutationType = 'inversion';
-        else if (mutationRand < mutationThreshold * 0.7) this.state.lastMutationType = 'retrograde';
-        else if (mutationRand < mutationThreshold) this.state.lastMutationType = 'jitter';
+        if (mutationRand < mutationThreshold * 0.25) this.state.lastMutationType = 'inversion';
+        else if (mutationRand < mutationThreshold * 0.5) this.state.lastMutationType = 'retrograde';
+        else if (mutationRand < mutationThreshold * 0.75) this.state.lastMutationType = 'jitter';
         else this.state.lastMutationType = 'none';
     }
 
@@ -282,25 +242,25 @@ export class CyberBluesBrain {
     const isSoloistResting = epoch < this.soloistRestUntilBar;
 
     let newBpm: number | undefined;
-    if (isSoloistFree && !isSoloistResting && !isBridge) {
+    if (isSoloistFree && !isSoloistResting) {
         newBpm = this.selectNextAxiom(navInfo, dna, epoch);
     }
 
     const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
+    const instrumentOverrides: Partial<InstrumentHints> = {};
 
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension, isSoloistResting));
 
-    const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+    const totalTrackBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
     const ensembleAnchor = this.axiomStartEpoch || 0;
-    const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
+    const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
     let accompEvents: FractalEvent[] = [];
     if (this.random.next() <= 0.65) {
         this.currentAccompAxioms.forEach((ax) => {
             const role = ax.role.toLowerCase(); 
-            // #ЗАЧЕМ: Плотность пианино 0.6.
             if (role.includes('piano') && this.random.next() > 0.6) return;
 
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
@@ -309,21 +269,19 @@ export class CyberBluesBrain {
                 if (rendered.length > 0) {
                     if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
                     accompEvents.push(...rendered);
-                    usedTargetLayers.add(target);
                 }
             }
         });
 
-        if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
+        if (hints.accompaniment && !accompEvents.some(e => e.type === 'accompaniment')) {
             const powerChords = this.renderPowerChordAccompaniment(epoch, resChord, tension);
             accompEvents.push(...powerChords);
-            usedTargetLayers.add('accompaniment');
         }
     }
     events.push(...accompEvents);
 
     if (hints.bass) {
-        const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : [];
+        const hBass = this.currentBassTheme ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
         const gBass = this.renderHeavyRiffBass(resChord, epoch, tension);
         const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
         events.push(...finalBass);
@@ -333,7 +291,7 @@ export class CyberBluesBrain {
     if (hints.melody && !isSoloistResting) {
         let mEvents: FractalEvent[] = [];
         if (this.currentAxiom.length > 0) {
-            mEvents = this.renderMelodicSegment(epoch, resChord, dna, 'melody', this.currentAxiom, this.currentAxiomMaxTick, 1, tension);
+            mEvents = this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar);
         }
         if (mEvents.length === 0) mEvents = this.renderGapFiller(epoch, resChord, tension);
         mEvents.forEach(e => e.pan = -0.15);
@@ -341,7 +299,6 @@ export class CyberBluesBrain {
         instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument || 'guitar_muffLead', tension, 'melody', 'cyber_blues');
     }
 
-    // #ЗАЧЕМ: Активация атмосферного слоя.
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
     return {
@@ -394,30 +351,32 @@ export class CyberBluesBrain {
       }));
   }
 
-  private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-      if (!this.currentBassAxiom || this.currentBassAxiom.length === 0) return [];
-      const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassAxiom);
+  private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
+      if (!this.currentAxiom || this.currentAxiom.length === 0) return [];
+      let mutated = this.applyMutationLogic(this.currentAxiom, tension, this.seed + ensembleAnchor);
+      const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
       const offset = localBar * TICKS_PER_BAR;
-      return this.currentBassAxiom.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+          type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
+          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT * 1.5, weight: 0.9, 
+          technique: 'bn' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.8 }
+      }));
+  }
+
+  private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
+      if (!this.currentBassAxiom || this.currentBassAxiom.length === 0) return [];
+      let mutated = this.applyMutationLogic(this.currentBassAxiom, tension, this.seed + ensembleAnchor + 5);
+      const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
+      const offset = localBar * TICKS_PER_BAR;
+      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
           type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
           time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing, params: { drive: 0.75 }
       }));
   }
 
-  private renderMelodicSegment(epoch: number, chord: GhostChord, dna: SuiteDNA, type: string, phrase: any[], maxTick: number, timeScale: number, tension: number): FractalEvent[] {
-      if (!phrase || phrase.length === 0) return [];
-      const localBar = Math.abs(Math.floor(epoch - (this.axiomStartEpoch || 0))) % this.phraseBarCount(phrase);
-      const offset = localBar * TICKS_PER_BAR;
-      return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-          time: (n.t - offset) * TICK_TO_BEAT * timeScale, duration: n.d * TICK_TO_BEAT * timeScale * 1.5, weight: 0.9, 
-          technique: 'bn' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.8 }
-      }));
-  }
-
   private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
       if (!phrase || phrase.length === 0) return [];
-      let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch + 1);
+      let mutated = this.applyMutationLogic(phrase, tension, this.seed + ensembleAnchor + 10);
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
       const offset = localBar * TICKS_PER_BAR;
       return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
@@ -439,22 +398,17 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
       const events: FractalEvent[] = [];
-      
-      // SFX: 20% probability
       if (this.random.next() < 0.20) {
           events.push({
               type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
               params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
           });
       }
-
-      // Sparkles: 20% probability
       if (this.random.next() < 0.20) {
           events.push({
               type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
           });
       }
-      
       return events;
   }
 

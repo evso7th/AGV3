@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V133.9 — "Tube Enrichment".
- * #ЗАЧЕМ: Добавление текстурной перкуссии и трубок в Ambient.
+ * @fileOverview Ambient Brain V134.0 — "Rolling Ribbon Protocol".
+ * #ЗАЧЕМ: Линейное воспроизведение длинных аксиом и система мутаций.
  */
 import type {
     FractalEvent,
@@ -58,6 +58,7 @@ export class AmbientBrain {
     private sessionAxiomHistory: string[] = [];
     private soloistBusyUntilBar: number = 0;
     private activeHarmonyInstrument: 'violin' | 'guitarChords' = 'guitarChords';
+    private axiomStartEpoch: number = 0;
 
     constructor(seed: number = 1337, mood: Mood = 'calm', genre: Genre = 'ambient', useHeritage: boolean = true) {
         this.random = this.createSeededRandom(seed);
@@ -99,16 +100,13 @@ export class AmbientBrain {
         return note;
     }
 
-    private constrainAccompanimentOctave(midi: number): number {
-        let note = midi;
-        while (note < 48) note += 12;
-        while (note > 72) note -= 12;
-        return note;
-    }
-
+    /**
+     * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
+     */
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
-        return (Math.abs(epoch - startEpoch)) % totalBars;
+        const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
+        return (Math.abs(epoch - startEpoch) + startOffset) % totalBars;
     }
 
     private phraseBarCount(phrase: any[]): number { 
@@ -130,12 +128,14 @@ export class AmbientBrain {
         if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
         const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
         let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
+        
         let filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('ambient'));
 
         if (filteredPool.length > 0) {
             let basePool = filteredPool.filter(ax => ax.role === 'melody');
             if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
+            
             if (basePool.length > 0) {
                 if (!effectiveAnchor) {
                     const firstChoice = basePool[calculateMusiNum(this.seed, 17, 0, basePool.length)];
@@ -151,12 +151,17 @@ export class AmbientBrain {
                     this.currentTrackName = selected.compositionId;
                     const cid = normalizeStr(selected.compositionId);
                     this.currentTheme = { ...selected, phrase: mergeIdenticalNotes(decompressCompactPhrase(selected.phrase)) };
-                    const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid);
+                    const actualBars = selected.bars || this.phraseBarCount(this.currentTheme.phrase);
+                    
+                    const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                     this.currentBassTheme = bass ? { ...bass, phrase: decompressCompactPhrase(bass.phrase) } : null;
-                    this.currentAccompThemes = poolToUse.filter(ax => (ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano'))) && normalizeStr(ax.compositionId) === cid)
+                    
+                    this.currentAccompThemes = poolToUse.filter(ax => (ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano'))) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
                         .map(ax => ({ ...ax, phrase: decompressCompactPhrase(ax.phrase) }));
-                    this.currentAxiomMaxTick = (selected.bars || 4) * TICKS_PER_BAR;
-                    this.soloistBusyUntilBar = epoch + (selected.bars || 4);
+                    
+                    this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
+                    this.axiomStartEpoch = epoch;
+                    this.soloistBusyUntilBar = epoch + 4; // Ротация каждые 4 такта для вариативности
                 }
             }
         }
@@ -166,22 +171,30 @@ export class AmbientBrain {
         const tension = dna.tensionMap?.[epoch] ?? 0.3;
         if (epoch >= this.soloistBusyUntilBar) this.selectNextAxioms(epoch);
 
+        if (epoch % 4 === 0) {
+            const r = this.random.next();
+            if (r < 0.2) this.currentMutationType = 'inversion';
+            else if (r < 0.4) this.currentMutationType = 'retrograde';
+            else if (r < 0.6) this.currentMutationType = 'jitter';
+            else this.currentMutationType = 'none';
+        }
+
         const events: FractalEvent[] = [];
         const instrumentOverrides: Partial<InstrumentHints> = {};
 
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const ensembleAnchor = this.soloistBusyUntilBar - ensembleTotalBars;
+        const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
         if (this.random.next() <= 0.65) {
-            this.currentAccompThemes.forEach(ax => {
+            this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 if (role.includes('piano') && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
                 if (hints[target]) {
-                    accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                    accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar));
                     if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'ambient');
                 }
             });
@@ -189,7 +202,7 @@ export class AmbientBrain {
         events.push(...accompEvents);
 
         if (hints.bass) {
-            const hBass = this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, mosaicBar) : [];
+            const hBass = this.currentBassTheme ? this.renderHeritageLayer(resChord, epoch, this.currentBassTheme.phrase, 'bass', tension, ensembleAnchor, mosaicBar) : [];
             const gBass = this.renderPulsatingBass(resChord);
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'ambient');
             events.push(...finalBass);
@@ -199,7 +212,7 @@ export class AmbientBrain {
             if (this.currentTheme.preferredInstrument) {
                 instrumentOverrides.melody = resolveSemanticTimbre(this.currentTheme.preferredInstrument, tension, 'melody', 'ambient');
             }
-            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, mosaicBar));
+            events.push(...this.renderHeritageLayer(resChord, epoch, this.currentTheme.phrase, 'melody', tension, ensembleAnchor, mosaicBar));
         }
 
         if (hints.harmony) {
@@ -211,22 +224,17 @@ export class AmbientBrain {
             }
         }
 
-        // #ЗАЧЕМ: Добавление генеративной перкуссии (Percs + Tubes).
         events.push(...this.renderGenerativePercussion(epoch, tension));
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
         return { events, tension, trackName: this.currentTrackName, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Ambient' } };
     }
 
-    /**
-     * #ЗАЧЕМ: ПЛАН №4116. Добавление текстурных щелчков и трубок в Ambient.
-     */
     private renderGenerativePercussion(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         const percCount = calculateMusiNum(epoch, 7, this.seed, 3) + 1; 
         for (let i = 0; i < percCount; i++) {
             if (this.random.next() < 0.35 + (tension * 0.25)) {
-                // 50% шанс на обычный щелчок, 50% на трубку
                 const isTube = this.random.next() > 0.5;
                 const idNum = (calculateMusiNum(epoch + i, 13, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
                 const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
@@ -254,8 +262,8 @@ export class AmbientBrain {
         }];
     }
 
-    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch);
+    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
+        let mutated = this.applyMutationLogic(phrase, tension, this.seed + ensembleAnchor);
         const localBarCount = this.phraseBarCount(mutated);
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({

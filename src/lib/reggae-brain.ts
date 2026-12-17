@@ -1,7 +1,6 @@
 /**
- * @fileOverview Reggae Brain V40.0 — "The Imperial Riddim Protocol".
- * #ЗАЧЕМ: Реализация аутентичной пульсации Регги (One Drop / Rockers / Steppers).
- * #ЧТО: Динамическое переключение барабанных паттернов и синхронизированный бас.
+ * @fileOverview Reggae Brain V41.0 — "Rolling Ribbon Protocol".
+ * #ЗАЧЕМ: Линейное воспроизведение длинных аксиом и система мутаций для ямайского риддима.
  */
 
 import type {
@@ -57,6 +56,7 @@ export class ReggaeBrain {
     private soloistBusyUntilBar: number = -1;
     private soloistRestingUntilBar: number = -1;
     private state: { lastMutationType: string; lastTension: number };
+    private axiomStartEpoch: number = 0;
 
     private readonly MELODY_CEILING = 71;
 
@@ -99,6 +99,9 @@ export class ReggaeBrain {
         }
     }
 
+    /**
+     * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
+     */
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
         const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
@@ -175,7 +178,8 @@ export class ReggaeBrain {
                     }));
 
                     this.currentAxiomMaxTick = baseBars * this.calculateDataResolution(rawPhrase, baseBars);
-                    this.soloistBusyUntilBar = epoch + baseBars;
+                    this.axiomStartEpoch = epoch;
+                    this.soloistBusyUntilBar = epoch + 4;
                     return selected.nativeBpm || undefined;
                 }
             }
@@ -204,10 +208,10 @@ export class ReggaeBrain {
 
         if (epoch % 4 === 0) {
             const r = this.random.next();
-            if (r < 0.2) this.currentMutationType = 'inversion';
-            else if (r < 0.4) this.currentMutationType = 'retrograde';
-            else this.currentMutationType = 'none';
-            this.state.lastMutationType = this.currentMutationType;
+            if (r < 0.25) this.state.lastMutationType = 'inversion';
+            else if (r < 0.5) this.state.lastMutationType = 'retrograde';
+            else if (r < 0.75) this.state.lastMutationType = 'jitter';
+            else this.state.lastMutationType = 'none';
         }
 
         const isSoloistFree = epoch >= this.soloistBusyUntilBar;
@@ -229,7 +233,7 @@ export class ReggaeBrain {
         if (hints.drums) events.push(...this.renderDynamicReggaeDrums(epoch, tension, DRUM_KITS.reggae.standard));
 
         const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const ensembleAnchor = this.soloistBusyUntilBar - ensembleTotalBars;
+        const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
@@ -434,7 +438,7 @@ export class ReggaeBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.15) {
+        if (this.random.next() < 0.05) { // Снижено согласно ТЗ
             events.push({ 
               type: 'sparkles', note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, 
               dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
