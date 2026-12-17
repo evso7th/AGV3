@@ -1,6 +1,7 @@
 /**
- * @fileOverview Reggae Brain V36.0 — "Priority Alignment".
- * #ЗАЧЕМ: Снижение плотности пианино до 0.6 и защита мелодии.
+ * @fileOverview Reggae Brain V37.0 — "Elastic Resolution Protocol".
+ * #ЗАЧЕМ: Поддержка аксиом с высоким разрешением (48/96 тиков) без потери нот.
+ * #ЧТО: Динамический расчет dataResolution и ре-маппинг в системную сетку 12/8.
  */
 
 import type {
@@ -46,7 +47,7 @@ export class ReggaeBrain {
     private currentNativeRoot: number | null = null;
     private currentPreferredInstrument: string | null = null;
     
-    private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string, offset: number } | null = null;
+    private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string, offset: number, resolution: number } | null = null;
     private currentAxiomMaxTick: number = 0;
     private currentBassAxiom: any[] = [];
     private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
@@ -106,11 +107,23 @@ export class ReggaeBrain {
         return (epoch - startEpoch) % totalBars;
     }
 
-    private phraseBarCount(phrase: any[]): number {
-        if (!phrase || phrase.length === 0) return 1;
+    /**
+     * #ЗАЧЕМ: Расчет реального разрешения данных (тиков на такт).
+     */
+    private calculateDataResolution(phrase: any[], declaredBars: number): number {
+        if (!phrase || phrase.length === 0 || !declaredBars) return TICKS_PER_BAR;
         let maxT = 0;
         for (const n of phrase) if (n.t > maxT) maxT = n.t;
-        return Math.max(1, Math.ceil((maxT + 1) / TICKS_PER_BAR));
+        
+        // Расчитываем сколько тиков приходится на один такт в исходных данных
+        const rawResolution = Math.ceil((maxT + 1) / declaredBars);
+        
+        // Округляем к ближайшему стандартному (12, 24, 48, 96)
+        if (rawResolution <= 12) return 12;
+        if (rawResolution <= 24) return 24;
+        if (rawResolution <= 48) return 48;
+        if (rawResolution <= 96) return 96;
+        return rawResolution;
     }
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
@@ -152,8 +165,18 @@ export class ReggaeBrain {
                     this.currentPreferredInstrument = selected.preferredInstrument || null;
 
                     const baseBars = selected.bars || 4;
-                    const mPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
-                    this.currentTheme = { phrase: mPhrase, startBar: epoch, endBar: epoch + baseBars, id: selected.id, offset: selected.barOffset || 0 };
+                    const rawPhrase = decompressCompactPhrase(selected.phrase);
+                    const resolution = this.calculateDataResolution(rawPhrase, baseBars);
+                    
+                    const mPhrase = mergeIdenticalNotes(rawPhrase);
+                    this.currentTheme = { 
+                        phrase: mPhrase, 
+                        startBar: epoch, 
+                        endBar: epoch + baseBars, 
+                        id: selected.id, 
+                        offset: selected.barOffset || 0,
+                        resolution: resolution
+                    };
 
                     const cid = normalizeStr(selected.compositionId);
                     const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
@@ -165,7 +188,7 @@ export class ReggaeBrain {
                     }));
 
                     this.currentAccompAxioms = accompSiblings;
-                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
+                    this.currentAxiomMaxTick = baseBars * resolution; // Используем нативное разрешение
                     this.soloistBusyUntilBar = epoch + baseBars;
                     return selected.nativeBpm || undefined;
                 }
@@ -186,7 +209,7 @@ export class ReggaeBrain {
         const events: FractalEvent[] = [];
         const instrumentOverrides: Partial<InstrumentHints> = {};
 
-        const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+        const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / (this.currentTheme?.resolution || TICKS_PER_BAR)));
         const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
@@ -199,7 +222,6 @@ export class ReggaeBrain {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 const isPiano = role.includes('piano');
-                // #ЗАЧЕМ: ПЛАН №4550. Плотность пианино 0.6.
                 if (isPiano && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
@@ -278,15 +300,21 @@ export class ReggaeBrain {
         return events;
     }
 
+    /**
+     * #ЗАЧЕМ: Ремаппинг высокого разрешения в 12/8.
+     */
     private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
         if (!this.currentTheme) return [];
+        const resolution = this.currentTheme.resolution;
         let phrase = this.applyMutationLogic(this.currentTheme.phrase, tension, this.seed + ensembleAnchor);
-        const localBarCount = this.phraseBarCount(phrase);
-        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-        return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+        
+        const offset = Math.abs(mosaicBar) * resolution;
+        const scaleFactor = TICKS_PER_BAR / resolution;
+
+        return phrase.filter(n => n.t >= offset && n.t < offset + resolution).map(n => ({
             type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, 
-            duration: n.d * TICK_TO_BEAT * 1.5, 
+            time: (n.t - offset) * scaleFactor * TICK_TO_BEAT, 
+            duration: n.d * scaleFactor * TICK_TO_BEAT * 1.5, 
             weight: 1.15, 
             technique: (n.tech === 'bn' ? 'bn' : 'pick') as Technique, 
             dynamics: 'f' as Dynamics, 
@@ -296,23 +324,35 @@ export class ReggaeBrain {
     }
 
     private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
+        if (!this.currentTheme || !this.currentBassAxiom) return [];
+        const resolution = this.currentTheme.resolution;
         let phrase = this.applyMutationLogic(this.currentBassAxiom, tension, this.seed + ensembleAnchor + 5);
-        const localBarCount = this.phraseBarCount(phrase);
-        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-        return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+        
+        const offset = Math.abs(mosaicBar) * resolution;
+        const scaleFactor = TICKS_PER_BAR / resolution;
+
+        return phrase.filter(n => n.t >= offset && n.t < offset + resolution).map(n => ({
             type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 1.0,
+            time: (n.t - offset) * scaleFactor * TICK_TO_BEAT, 
+            duration: n.d * scaleFactor * TICK_TO_BEAT, 
+            weight: 1.0,
             technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
         }));
     }
 
     private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
+        if (!this.currentTheme) return [];
+        const resolution = this.currentTheme.resolution;
         let mutated = this.applyMutationLogic(phrase, tension, this.seed + ensembleAnchor + 10);
-        const localBarCount = this.phraseBarCount(mutated);
-        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
+        
+        const offset = Math.abs(mosaicBar) * resolution;
+        const scaleFactor = TICKS_PER_BAR / resolution;
+
+        return mutated.filter(n => n.t >= offset && n.t < offset + resolution).map(n => ({
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85,
+            time: (n.t - offset) * scaleFactor * TICK_TO_BEAT, 
+            duration: n.d * scaleFactor * TICK_TO_BEAT, 
+            weight: 0.85,
             technique: (tension > 0.6 ? 'hit' : 'swell') as Technique, 
             dynamics: 'mf' as Dynamics, 
             phrasing: 'legato' as Phrasing,
