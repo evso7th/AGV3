@@ -1,7 +1,7 @@
 /**
- * @fileOverview Reggae Brain V39.0 — "The Imperial Riddim Protocol".
- * #ЗАЧЕМ: Синхронизация логики мелодии с BluesBrain (ПЛАН №5600).
- * #ЧТО: Внедрение Narrative Filter (Золотые Ноты), Sibling Sovereignty и Elastic Resolution.
+ * @fileOverview Reggae Brain V40.0 — "The Imperial Riddim Protocol".
+ * #ЗАЧЕМ: Реализация аутентичной пульсации Регги (One Drop / Rockers / Steppers).
+ * #ЧТО: Динамическое переключение барабанных паттернов и синхронизированный бас.
  */
 
 import type {
@@ -31,6 +31,8 @@ import {
 } from './music-theory';
 import { DRUM_KITS } from './assets/drum-kits';
 import { ShadowBassist } from './shadow-bassist';
+
+const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
 
 export class ReggaeBrain {
     private seed: number;
@@ -347,18 +349,34 @@ export class ReggaeBrain {
         const events: FractalEvent[] = [];
         const kickWeight = tension > 0.7 ? 1.4 : 1.15;
         
-        if (tension < 0.4) {
+        // --- THE RIDDIM ENGINE ---
+        if (tension < 0.45) {
+            // ONE DROP: Kick + Snare strictly on beat 3 (tick 6)
             events.push({ type: kit.kick[0], note: 36, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: kickWeight, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
-        } else if (tension < 0.7) {
+            events.push({ type: kit.snare[0], note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
+        } else if (tension < 0.75) {
+            // ROCKERS: Kick on 1 and 3 (0 and 6)
             [0, 6].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: kickWeight, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
+            events.push({ type: kit.snare[0], note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
         } else {
-            [0, 3, 6, 9].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: kickWeight * 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
+            // STEPPERS: Kick on all 4 beats
+            [0, 3, 6, 9].forEach(t => events.push({ type: kit.kick[0], note: 36, time: t * TICK_TO_BEAT, duration: 0.1, weight: kickWeight, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
+            events.push({ type: kit.snare[0], note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1, weight: 1.2, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing });
         }
 
-        [6].forEach(t => events.push({ type: kit.snare[0], note: 38, time: t * TICK_TO_BEAT, duration: 0.1, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
-        
-        [1.5, 4.5, 7.5, 10.5].forEach(t => {
-            events.push({ type: kit.hihat[0], note: 42, time: t * TICK_TO_BEAT, duration: 0.1, weight: 0.7, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing });
+        // Standard Reggae Hat: 8th notes with offbeat accent
+        [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
+            const isOffbeat = (Math.floor(t * 10) % 30 !== 0); 
+            events.push({ 
+                type: kit.hihat[0], 
+                note: 42, 
+                time: t * TICK_TO_BEAT, 
+                duration: 0.1, 
+                weight: isOffbeat ? 0.7 : 0.4, 
+                technique: 'hit' as Technique, 
+                dynamics: 'p' as Dynamics, 
+                phrasing: 'staccato' as Phrasing 
+            });
         });
 
         return events;
@@ -368,6 +386,7 @@ export class ReggaeBrain {
         const root = chord.rootNote + 12;
         const intervals = chord.chordType === 'minor' ? [0, 3, 7, 10] : [0, 4, 7, 11];
         const events: FractalEvent[] = [];
+        // Skank strictly on beats 2 and 4 (ticks 3 and 9)
         [3, 9].forEach(t => {
             intervals.forEach(i => events.push({
                 type: 'accompaniment', note: this.constrainAccompanimentOctave(root + i),
@@ -388,7 +407,29 @@ export class ReggaeBrain {
     }
 
     private renderGenerativeBass(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
-        return [{ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12), time: 6 * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing }];
+        const root = this.constrainBassOctave(chord.rootNote - 12);
+        const scale = [0, 3, 5, 7, 10];
+        const patternIdx = calculateMusiNum(epoch, 3, this.seed, 2);
+        const notes: any[] = [];
+        
+        if (patternIdx === 0) {
+            // "The Lazy Walk"
+            notes.push({ t: 1.5, n: root });
+            notes.push({ t: 4.5, n: root + scale[1] });
+            notes.push({ t: 6, n: root + scale[2] });
+            notes.push({ t: 9, n: root });
+        } else {
+            // "The Syncopated Anchor"
+            notes.push({ t: 3, n: root });
+            notes.push({ t: 6, n: root + 7 });
+            notes.push({ t: 7.5, n: root + 10 });
+        }
+        
+        return notes.map(p => ({
+            type: 'bass', note: this.constrainBassOctave(p.n),
+            time: p.t * TICK_TO_BEAT, duration: 0.6 * TICK_TO_BEAT, weight: 1.0, 
+            technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
+        }));
     }
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
