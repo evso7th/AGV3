@@ -1,6 +1,8 @@
+
 /**
- * @fileOverview Trance Brain V36.10 — "Tube Enrichment".
- * #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Trance.
+ * @fileOverview Trance Brain V37.0 — "Linear Exploration Protocol".
+ * #ЗАЧЕМ: Исправление бага бесконечных повторов первых тактов.
+ * #ЧТО: Внедрение Rolling Ribbon — линейного прохода по всей длине аксиомы.
  */
 
 import type {
@@ -112,21 +114,22 @@ export class TranceBrain {
     return note;
   }
 
-  private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
+  /**
+   * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
+   */
+  private getMosaicIndex(epoch: number, totalBars: number): number {
     if (totalBars <= 0) return 0;
-    const progress = Math.abs(epoch - startEpoch);
-    return progress % totalBars;
+    const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
+    return (epoch + startOffset) % totalBars;
   }
 
   private phraseBarCount(phrase: any[]): number {
     if (!phrase || phrase.length === 0) return 4;
     const maxT = Math.max(...phrase.map(n => n.t || 0));
-    return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1);
+    return Math.max(1, Math.ceil((maxT + 1) / TICKS_PER_BAR));
   }
 
   private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
-    this.currentAxiom = []; this.currentBassAxiom = []; this.currentAccompAxioms = [];
-    
     if (!this.useHeritage) return;
     const pool = this.cloudAxioms.filter(ax => ax.ignored !== true);
     if (pool.length === 0) return;
@@ -151,14 +154,16 @@ export class TranceBrain {
         const cid = normalizeStr(selected.compositionId);
         
         this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
+        const actualBars = this.phraseBarCount(this.currentAxiom);
+
         const bass = pool.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
         if (bass) this.currentBassAxiom = decompressCompactPhrase(bass.phrase);
 
         this.currentAccompAxioms = pool.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
             .map(ax => ({ phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id }));
 
-        this.currentAxiomMaxTick = (selected.bars || 4) * TICKS_PER_BAR;
-        this.soloistBusyUntilBar = epoch + (selected.bars || 4);
+        this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
+        this.soloistBusyUntilBar = epoch + 4;
       }
     }
   }
@@ -177,9 +182,8 @@ export class TranceBrain {
     const events: FractalEvent[] = [];
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-    const ensembleAnchor = epoch - (epoch % ensembleTotalBars);
-    const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
+    const totalTrackBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+    const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
     let accompEvents: FractalEvent[] = [];
     if (this.rng.next() <= 0.65) {
@@ -225,7 +229,7 @@ export class TranceBrain {
   private renderTranceLead(chord: GhostChord, epoch: number): FractalEvent[] {
     const root = chord.rootNote + 12; const scale = [0, 3, 7, 10];
     return [0, 3, 6, 9].map(t => ({
-      type: 'melody', note: this.wrapMelody(root + scale[t % 4]), time: t * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
+      type: 'melody', note: this.wrapMelody(root + scale[t % 4]), time: t * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legate' as Phrasing
     }));
   }
 
@@ -270,11 +274,10 @@ export class TranceBrain {
           });
       }
       
-      // #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Trance.
       const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
       subdivisions.forEach(t => {
           if (this.rng.chance(30 + (tension * 30))) {
-              const isTube = this.rng.next() > 0.65; // 35% шанс на трубку
+              const isTube = this.rng.next() > 0.65; 
               const idNum = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
               const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
 

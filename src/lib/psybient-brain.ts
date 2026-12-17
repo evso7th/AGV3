@@ -1,6 +1,8 @@
+
 /**
- * @fileOverview Psybient / Neurospace Brain V43.7 — "Tube Enrichment".
- * #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Neuro Space.
+ * @fileOverview Psybient Brain V44.0 — "Linear Exploration Protocol".
+ * #ЗАЧЕМ: Исправление бага бесконечных повторов первых тактов.
+ * #ЧТО: Внедрение Rolling Ribbon — линейного прохода по всей длине аксиомы.
  */
 
 import type {
@@ -72,7 +74,6 @@ export class PsybientBrain {
     private soloistBusyUntilBar: number = -1;
     private currentMutationType: string = 'none';
     private sessionAxiomHistory: string[] = [];
-    private axiomStartEpoch: number = 0;
 
     private readonly MELODY_CEILING = 71;
 
@@ -130,24 +131,24 @@ export class PsybientBrain {
         return notes;
     }
 
-    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
+    /**
+     * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
+     */
+    private getMosaicIndex(epoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
-        return (epoch - startEpoch) % totalBars;
+        const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
+        return (epoch + startOffset) % totalBars;
     }
 
     private phraseBarCount(phrase: any[]): number {
         if (!phrase || phrase.length === 0) return 1;
         let maxT = 0;
         for (const n of phrase) if (n.t > maxT) maxT = n.t;
-        return Math.max(1, Math.floor(maxT / TICKS_PER_BAR) + 1);
+        return Math.max(1, Math.ceil((maxT + 1) / TICKS_PER_BAR));
     }
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
         if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
-
-        this.currentBassAxiom = [];
-        this.currentAxiom = [];
-        this.currentAccompAxioms = [];
 
         const poolToUse = this.cloudAxioms.filter(ax => ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
@@ -181,22 +182,21 @@ export class PsybientBrain {
                     this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
                     this.currentPreferredInstrument = selected.preferredInstrument || null;
 
-                    const baseBars = selected.bars || 4;
-                    this.currentAxiom = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
+                    const rawPhrase = decompressCompactPhrase(selected.phrase);
+                    this.currentAxiom = mergeIdenticalNotes(rawPhrase);
+                    const actualBars = this.phraseBarCount(this.currentAxiom);
 
                     const cid = normalizeStr(selected.compositionId);
                     const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                     if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                    const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                    this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                         phrase: decompressCompactPhrase(ax.phrase),
                         role: ax.role, id: ax.id
                     }));
-                    this.currentAccompAxioms = accompSiblings;
 
-                    this.axiomStartEpoch = epoch;
-                    this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
-                    this.soloistBusyUntilBar = epoch + baseBars;
+                    this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
+                    this.soloistBusyUntilBar = epoch + 4;
                     return selected.nativeBpm || undefined;
                 }
             }
@@ -217,9 +217,8 @@ export class PsybientBrain {
 
         if (hints.drums) events.push(...this.renderVariedTranceBeat(epoch, tension));
 
-        const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
-        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
+        const totalTrackBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+        const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
         let accompEvents: FractalEvent[] = [];
         if (this.random.next() <= 0.65) {
@@ -287,11 +286,10 @@ export class PsybientBrain {
         [0, 3, 6, 9].forEach(t => events.push({ type: kickType as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
         [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.0, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing }));
         
-        // #ЗАЧЕМ: Добавление ритмической перкуссии и трубок в Neuro Space.
         const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
         subdivisions.forEach(t => {
             if (this.random.next() < 0.3 + (tension * 0.4)) {
-                const isTube = this.random.next() > 0.6; // 40% шанс на трубку вместо щелчка
+                const isTube = this.random.next() > 0.6; 
                 const idNum = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
                 const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
 

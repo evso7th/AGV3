@@ -1,6 +1,8 @@
+
 /**
- * @fileOverview Dark Foundry Brain V14.5 — "Preferred Instrument Protocol".
- * #ЗАЧЕМ: Поддержка поля Preferred Instrument для мелодии из Наследия.
+ * @fileOverview Dark Foundry Brain V15.0 — "Linear Exploration Protocol".
+ * #ЗАЧЕМ: Исправление бага бесконечных повторов первых тактов.
+ * #ЧТО: Внедрение Rolling Ribbon — линейного прохода по всей длине аксиомы.
  */
 
 import type {
@@ -57,16 +59,15 @@ export class DarkFoundryBrain {
     private activeAnchorId: string | null = null;
     private sessionAnchorId: string | null = null; 
     
-    private currentTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
+    private currentTheme: { phrase: any[], id: string } | null = null;
     private currentAxiomMaxTick: number = 0;
-    private currentBassTheme: { phrase: any[], startBar: number, endBar: number, id: string } | null = null;
+    private currentBassTheme: { phrase: any[], id: string } | null = null;
     private currentAccompAxioms: { phrase: any[], role: string, id: string, preferredInstrument?: string }[] = [];
     
     private currentTrackName: string = 'Foundry Pulse';
     private currentNativeRoot: number | null = null;
     private currentPreferredInstrument: string | null = null;
     private soloistBusyUntilBar: number = -1;
-    private currentMutationType: string = 'none';
     private sessionAxiomHistory: string[] = [];
     
     private readonly MELODY_CEILING = 71;
@@ -93,9 +94,15 @@ export class DarkFoundryBrain {
         return v;
     }
 
-    private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
+    /**
+     * #ЗАЧЕМ: ПЛАН №3301. Линейный индекс (Rolling Ribbon).
+     * Точка чтения в аксиоме больше не сбрасывается в ноль каждые 4 такта.
+     */
+    private getMosaicIndex(epoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
-        return (epoch - startEpoch) % totalBars;
+        // Используем сид как постоянное смещение, чтобы разные сессии начинали с разных мест трека
+        const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
+        return (epoch + startOffset) % totalBars;
     }
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
@@ -133,17 +140,20 @@ export class DarkFoundryBrain {
                     
                     const cid = normalizeStr(selected.compositionId);
                     const mPhrase = mergeIdenticalNotes(decompressCompactPhrase(selected.phrase));
-                    this.currentTheme = { phrase: mPhrase, startBar: epoch, endBar: epoch + (selected.bars || 4), id: selected.id };
+                    this.currentTheme = { phrase: mPhrase, id: selected.id };
 
+                    // Определяем реальную длину трека по данным
+                    const actualBars = this.phraseBarCount(mPhrase);
+                    
                     const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                    this.currentBassTheme = bass ? { phrase: decompressCompactPhrase(bass.phrase), startBar: epoch, endBar: epoch + (selected.bars || 4), id: bass.id } : null;
+                    this.currentBassTheme = bass ? { phrase: decompressCompactPhrase(bass.phrase), id: bass.id } : null;
 
                     this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                         phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                     }));
 
-                    this.currentAxiomMaxTick = (selected.bars || 4) * TICKS_PER_BAR;
-                    this.soloistBusyUntilBar = epoch + (selected.bars || 4);
+                    this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
+                    this.soloistBusyUntilBar = epoch + 4; // Перевыбор каждые 4 такта для вариативности инструментов
                 }
             }
         }
@@ -158,14 +168,12 @@ export class DarkFoundryBrain {
         const events: FractalEvent[] = [];
         const instrumentOverrides: Partial<InstrumentHints> = {};
 
-        const ensembleTotalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const ensembleAnchor = this.currentTheme ? this.currentTheme.startBar : epoch;
-        const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
+        const totalTrackBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+        const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
         if (hints.drums) events.push(...this.renderFoundryDrums(epoch, tension));
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: Плотность аккомпанемента 0.65.
         if (this.rng.next() <= 0.65) {
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
@@ -181,17 +189,15 @@ export class DarkFoundryBrain {
         if (hints.bass) {
             const hBass = this.currentBassTheme ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : [];
             const gBass = this.renderRollingBass(epoch, resChord, tension);
-            // #ЗАЧЕМ: ShadowBassist объединяет жесткий индастриал бас.
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
             events.push(...finalBass);
         }
 
         if (hints.melody) {
-            // #ЗАЧЕМ: Применение Preferred Instrument для мелодии из Наследия.
             if (this.currentPreferredInstrument) {
                 instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'foundry');
             }
-            if (this.currentTheme && epoch < this.currentTheme.endBar) {
+            if (this.currentTheme) {
                 events.push(...this.renderHeritageMelody(epoch, resChord, tension, mosaicBar));
             }
         }
@@ -219,8 +225,8 @@ export class DarkFoundryBrain {
 
     private renderHeritageMelody(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
         if (!this.currentTheme) return [];
-        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentTheme.phrase);
-        const offset = localBar * TICKS_PER_BAR;
+        const localBarCount = this.phraseBarCount(this.currentTheme.phrase);
+        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return this.currentTheme.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
@@ -228,8 +234,8 @@ export class DarkFoundryBrain {
     }
 
     private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, mosaicBar: number): FractalEvent[] {
-        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(this.currentBassTheme!.phrase);
-        const offset = localBar * TICKS_PER_BAR;
+        const localBarCount = this.phraseBarCount(this.currentBassTheme!.phrase);
+        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return this.currentBassTheme!.phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type: 'bass', note: chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.95, technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
@@ -237,8 +243,8 @@ export class DarkFoundryBrain {
     }
 
     private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
-        const localBar = Math.abs(mosaicBar) % this.phraseBarCount(phrase);
-        const offset = localBar * TICKS_PER_BAR;
+        const localBarCount = this.phraseBarCount(phrase);
+        const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
         return phrase.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
             time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
