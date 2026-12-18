@@ -1,6 +1,8 @@
 /**
- * @fileOverview Audio Engine Context V99.0 — "Final Scope & EQ Integrity".
- * #ЗАЧЕМ: Полное исправление ReferenceError (setEQGain, startPreview) и активация EQ.
+ * @fileOverview Audio Engine Context V100.0 — "Orchestra Diet Integration".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Lookahead 3.5с в фоне.
+ * - Увеличенные допуски планирования.
  */
 'use client';
 
@@ -493,7 +495,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
-                const lookahead = isBackground ? 1.8 : 0.8; const minTolerance = isBackground ? 0.35 : 0.25;
+
+                // #ЗАЧЕМ: ПЛАН №2.99. Lookahead 3.5с в фоне.
+                const lookahead = isBackground ? 3.5 : 0.8; 
+                const minTolerance = isBackground ? 0.50 : 0.25;
+
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
                 collectExpiredVoices(now);
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);

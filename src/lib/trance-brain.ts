@@ -1,6 +1,8 @@
 /**
- * @fileOverview Trance Brain V38.0 — "Rolling Ribbon Protocol".
- * #ЗАЧЕМ: Линейное воспроизведение длинных аксиом и система мутаций для транса.
+ * @fileOverview Trance Brain V39.0 — "Orchestra Diet Protocol".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Accompaniment Sieve: 50% шанс для нот вне сетки [0, 3, 6, 9].
+ * - Pad Mono Strategy: 70% шанс на одну корневую ноту для пэдов.
  */
 
 import type {
@@ -113,9 +115,6 @@ export class TranceBrain {
     return note;
   }
 
-  /**
-   * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
-   */
   private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
     if (totalBars <= 0) return 0;
     const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
@@ -138,7 +137,7 @@ export class TranceBrain {
 
   private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
     if (!this.useHeritage) return;
-    const pool = this.cloudAxioms.filter(ax => ax.ignored !== true);
+    const pool = this.cloudAxioms.filter(ax => ax && ax.ignored !== true);
     if (pool.length === 0) return;
 
     let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
@@ -148,8 +147,10 @@ export class TranceBrain {
     if (filteredPool.length > 0) {
       if (!effectiveAnchor) {
           const firstChoice = filteredPool[calculateMusiNum(this.seed + epoch, 17, 0, filteredPool.length)];
-          this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
-          effectiveAnchor = this.sessionAnchorId;
+          if (firstChoice) {
+              this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
+              effectiveAnchor = this.sessionAnchorId;
+          }
       }
 
       const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
@@ -205,6 +206,8 @@ export class TranceBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (this.rng.next() <= 0.65) {
+        const useMono = this.rng.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
+
         this.currentAccompAxioms.forEach(ax => {
             const role = ax.role.toLowerCase();
             const isPiano = role.includes('piano');
@@ -212,7 +215,14 @@ export class TranceBrain {
 
             let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
             if (target && hints[target]) {
-                accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar));
+                const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
+                
+                if (useMono && layer.length > 1) {
+                    const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
+                    accompEvents.push(...rootOnly);
+                } else {
+                    accompEvents.push(...layer);
+                }
             }
         });
     }
@@ -275,10 +285,21 @@ export class TranceBrain {
     let mutated = this.applyMutationLogic(phrase, tension, this.seed + ensembleAnchor + 10);
     const localBarCount = this.phraseBarCount(mutated);
     const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-    return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-      type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-      time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
-    }));
+    
+    const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
+
+    return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+        const tickInBar = n.t - offset;
+        const isGolden = [0, 3, 6, 9].includes(tickInBar);
+
+        // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
+        if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+
+        return {
+            type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+            time: tickInBar * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
+        };
+    }).filter(Boolean) as FractalEvent[];
   }
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {

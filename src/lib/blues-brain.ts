@@ -1,6 +1,8 @@
 /**
- * @fileOverview Blues Brain V86.3 — "Unbound Tails Protocol".
- * #ЗАЧЕМ: Освобождение мелодии от принудительного обрезания длительности.
+ * @fileOverview Blues Brain V87.0 — "Orchestra Diet Protocol".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Accompaniment Sieve: 50% шанс для нот вне сетки [0, 3, 6, 9].
+ * - Pad Mono Strategy: 70% шанс на одну корневую ноту для пэдов.
  */
 
 import {
@@ -293,12 +295,11 @@ export class BluesBrain {
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                      const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                      const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                      this.currentAccompAxioms = accompSiblings.map(ax => ({
                           phrase: decompressCompactPhrase(ax.phrase),
                           role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                       }));
-
-                      this.currentAccompAxioms = accompSiblings;
 
                       const baseBars = selected.bars || 4;
                       this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
@@ -451,10 +452,18 @@ export class BluesBrain {
       const isMinor = chord.chordType === 'minor';
       const intervals = isMinor ? [0, 3, 7, 10] : [0, 4, 7, 10]; 
       const events: FractalEvent[] = [];
+
+      // #ЗАЧЕМ: ПЛАН №2.99. 70/30 Mono Strategy для пэдов.
+      const useMono = this.random.next() < 0.7;
+
       if (isSoloistBusy) {
           [1.5, 4.5, 7.5, 10.5].forEach(t => {
+              // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve (0.5 chance on non-strong beats).
+              if (Math.random() < 0.5) return;
+
               if (calculateMusiNum(epoch + t, 11, this.seed, 10) < (4 + tension * 4)) {
-                  intervals.forEach((interval) => {
+                  intervals.forEach((interval, i) => {
+                      if (useMono && i > 0) return; // Оставляем только корень
                       events.push({
                           type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
                           time: t * TICK_TO_BEAT, duration: 0.3 * TICK_TO_BEAT, weight: 0.45 + (tension * 0.15),
@@ -465,7 +474,8 @@ export class BluesBrain {
           });
       } else {
           [0, 6].forEach((t) => { 
-              intervals.forEach((interval) => {
+              intervals.forEach((interval, i) => {
+                  if (useMono && i > 0) return;
                   events.push({
                       type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
                       time: t * TICK_TO_BEAT, duration: 3.0, weight: 0.5 + (tension * 0.2),
@@ -521,7 +531,6 @@ export class BluesBrain {
         const relativeTick = n.t - barOffset;
         const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
         
-        // #ЗАЧЕМ: ПЛАН №4701. Убрано обрезание длительности.
         let weight = isGolden ? 0.95 : 0.75;
         let durationScale = isGolden ? 1.5 : 1.0;
 
@@ -562,14 +571,23 @@ export class BluesBrain {
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
-      return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => {
+      
+      const useMono = this.random.next() < 0.7;
+
+      return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map((n, i) => {
+          if (useMono && i > 0) return null; // Оставляем только одну ноту
+          
+          const tickInBar = n.t - barOffset;
+          const isGolden = [0, 3, 6, 9].includes(tickInBar);
+          if (!isGolden && Math.random() < 0.5) return null; // Сито
+
           const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
           const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
           return {
-              type, note: finalNote, time: (n.t - barOffset) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
+              type, note: finalNote, time: tickInBar * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
               params: { attack: n.params?.attack, release: 1.5 }
           };
-      });
+      }).filter(Boolean) as FractalEvent[];
   }
 
   private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {

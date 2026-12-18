@@ -1,7 +1,8 @@
 /**
- * @fileOverview Ambient Brain V134.1 — "Stability Recovery".
- * #ЗАЧЕМ: Исправление TypeError: Cannot read properties of undefined (reading 'forEach').
- * #ЧТО: Унификация имен свойств currentAccompAxioms и currentBassAxiom.
+ * @fileOverview Ambient Brain V135.0 — "Orchestra Diet Protocol".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Accompaniment Sieve (0.5) для не-золотых долей.
+ * - Pad Mono Strategy (0.7) для экономии CPU.
  */
 import type {
     FractalEvent,
@@ -125,7 +126,6 @@ export class AmbientBrain {
     private selectNextAxioms(epoch: number) {
         if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
         
-        // Сброс текущего состояния перед выбором
         this.currentMelodyAxiom = null;
         this.currentBassAxiom = null;
         this.currentAccompAxioms = [];
@@ -160,7 +160,7 @@ export class AmbientBrain {
                     const actualBars = selected.bars || this.phraseBarCount(mPhrase);
                     
                     const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                    this.currentBassAxiom = bass ? { ...bass, phrase: decompressCompactPhrase(bass.phrase) } : null;
+                    this.currentBassAxiom = bass ? { ...bass, phrase: decompressCompactPhrase(bass.phrase), id: bass.id } : null;
                     
                     this.currentAccompAxioms = poolToUse.filter(ax => (ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano'))) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
                         .map(ax => ({ ...ax, phrase: decompressCompactPhrase(ax.phrase) }));
@@ -194,13 +194,24 @@ export class AmbientBrain {
 
         let accompEvents: FractalEvent[] = [];
         if (this.random.next() <= 0.65) {
+            const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
+
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 if (role.includes('piano') && this.random.next() > 0.6) return;
 
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
                 if (hints[target]) {
-                    accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar));
+                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
+                    
+                    // Фильтруем для моно-стратегии
+                    if (useMono && layer.length > 1) {
+                        const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
+                        accompEvents.push(...rootOnly);
+                    } else {
+                        accompEvents.push(...layer);
+                    }
+
                     if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'ambient');
                 }
             });
@@ -272,12 +283,23 @@ export class AmbientBrain {
         let mutated = this.applyMutationLogic(phrase, tension, this.seed + ensembleAnchor);
         const localBarCount = this.phraseBarCount(mutated);
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-            type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : (type === 'melody' ? 1.1 : 0.45),
-            technique: (type === 'melody' ? 'pick' : 'swell') as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
-            params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 2.5 }
-        }));
+        
+        const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
+
+        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+            const tickInBar = n.t - offset;
+            const isGolden = [0, 3, 6, 9].includes(tickInBar);
+
+            // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
+            if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+
+            return {
+                type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+                time: tickInBar * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : (type === 'melody' ? 1.1 : 0.45),
+                technique: (type === 'melody' ? 'pick' : 'swell') as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
+                params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 2.5 }
+            };
+        }).filter(Boolean) as FractalEvent[];
     }
 
     private renderPulsatingBass(chord: GhostChord): FractalEvent[] {

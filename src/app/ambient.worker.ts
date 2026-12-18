@@ -1,7 +1,7 @@
 /**
- * @file AuraGroove Music Worker V8.9 — "Total Resilience Protocol".
- * #ЗАЧЕМ: Предотвращение тихого краха воркера при ошибках декораторов.
- * #ЧТО: Глобальный try/catch для всего цикла tick().
+ * @file AuraGroove Music Worker V9.0 — "Orchestra Diet Shutter".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Технологический затвор 6 секунд между сюитами для GC и тишины.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -142,7 +142,7 @@ const Scheduler = {
         this.awaitingDirective = false;
         if (resetBarCount) {
             this.barCount = 0;
-            GeneticMemoryDecorator.reset(); // Очистка старых заполнителей
+            GeneticMemoryDecorator.reset(); 
         }
         
         const blueprint = getBlueprint(settings.genre, settings.mood);
@@ -256,10 +256,13 @@ const Scheduler = {
                  this.bpmLocked = false;
                  this.awaitingDirective = true;
                  this.awaitingSince = Date.now();
-                 return 2000;
+                 
+                 // #ЗАЧЕМ: ПЛАН №2.99. Технологический затвор 6 секунд.
+                 // Дает 2.5с чистой тишины после 3.5с догорания буфера.
+                 return 6000; 
              }
              
-             if (Date.now() - this.awaitingSince > 4000) {
+             if (Date.now() - this.awaitingSince > 5500) {
                  this.filterRotationIndex++;
                  this.settings.seed = generateTrueSeed();
                  this.initializeEngine(this.settings, true);
@@ -333,7 +336,6 @@ const Scheduler = {
 
         } catch (e) {
             console.error('[Worker Critical] tick failure:', e);
-            // Пытаемся восстановиться, пропустив такт
             this.barCount++;
             return 1000;
         }

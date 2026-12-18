@@ -1,6 +1,8 @@
 /**
- * @fileOverview Reggae Brain V41.1 — "Unbound Tails Protocol".
- * #ЗАЧЕМ: Освобождение мелодии от принудительного обрезания длительности.
+ * @fileOverview Reggae Brain V42.0 — "Orchestra Diet Protocol".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Accompaniment Sieve (0.5) для не-золотых долей.
+ * - Pad Mono Strategy (0.7) для экономии CPU.
  */
 
 import type {
@@ -235,6 +237,8 @@ export class ReggaeBrain {
 
         let accompEvents: FractalEvent[] = [];
         if (!isSoloistResting) {
+            const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
+
             this.currentAccompAxioms.forEach(ax => {
                 const role = String(ax.role).toLowerCase();
                 const isPiano = role.includes('piano');
@@ -242,11 +246,16 @@ export class ReggaeBrain {
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
                 if (target && (hints as any)[target]) {
-                    const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
-                    if (rendered.length > 0) {
-                        accompEvents.push(...rendered);
-                        if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae');
+                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
+                    
+                    if (useMono && layer.length > 1) {
+                        const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
+                        accompEvents.push(...rootOnly);
+                    } else {
+                        accompEvents.push(...layer);
                     }
+                    
+                    if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'reggae');
                 }
             });
             if (accompEvents.length === 0 && hints.accompaniment) {
@@ -291,7 +300,6 @@ export class ReggaeBrain {
             const relativeTick = n.t - offset;
             const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
             
-            // #ЗАЧЕМ: ПЛАН №4701. Убрано обрезание длительности для не-золотых нот.
             let weight = isGolden ? 1.1 : 0.85;
             let durationScale = isGolden ? 2.5 : 1.0;
 
@@ -334,17 +342,27 @@ export class ReggaeBrain {
         const offset = Math.abs(mosaicBar) * resolution;
         const scaleFactor = TICKS_PER_BAR / resolution;
 
-        return mutated.filter(n => n.t >= offset && n.t < offset + resolution).map(n => ({
-            type, 
-            note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * scaleFactor * TICK_TO_BEAT, 
-            duration: n.d * scaleFactor * TICK_TO_BEAT, 
-            weight: 0.85,
-            technique: (tension > 0.6 ? 'hit' : 'swell') as Technique, 
-            dynamics: 'mf' as Dynamics, 
-            phrasing: 'legato' as Phrasing,
-            params: { attack: 0.1, release: 1.2 }
-        }));
+        const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
+
+        return mutated.filter(n => n.t >= offset && n.t < offset + resolution).map(n => {
+            const tickInBar = n.t - offset;
+            const isGolden = [0, 3, 6, 9].includes(Math.round(tickInBar * (12/resolution)));
+
+            // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
+            if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+
+            return {
+                type, 
+                note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+                time: tickInBar * scaleFactor * TICK_TO_BEAT, 
+                duration: n.d * scaleFactor * TICK_TO_BEAT, 
+                weight: 0.85,
+                technique: (tension > 0.6 ? 'hit' : 'swell') as Technique, 
+                dynamics: 'mf' as Dynamics, 
+                phrasing: 'legato' as Phrasing,
+                params: { attack: 0.1, release: 1.2 }
+            };
+        }).filter(Boolean) as FractalEvent[];
     }
 
     private renderDynamicReggaeDrums(epoch: number, tension: number, kit: any): FractalEvent[] {
@@ -383,11 +401,16 @@ export class ReggaeBrain {
         const root = chord.rootNote + 12;
         const intervals = chord.chordType === 'minor' ? [0, 3, 7, 10] : [0, 4, 7, 11];
         const events: FractalEvent[] = [];
+        const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99.
+
         [3, 9].forEach(t => {
-            intervals.forEach(i => events.push({
-                type: 'accompaniment', note: this.constrainAccompanimentOctave(root + i),
-                time: t * TICK_TO_BEAT, duration: 0.15, weight: 0.95, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
-            }));
+            intervals.forEach((i, idx) => {
+                if (useMono && idx > 0) return;
+                events.push({
+                    type: 'accompaniment', note: this.constrainAccompanimentOctave(root + i),
+                    time: t * TICK_TO_BEAT, duration: 0.15, weight: 0.95, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing
+                });
+            });
         });
         return events;
     }
