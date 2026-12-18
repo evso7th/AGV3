@@ -1,7 +1,6 @@
 /**
- * @fileOverview Genetic Memory Decorator V3.6 — "Total Resilience Protocol".
- * #ЗАЧЕМ: Предотвращение накопления ошибок между сессиями.
- * #ЧТО: Метод reset() для полной очистки статических состояний.
+ * @fileOverview Genetic Memory Decorator V3.7 — "Piano Sieve Update".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Разрядка филлеров через Golden Note Sieve.
  */
 import { FractalEvent } from '@/types/music';
 import { 
@@ -130,20 +129,28 @@ export class GeneticMemoryDecorator {
         const barOffset = state.currentBar * TICKS_PER_BAR;
         const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
 
-        return barNotes.map(n => ({
-            type: type as any,
-            note: root + octShift + (DEGREE_TO_SEMITONE[n.deg] || 0),
-            time: (n.t - barOffset) * TICK_TO_BEAT,
-            duration: n.d * TICK_TO_BEAT,
-            weight: weightMult,
-            technique: 'hit',
-            dynamics: 'p',
-            phrasing: 'legato',
-            params: { 
-                isEcho: true, 
-                hpCutoff: isTrance ? 800 : undefined 
-            }
-        })) as FractalEvent[];
+        return barNotes.map(n => {
+            const tickInBar = n.t - barOffset;
+            
+            // #ЗАЧЕМ: ПЛАН №2.99. Sieve для филлеров.
+            const isGolden = [0, 3, 6, 9].includes(tickInBar);
+            if (!isGolden && Math.random() < 0.5) return null;
+
+            return {
+                type: type as any,
+                note: root + octShift + (DEGREE_TO_SEMITONE[n.deg] || 0),
+                time: tickInBar * TICK_TO_BEAT,
+                duration: n.d * TICK_TO_BEAT,
+                weight: weightMult,
+                technique: 'hit',
+                dynamics: 'p',
+                phrasing: 'legato',
+                params: { 
+                    isEcho: true, 
+                    hpCutoff: isTrance ? 800 : undefined 
+                }
+            };
+        }).filter(Boolean) as FractalEvent[];
     }
 
     private static advanceState(state: FillerState) {

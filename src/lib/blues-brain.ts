@@ -1,8 +1,9 @@
 /**
- * @fileOverview Blues Brain V87.0 — "Orchestra Diet Protocol".
+ * @fileOverview Blues Brain V88.0 — "Orchestra Diet Protocol".
  * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
  * - Accompaniment Sieve: 50% шанс для нот вне сетки [0, 3, 6, 9].
  * - Pad Mono Strategy: 70% шанс на одну корневую ноту для пэдов.
+ * - Piano Virtuoso Sieve: Принудительная разрядка пианиста.
  */
 
 import {
@@ -295,11 +296,12 @@ export class BluesBrain {
                       const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                      const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
-                      this.currentAccompAxioms = accompSiblings.map(ax => ({
+                      const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                           phrase: decompressCompactPhrase(ax.phrase),
                           role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                       }));
+
+                      this.currentAccompAxioms = accompSiblings;
 
                       const baseBars = selected.bars || 4;
                       this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
@@ -374,7 +376,9 @@ export class BluesBrain {
     if (!isSoloistResting) {
         const shouldPlayAccomp = this.random.next() <= 0.65;
         if (shouldPlayAccomp) {
-            this.currentAccompAxioms.forEach((ax) => {
+            const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Strategy.
+
+            this.currentAccompAxioms.forEach((ax, axiomIdx) => {
                 const rawRole = ax.role.toLowerCase(); 
                 const isPiano = rawRole.includes('piano');
                 if (isPiano && this.random.next() > 0.6) return;
@@ -382,7 +386,23 @@ export class BluesBrain {
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
                 if (target && hints[target] && !usedTargetLayers.has(target)) {
                     let p = this.applyMutationLogic(ax.phrase, tension, this.seed + epoch + 1);
-                    const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
+                    
+                    // Внедряем Mono и Sieve
+                    const rendered = p.filter(n => {
+                        if (useMono && axiomIdx > 0) return false;
+                        const tInBar = n.t % TICKS_PER_BAR;
+                        const isGolden = [0, 3, 6, 9].includes(tInBar);
+                        if (!isGolden && Math.random() < 0.5) return false;
+                        return true;
+                    }).map(n => {
+                        const rawNote = resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
+                        const finalNote = target === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
+                        return {
+                            type: target!, note: finalNote, time: (n.t % TICKS_PER_BAR) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.6, technique: 'hit' as Technique, 
+                            params: { attack: n.params?.attack, release: 1.5 }
+                        };
+                    });
+
                     if (rendered.length > 0) {
                         if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'blues');
                         accompEvents.push(...rendered);
@@ -467,7 +487,7 @@ export class BluesBrain {
                       events.push({
                           type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
                           time: t * TICK_TO_BEAT, duration: 0.3 * TICK_TO_BEAT, weight: 0.45 + (tension * 0.15),
-                          technique: 'hit', dynamics: 'p', phrasing: 'staccato', params: { attack: 0.01, release: 0.6 }
+                          technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing, params: { attack: 0.01, release: 0.6 }
                       });
                   });
               }
@@ -479,7 +499,7 @@ export class BluesBrain {
                   events.push({
                       type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
                       time: t * TICK_TO_BEAT, duration: 3.0, weight: 0.5 + (tension * 0.2),
-                      technique: 'swell', dynamics: 'p', phrasing: 'legato', params: { attack: 1.0, release: 2.5 }
+                      technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing, params: { attack: 1.0, release: 2.5 }
                   });
               });
           });
@@ -498,7 +518,7 @@ export class BluesBrain {
           const rawNote = root + scale[degIdx] + this.currentTransposition + this.microTransposition;
           events.push({
               type: 'melody', note: this.wrapMelody(rawNote), time: t * TICK_TO_BEAT, duration: 1.8 * TICK_TO_BEAT,
-              weight: 0.65 + (tension * 0.15), technique: tension > 0.4 ? 'vb' : 'pick', dynamics: 'p', phrasing: 'legato'
+              weight: 0.65 + (tension * 0.15), technique: tension > 0.4 ? 'vb' : 'pick' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing
           });
       });
       return events;
@@ -537,8 +557,8 @@ export class BluesBrain {
         return {
             type: type as any, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
             time: relativeTick * TICK_TO_BEAT * timeScale, duration: (n.d * TICK_TO_BEAT * timeScale) * durationScale,
-            weight, technique: (n.tech === 'vb' || isGolden ? 'vb' : 'pick') as any, 
-            phrasing: n.phrasing || 'legato',
+            weight, technique: (n.tech === 'vb' || isGolden ? 'vb' : 'pick') as Technique, 
+            phrasing: n.phrasing || 'legato' as Phrasing,
             params: { attack: (isGolden ? 0.005 : 0.02), release: 3.5 }
         };
     });
@@ -551,19 +571,19 @@ export class BluesBrain {
       const barOffset = mosaicBar * TICKS_PER_BAR;
       let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
       notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
-      return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' }));
+      return notes.map(n => ({ type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition), time: (n.t - barOffset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as Technique }));
   }
 
   private renderRiffBass(chord: GhostChord, epoch: number): FractalEvent[] {
     const root = chord.rootNote - 12 + this.currentTransposition;
     const barInRiff = epoch % 4;
     const riff = [ [{ t: 0, n: root }, { t: 4, n: root }, { t: 8, n: root + 7 }], [{ t: 0, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root + 10 }], [{ t: 0, n: root + 7 }, { t: 4, n: root + 5 }, { t: 8, n: root }], [{ t: 0, n: root }, { t: 4, n: root + 3 }, { t: 8, n: root + 4 }] ];
-    return riff[barInRiff].map(p => ({ type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 4 * TICK_TO_BEAT, weight: 0.8, technique: 'pick' }));
+    return riff[barInRiff].map(p => ({ type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 4 * TICK_TO_BEAT, weight: 0.8, technique: 'pick' as Technique }));
   }
 
   private renderWalkingBass(chord: GhostChord, epoch: number): FractalEvent[] {
     const root = chord.rootNote - 12 + this.currentTransposition;
-    return [root, root + 4, root + 7, root + 11].map((p, i) => ({ type: 'bass', note: this.constrainBassOctave(p), time: (i * 3) * TICK_TO_BEAT, duration: 3 * TICK_TO_BEAT, weight: 0.75, technique: 'pick' }));
+    return [root, root + 4, root + 7, root + 11].map((p, i) => ({ type: 'bass', note: this.constrainBassOctave(p), time: (i * 3) * TICK_TO_BEAT, duration: 3 * TICK_TO_BEAT, weight: 0.75, technique: 'pick' as Technique }));
   }
 
   private renderHeritageAccompaniment(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, dna: SuiteDNA, tension: number): FractalEvent[] {
@@ -584,7 +604,7 @@ export class BluesBrain {
           const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
           const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
           return {
-              type, note: finalNote, time: tickInBar * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit', 
+              type, note: finalNote, time: tickInBar * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit' as Technique, 
               params: { attack: n.params?.attack, release: 1.5 }
           };
       }).filter(Boolean) as FractalEvent[];
@@ -594,7 +614,22 @@ export class BluesBrain {
       const events: FractalEvent[] = [];
       const root = chord.rootNote + 12 + this.currentTransposition;
       if (melodyEvents.length > 0) {
-          melodyEvents.forEach((m, i) => { if (i % 2 === 0) events.push({ ...m, type: 'pianoAccompaniment', note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)), weight: 0.65, technique: 'hit' }); });
+          melodyEvents.forEach((m, i) => { 
+              if (i % 2 !== 0) return;
+              
+              // #ЗАЧЕМ: ПЛАН №2.99. Piano Sieve.
+              const tickInBar = Math.round(m.time / TICK_TO_BEAT);
+              const isGolden = [0, 3, 6, 9].includes(tickInBar);
+              if (!isGolden && Math.random() < 0.5) return;
+
+              events.push({ 
+                  ...m, 
+                  type: 'pianoAccompaniment', 
+                  note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)), 
+                  weight: 0.65, 
+                  technique: 'hit' as Technique 
+              }); 
+          });
           return { events, style: "Shadow Support" };
       }
       return { events: [], style: "none" };
@@ -602,15 +637,15 @@ export class BluesBrain {
 
   private renderLiquidBridge(epoch: number, chord: GhostChord, tension: number, hints: InstrumentHints): FractalEvent[] {
       const events: FractalEvent[] = []; const root = chord.rootNote + this.currentTransposition; const scale = [0, 2, 4, 5, 7, 9, 11];
-      [0, 3, 6, 9].forEach((t, i) => events.push({ type: 'bass', note: this.constrainBassOctave(root - 12 + scale[i % scale.length]), time: t * TICK_TO_BEAT, duration: 3.0 * TICK_TO_BEAT, weight: 0.7, technique: 'pick' }));
-      events.push({ type: 'accompaniment', note: this.constrainAccompanimentOctave(root + 12), time: 0, duration: 4.0, weight: 0.4, technique: 'hit' });
+      [0, 3, 6, 9].forEach((t, i) => events.push({ type: 'bass', note: this.constrainBassOctave(root - 12 + scale[i % scale.length]), time: t * TICK_TO_BEAT, duration: 3.0 * TICK_TO_BEAT, weight: 0.7, technique: 'pick' as Technique }));
+      events.push({ type: 'accompaniment', note: this.constrainAccompanimentOctave(root + 12), time: 0, duration: 4.0, weight: 0.4, technique: 'hit' as Technique });
       return events;
   }
 
   private renderDerivativeHarmony(currentChord: GhostChord, epoch: number, timbre: 'violin' | 'guitarChords'): FractalEvent[] {
       const rootMidi = currentChord.rootNote + this.currentTransposition;
       const note = this.constrainAccompanimentOctave(rootMidi + 12);
-      return [{ type: 'harmony', note: note, time: 0, duration: 4.0, weight: 0.35, technique: 'hit', chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '') }];
+      return [{ type: 'harmony', note: note, time: 0, duration: 4.0, weight: 0.35, technique: 'hit' as Technique, chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '') }];
   }
 
   private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }

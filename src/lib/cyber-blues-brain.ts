@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V44.1 — "Unbound Tails Protocol".
- * #ЗАЧЕМ: Освобождение мелодии от принудительного обрезания длительности.
+ * @fileOverview Cyber Blues Brain V45.0 — "Pianist Sieve Protocol".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Разрядка пианиста через Golden Note Sieve.
  */
 
 import type {
@@ -256,17 +256,24 @@ export class CyberBluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (this.random.next() <= 0.65) {
-        this.currentAccompAxioms.forEach((ax) => {
+        const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Strategy.
+
+        this.currentAccompAxioms.forEach((ax, axiomIdx) => {
             const role = ax.role.toLowerCase(); 
             if (role.includes('piano') && this.random.next() > 0.6) return;
 
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
             if (target && (hints as any)[target]) {
-                const rendered = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
-                if (rendered.length > 0) {
-                    if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
-                    accompEvents.push(...rendered);
+                const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
+                
+                if (useMono && axiomIdx > 0) {
+                   const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
+                   accompEvents.push(...rootOnly);
+                } else {
+                   accompEvents.push(...layer);
                 }
+
+                if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'cyber_blues');
             }
         });
 
@@ -294,6 +301,11 @@ export class CyberBluesBrain {
         mEvents.forEach(e => e.pan = -0.15);
         events.push(...mEvents);
         instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument || 'guitar_muffLead', tension, 'melody', 'cyber_blues');
+    }
+
+    if (hints.pianoAccompaniment && !accompEvents.some(e => e.type === 'pianoAccompaniment')) {
+        const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, events.filter(e => e.type === 'melody'));
+        events.push(...pResult.events);
     }
 
     events.push(...this.renderAtmosphericEvents(epoch, tension));
@@ -356,8 +368,6 @@ export class CyberBluesBrain {
       
       return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
           const isGolden = [0, 3, 6, 9].some(gt => Math.abs((n.t - offset) - gt) < 0.1);
-          
-          // #ЗАЧЕМ: ПЛАН №4701. Убрано обрезание длительности.
           let durationScale = isGolden ? 2.0 : 1.0;
 
           return {
@@ -384,11 +394,22 @@ export class CyberBluesBrain {
       let mutated = this.applyMutationLogic(phrase, tension, this.seed + ensembleAnchor + 10);
       const localBar = Math.abs(mosaicBar) % this.phraseBarCount(mutated);
       const offset = localBar * TICKS_PER_BAR;
-      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, 
-          dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.6 }
-      }));
+
+      const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
+
+      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+          const tickInBar = n.t - offset;
+          const isGolden = [0, 3, 6, 9].includes(tickInBar);
+
+          // #ЗАЧЕМ: ПЛАН №2.99. Sieve.
+          if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+
+          return {
+              type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
+              time: tickInBar * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.7, technique: 'hit' as Technique, 
+              dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.6 }
+          };
+      }).filter(Boolean) as FractalEvent[];
   }
 
   private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
@@ -396,9 +417,34 @@ export class CyberBluesBrain {
       const scale = [0, 3, 5, 7, 10];
       return [0, 6].map(t => ({
           type: 'melody', note: this.wrapMelody(root + scale[calculateMusiNum(epoch + t, 11, this.seed, scale.length)]),
-          time: t * TICK_TO_BEAT, duration: 3 * TICK_TO_BEAT, weight: 0.8, technique: 'bn' as Technique,
+          time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 0.8, technique: 'bn' as Technique,
           dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing, params: { drive: 0.7 }
       }));
+  }
+
+  private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {
+    const events: FractalEvent[] = [];
+    const root = chord.rootNote + 12 + this.currentTransposition;
+    if (melodyEvents.length > 0) {
+      melodyEvents.forEach((m, i) => {
+        if (i % 2 !== 0) return;
+        
+        // #ЗАЧЕМ: ПЛАН №2.99. Piano Sieve.
+        const tickInBar = Math.round(m.time / TICK_TO_BEAT);
+        const isGolden = [0, 3, 6, 9].includes(tickInBar);
+        if (!isGolden && Math.random() < 0.5) return;
+
+        events.push({
+          ...m,
+          type: 'pianoAccompaniment',
+          note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)),
+          weight: 0.65,
+          technique: 'hit' as Technique
+        });
+      });
+      return { events, style: 'Shadow Support' };
+    }
+    return { events: [], style: 'none' };
   }
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
