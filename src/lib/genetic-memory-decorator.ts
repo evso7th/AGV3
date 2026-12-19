@@ -1,6 +1,7 @@
 /**
- * @fileOverview Genetic Memory Decorator V3.7 — "Piano Sieve Update".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Разрядка филлеров через Golden Note Sieve.
+ * @fileOverview Genetic Memory Decorator V4.0 — "Shadow Melodist Protocol".
+ * #ЗАЧЕМ: Реализация Теневого Мелодиста. Заполнение пауз в соло-партии диалоговыми филлами.
+ * #ЧТО: ПЛАН №4200. Мелодический филлер стал универсальным для всех жанров (Shadow Melodist).
  */
 import { FractalEvent } from '@/types/music';
 import { 
@@ -19,7 +20,7 @@ interface FillerState {
 }
 
 let pianoFillerState: FillerState | null = null;
-let melodyFillerState: FillerState | null = null;
+let melodyFillerState: FillerState | null = null; // Теперь это "Shadow Melodist"
 
 export class GeneticMemoryDecorator {
     /**
@@ -39,8 +40,9 @@ export class GeneticMemoryDecorator {
         entropy: number = 0
     ): FractalEvent[] {
         const isFoundry = genre === 'foundry';
+        const isHighEnergy = genre === 'psybient' || isFoundry || genre === 'trance';
 
-        // --- 1. PIANO FILLER (Blues/Reggae/Ambient) ---
+        // --- 1. PIANO FILLER (Shadow Pianist) ---
         const hasPiano = events.some(e => e.type === 'pianoAccompaniment');
         if (hasPiano) {
             pianoFillerState = null;
@@ -58,52 +60,76 @@ export class GeneticMemoryDecorator {
                     if (best) pianoFillerState = this.createState(best);
                 }
                 if (pianoFillerState) {
-                    const filler = this.renderCurrentBar(pianoFillerState, 'pianoAccompaniment', rootNote, 24);
+                    const filler = this.renderCurrentBar(pianoFillerState, 'pianoAccompaniment', rootNote, 24, false, 0.4);
                     if (filler.length > 0) events.push(...filler);
                     this.advanceState(pianoFillerState);
                     if (pianoFillerState.iteration >= 16) pianoFillerState = null; 
                 }
             } catch (e) {
-                console.warn('[Decorator] Piano filler failed:', e);
                 pianoFillerState = null;
             }
         }
 
-        // --- 2. MELODY FILLER (Trance/Foundry) ---
-        if (genre === 'psybient' || isFoundry) {
-            const melodyEvents = events.filter(e => e.type === 'melody');
-            const isStagnant = isFoundry || genre === 'psybient' ? (melodyEvents.length <= 1) : (melodyEvents.length === 0);
+        // --- 2. SHADOW MELODIST (Solo Fills) ---
+        // #ЗАЧЕМ: ПЛАН №4200. Теперь мелодист активен во ВСЕХ жанрах.
+        const melodyEvents = events.filter(e => e.type === 'melody');
+        
+        // Порог активации: если в такте меньше 2-х нот, считаем это паузой для "тени"
+        const isMelodySilent = melodyEvents.length < 2;
 
-            if (isStagnant) {
-                try {
+        if (isMelodySilent) {
+            try {
+                // Шанс активации тени в паузе — 35%. Это делает диалог ненавязчивым.
+                const shouldActivateShadow = (Math.sin(entropy * 123.45) + 1) / 2 < 0.35;
+
+                if (shouldActivateShadow) {
                     if (melodyFillerState && melodyFillerState.iteration > 0 && melodyFillerState.iteration % 2 === 0 && melodyFillerState.currentBar === 0) {
-                        const candidate = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 42);
+                        const candidate = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 100);
                         if (candidate && candidate.id !== melodyFillerState.axiom.id) {
                             melodyFillerState = this.createState(candidate);
                         }
                     }
 
                     if (!melodyFillerState) {
-                        const best = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 42);
+                        const best = findGeneticFillerAxiom(cloudAxioms, 'melody', tension, entropy + 100);
                         if (best) melodyFillerState = this.createState(best);
                     }
+
                     if (melodyFillerState) {
-                        const filler = this.renderCurrentBar(melodyFillerState, 'melody', rootNote, 12, true, isFoundry ? 0.65 : 0.5);
-                        if (filler.length > 0) events.push(...filler);
-                        else melodyFillerState = null; 
+                        // Теневой мелодист играет тише (0.5) и деликатнее
+                        const shadowFills = this.renderCurrentBar(
+                            melodyFillerState, 
+                            'melody', 
+                            rootNote, 
+                            12, 
+                            isHighEnergy, 
+                            isFoundry ? 0.6 : 0.5
+                        );
+                        
+                        if (shadowFills.length > 0) {
+                            // Маркируем события как эхо/тень
+                            shadowFills.forEach(f => {
+                                if (!f.params) f.params = {};
+                                f.params.isShadowMelodist = true;
+                                f.pan = (f.pan || 0) + 0.2; // Слегка смещаем тень вправо для объема
+                            });
+                            events.push(...shadowFills);
+                        } else {
+                            melodyFillerState = null;
+                        }
                         
                         if (melodyFillerState) {
                             this.advanceState(melodyFillerState);
-                            if (melodyFillerState.iteration >= 16) melodyFillerState = null;
+                            if (melodyFillerState.iteration >= 8) melodyFillerState = null; // Тень живет меньше
                         }
                     }
-                } catch (e) {
-                    console.warn('[Decorator] Melody filler failed:', e);
-                    melodyFillerState = null;
                 }
-            } else {
+            } catch (e) {
                 melodyFillerState = null;
             }
+        } else {
+            // Если основная мелодия вернулась — гасим тень
+            melodyFillerState = null;
         }
 
         return events;
@@ -123,7 +149,7 @@ export class GeneticMemoryDecorator {
         };
     }
 
-    private static renderCurrentBar(state: FillerState, type: string, root: number, octShift: number, isTrance: boolean = false, weightMult: number = 0.6): FractalEvent[] {
+    private static renderCurrentBar(state: FillerState, type: string, root: number, octShift: number, isHighEnergy: boolean = false, weightMult: number = 0.6): FractalEvent[] {
         if (!state.axiom || !state.axiom.phrase) return [];
         const phrase = decompressCompactPhrase(state.axiom.phrase);
         const barOffset = state.currentBar * TICKS_PER_BAR;
@@ -132,7 +158,7 @@ export class GeneticMemoryDecorator {
         return barNotes.map(n => {
             const tickInBar = n.t - barOffset;
             
-            // #ЗАЧЕМ: ПЛАН №2.99. Sieve для филлеров.
+            // #ЗАЧЕМ: ПЛАН №2.99. Sieve (Золотое сито) для всех филлеров.
             const isGolden = [0, 3, 6, 9].includes(tickInBar);
             if (!isGolden && Math.random() < 0.5) return null;
 
@@ -142,12 +168,12 @@ export class GeneticMemoryDecorator {
                 time: tickInBar * TICK_TO_BEAT,
                 duration: n.d * TICK_TO_BEAT,
                 weight: weightMult,
-                technique: 'hit',
+                technique: 'hit' as any,
                 dynamics: 'p',
                 phrasing: 'legato',
                 params: { 
                     isEcho: true, 
-                    hpCutoff: isTrance ? 800 : undefined 
+                    hpCutoff: isHighEnergy ? 800 : undefined 
                 }
             };
         }).filter(Boolean) as FractalEvent[];
