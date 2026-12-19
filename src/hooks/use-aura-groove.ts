@@ -1,6 +1,7 @@
 /**
- * @fileOverview Music Control Hook V40.6 — "Stability & Absolute Purge".
- * #ЗАЧЕМ: Узаконена полная очистка при ручной регенерации.
+ * @fileOverview Music Control Hook V40.7 — "Texture Link Synchronization".
+ * #ЗАЧЕМ: Восстановление управления громкостью SFX и Sparkles.
+ * #ЧТО: Добавлен эффект синхронизации textureSettings с Gain-узлами движка.
  */
 'use client';
 
@@ -440,13 +441,11 @@ export const useAuraGroove = (): AuraGrooveProps => {
     let lastMap: Record<string, string> = {};
     try { lastMap = JSON.parse(localStorage.getItem(LAST_MIX_BY_GENRE_KEY) || '{}'); } catch (e) {}
     
-    // 1. Поиск пользовательского пресета для этого жанра
     const userChoice = userMixerPresets.find(p => p.id === lastMap[g] && p.genre === g) || userMixerPresets.find(p => p.genre === g);
     
     if (userChoice) {
         loadMixerPreset(userChoice.id);
     } else {
-        // 2. Фолбэк на заводской пресет
         const factoryId = `factory-${g}`;
         loadMixerPreset(factoryId);
     }
@@ -516,6 +515,14 @@ export const useAuraGroove = (): AuraGrooveProps => {
         });
     }
   }, [isInitialized, bpm, score, genre, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, mood, introBars, selectedCompositionIds, currentSeed, updateSettings, route, activeRouteIndex]);
+
+  // #ЗАЧЕМ: Синхронизация громкостей SFX/Sparkles/Drums с аудио-движком.
+  useEffect(() => {
+    if (isInitialized) {
+        setEngineTextureSettings(textureSettings);
+        setVolume('drums', drumSettings.enabled ? drumSettings.volume : 0);
+    }
+  }, [isInitialized, textureSettings, drumSettings, setEngineTextureSettings, setVolume]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('mediaSession' in navigator)) return;
@@ -699,7 +706,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
       genre: it.genre,
       mood: it.mood,
       status: 'pending' as const
-    }));
+  }));
     setRoute(next);
     localStorage.setItem(CURRENT_ROUTE_KEY, JSON.stringify(next));
     if (next.length > 0) setActiveRouteItemId(next[0].id);
@@ -725,7 +732,6 @@ export const useAuraGroove = (): AuraGrooveProps => {
     refreshCloudAxioms: async () => {}, syncDna: async () => {},
     handlePlayPause,
     handleRegenerate: () => { 
-        // #ЗАЧЕМ: Гарантированная зачистка перед новым стартом.
         resetWorker();
         setCurrentSeed(Date.now()); 
         setIsRegenerating(true); 
@@ -805,7 +811,6 @@ export const useAuraGroove = (): AuraGrooveProps => {
       savedRoutes, isShuffle, activeRouteItemId, loadRoute, clearRoute, currentBar, totalBars, currentTrackName, tension, eqPresets, activeEqPresetId, 
       saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, mixerPresets, activeMixerPresetId, saveMixerPreset,
       updateActiveMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
-      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings
+      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, setEngineTextureSettings
   ]);
 };
-

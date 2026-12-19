@@ -1,8 +1,8 @@
 /**
- * @fileOverview Audio Engine Context V100.0 — "Orchestra Diet Integration".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Lookahead 3.5с в фоне.
- * - Увеличенные допуски планирования.
+ * @fileOverview Audio Engine Context V100.1 — "Mixer Link Restoration".
+ * #ЗАЧЕМ: Исправление управления громкостью SFX/SP.
+ * - Устранение несоответствия ключей sfx/effects.
+ * - Принудительная инициализация уровней микшера.
  */
 'use client';
 
@@ -149,7 +149,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const samplersMasterGainRef = useRef<GainNode | null>(null);
   const speakerGainNodeRef = useRef<GainNode | null>(null);
   const broadcastEngineRef = useRef<BroadcastEngine | null>(null);
-  const gainNodesRef = useRef<Record<string, GainNode>>({});
+  const gainNodesRef = useRef<Record<string, GainNode | null>>({
+    bass: null, melody: null, accompaniment: null, sfx: null, drums: null, sparkles: null, pianoAccompaniment: null, harmony: null
+  });
   const eqNodesRef = useRef<BiquadFilterNode[]>([]);
   const nextBarTimeRef = useRef<number>(0);
   const previewInstrumentRef = useRef<InstrumentAPI | null>(null);
@@ -379,6 +381,22 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     return false;
   }, [applyAxiomsToEngine]);
 
+  // #ЗАЧЕМ: Применение полного микса ко всем Gain-узлам при старте.
+  const applyFullMix = useCallback(() => {
+    if (!isInitialized || !settingsRef.current) return;
+    const s = settingsRef.current;
+    
+    setVolumeCallback('master', calibrationGains.master);
+    setVolumeCallback('bass', s.instrumentSettings.bass.volume);
+    setVolumeCallback('melody', s.instrumentSettings.melody.volume);
+    setVolumeCallback('accompaniment', s.instrumentSettings.accompaniment.volume);
+    setVolumeCallback('pianoAccompaniment', s.instrumentSettings.pianoAccompaniment.volume);
+    setVolumeCallback('harmony', s.instrumentSettings.harmony.volume);
+    setVolumeCallback('sparkles', s.textureSettings.sparkles.enabled ? s.textureSettings.sparkles.volume : 0);
+    setVolumeCallback('sfx', s.textureSettings.sfx.enabled ? s.textureSettings.sfx.volume : 0);
+    setVolumeCallback('drums', s.drumSettings.enabled ? s.drumSettings.volume : 0);
+  }, [isInitialized, setVolumeCallback, calibrationGains.master]);
+
   // ───── 2. CORE INITIALIZE ─────
 
   const initialize = useCallback(async () => {
@@ -450,7 +468,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
         ['bass', 'melody', 'accompaniment', 'drums', 'sparkles', 'sfx', 'harmony', 'pianoAccompaniment'].forEach(p => {
             gainNodesRef.current[p] = context.createGain(); 
-            gainNodesRef.current[p].connect(['melody', 'harmony'].includes(p) ? samplersMasterGainRef.current! : masterGainNodeRef.current!); 
+            gainNodesRef.current[p]!.connect(['melody', 'harmony'].includes(p) ? samplersMasterGainRef.current! : masterGainNodeRef.current!); 
         });
 
         drumMachineRef.current = new DrumMachine(context, gainNodesRef.current.drums!);
@@ -464,8 +482,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         bassManagerV2Ref.current = new MelodySynthManagerV2(context, gainNodesRef.current.bass, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!, darkTelecasterSamplerRef.current!, iCs80SamplerRef.current!, 'bass');
         harmonyManagerRef.current = new HarmonySynthManager(context, gainNodesRef.current.harmony);
         pianoAccompanimentManagerRef.current = new PianoAccompanimentManager(context, gainNodesRef.current.pianoAccompaniment);
-        sparklePlayerRef.current = new SparklePlayer(context, gainNodesRef.current.sparkles);
-        sfxSynthManagerRef.current = new SfxSynthManager(context, gainNodesRef.current.sfx);
+        sparklePlayerRef.current = new SparklePlayer(context, gainNodesRef.current.sparkles!);
+        sfxSynthManagerRef.current = new SfxSynthManager(context, gainNodesRef.current.sfx!);
 
         blackGuitarSamplerRef.current.setOutputTrim(GUITAR_LOUDNESS_TRIM_DB.blackAcoustic);
         telecasterSamplerRef.current.setOutputTrim(GUITAR_LOUDNESS_TRIM_DB.telecaster);
@@ -516,10 +534,12 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         else { const i = await loadDnaFromCache(); if (!i) void refreshCloudAxioms(); }
         
         applyCalibration(calibrationGainsRef.current);
+        applyFullMix(); // #ЗАЧЕМ: Синхронизация громкостей всех каналов микшера.
+
         setIsInitialized(true); setIsInitializing(false); initializationInFlightRef.current = false;
         return true;
     } catch (e) { setIsInitializing(false); initializationInFlightRef.current = false; return false; }
-  }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, triggerVinyl, dnaSourcePreference, scheduleEvents, stopAllSounds]);
+  }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, applyFullMix, triggerVinyl, dnaSourcePreference, scheduleEvents, stopAllSounds]);
 
   // ───── 3. PLAYBACK CONTROL ─────
 
