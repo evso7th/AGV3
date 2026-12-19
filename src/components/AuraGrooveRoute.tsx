@@ -1,6 +1,7 @@
 /**
- * @fileOverview UI AuraGroove V17.5.0 — "Version Bump 1.0.7".
- * #ЗАЧЕМ: Обновление версии до 1.0.7 и фиксация Золотого стандарта.
+ * @fileOverview UI AuraGroove V17.6.0 — "Mixer Mute Addition".
+ * #ЗАЧЕМ: Добавление кнопок мгновенного отключения звука под слайдеры микшера.
+ * #ЧТО: Иконка VolumeX с логикой Mute (0%) / Unmute (10%).
  */
 'use client';
 
@@ -11,7 +12,7 @@ import {
     Home, RefreshCw, SlidersHorizontal, ArrowUp, ArrowDown, Mic2,
     Save, FolderOpen, Trash2, Check, Navigation, Sliders, Cog,
     GripVertical, Zap, Dna, SaveAll, RotateCcw, Layers, Repeat, Moon, Sun, Sparkles, DownloadCloud, Info, CircleHelp,
-    SkipBack, SkipForward, Loader2
+    SkipBack, SkipForward, Loader2, Volume2, VolumeX
 } from 'lucide-react';
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -634,7 +635,7 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                             onClick={props.handleGoHome}
                             className="flex flex-row items-center gap-2 cursor-pointer hover:opacity-80 transition-all"
                         >
-                            <Image src="/assets/icon8.jpeg" alt="AuraGroove Logo" width={32} height={32} className="rounded-full" />
+                            <Image src="/assets/icon8.jpeg" alt="Logo" width={32} height={32} className="rounded-full" />
                             <div className="flex flex-col relative">
                                 <div className="relative">
                                     <h1 className="text-lg font-bold text-primary tracking-tighter relative z-0">AuraGroove</h1>
@@ -958,11 +959,30 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                                     ? (props.textureSettings?.[ch.key as keyof TextureSettings]?.volume ?? 0.5) 
                                     : (props.instrumentSettings?.[ch.key as keyof InstrumentSettings]?.volume ?? 0.5)));
                         
+                        const isMuted = vol === 0;
+
                         return (
                             <div key={ch.key} className="flex flex-col items-center gap-4 flex-1 h-full group">
                                 <span className="text-[8px] font-mono opacity-50">{Math.round(vol * 100)}%</span>
                                 <Slider orientation="vertical" value={[vol]} max={1.0} step={0.01} onValueChange={v => props.handleVolumeChange(ch.key as any, v[0])} className="h-full" />
-                                <span className={cn("text-[8px] font-black uppercase opacity-50 group-hover:text-primary", ch.key === 'master' && "text-primary opacity-100")}>{ch.label}</span>
+                                <div className="flex flex-col items-center gap-1.5">
+                                    <span className={cn(
+                                        "text-[8px] font-black uppercase opacity-50 group-hover:text-primary transition-colors", 
+                                        ch.key === 'master' && "text-primary opacity-100"
+                                    )}>
+                                        {ch.label}
+                                    </span>
+                                    {/* Mute Addition Icon */}
+                                    <button 
+                                        onClick={() => props.handleVolumeChange(ch.key as any, isMuted ? 0.1 : 0)}
+                                        className={cn(
+                                            "transition-all active:scale-90",
+                                            isMuted ? "text-red-500" : (ch.key === 'master' ? "text-primary" : "text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary")
+                                        )}
+                                    >
+                                        <VolumeX className="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
                             </div>
                         );
                     })}</div>
