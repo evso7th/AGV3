@@ -1,8 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.1 — "Mixer Link Restoration".
- * #ЗАЧЕМ: Исправление управления громкостью SFX/SP.
- * - Устранение несоответствия ключей sfx/effects.
- * - Принудительная инициализация уровней микшера.
+ * @fileOverview Audio Engine Context V100.2 — "Full Mixer Sync".
+ * #ЗАЧЕМ: Гарантированное применение уровней громкости при старте и загрузке пресетов.
  */
 'use client';
 
@@ -386,6 +384,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     if (!isInitialized || !settingsRef.current) return;
     const s = settingsRef.current;
     
+    // Принудительно устанавливаем громкость всех каналов
     setVolumeCallback('master', calibrationGains.master);
     setVolumeCallback('bass', s.instrumentSettings.bass.volume);
     setVolumeCallback('melody', s.instrumentSettings.melody.volume);
@@ -534,9 +533,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         else { const i = await loadDnaFromCache(); if (!i) void refreshCloudAxioms(); }
         
         applyCalibration(calibrationGainsRef.current);
-        applyFullMix(); // #ЗАЧЕМ: Синхронизация громкостей всех каналов микшера.
-
         setIsInitialized(true); setIsInitializing(false); initializationInFlightRef.current = false;
+        
+        // #ЗАЧЕМ: Принудительное применение микса сразу после инициализации
+        setTimeout(() => applyFullMix(), 100);
+
         return true;
     } catch (e) { setIsInitializing(false); initializationInFlightRef.current = false; return false; }
   }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, applyFullMix, triggerVinyl, dnaSourcePreference, scheduleEvents, stopAllSounds]);
@@ -691,13 +692,14 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       startPreview, 
       stopPreview, 
       updatePreviewPreset, 
-      togglePreviewLoop
+      togglePreviewLoop,
+      applyFullMix // Экспортируем для ручного вызова при необходимости
   }), [
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, availableCompositions, initialize, voiceLimit, handleTogglePlay, refreshCloudAxioms,
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,
       stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
       dnaSourcePreference, isPreviewPlaying, isPreviewLooping, startPreview, stopPreview, updatePreviewPreset, togglePreviewLoop,
-      setEQGainCallback
+      setEQGainCallback, applyFullMix
   ]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;

@@ -1,7 +1,7 @@
 /**
- * @fileOverview Music Control Hook V40.7 — "Texture Link Synchronization".
- * #ЗАЧЕМ: Восстановление управления громкостью SFX и Sparkles.
- * #ЧТО: Добавлен эффект синхронизации textureSettings с Gain-узлами движка.
+ * @fileOverview Music Control Hook V40.8 — "Full Mixer Sync Protocol".
+ * #ЗАЧЕМ: Гарантированное применение настроек громкости при загрузке пресетов.
+ * #ЧТО: Добавлен глобальный эффект синхронизации всех параметров микшера.
  */
 'use client';
 
@@ -13,7 +13,7 @@ import type {
     Mood, Genre, RouteItem, SavedRoute
 } from '@/types/music';
 import { useAudioEngine } from "@/contexts/audio-engine-context";
-import { useToast } from "./use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { arrayMove } from "@dnd-kit/sortable";
 import { useFirestore } from "@/firebase/provider";
 import { TRANSLATIONS, type Language } from "@/lib/translations";
@@ -266,9 +266,9 @@ export const useAuraGroove = (): AuraGrooveProps => {
       setVolume('accompaniment', instrumentSettings.accompaniment.volume);
       setVolume('pianoAccompaniment', instrumentSettings.pianoAccompaniment.volume);
       setVolume('harmony', instrumentSettings.harmony.volume);
-      setVolume('sparkles', textureSettings.sparkles.volume);
-      setVolume('sfx', textureSettings.sfx.volume);
-      setVolume('drums', drumSettings.volume);
+      setVolume('sparkles', textureSettings.sparkles.enabled ? textureSettings.sparkles.volume : 0);
+      setVolume('sfx', textureSettings.sfx.enabled ? textureSettings.sfx.volume : 0);
+      setVolume('drums', drumSettings.enabled ? drumSettings.volume : 0);
   }, [setVolume, instrumentSettings, textureSettings, drumSettings, calibrationGains.master]);
 
   // ───── MIXER PRESET LOGIC ─────
@@ -516,13 +516,12 @@ export const useAuraGroove = (): AuraGrooveProps => {
     }
   }, [isInitialized, bpm, score, genre, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, mood, introBars, selectedCompositionIds, currentSeed, updateSettings, route, activeRouteIndex]);
 
-  // #ЗАЧЕМ: Синхронизация громкостей SFX/Sparkles/Drums с аудио-движком.
+  // #ЗАЧЕМ: Автоматическая синхронизация всех параметров громкости при изменениях.
   useEffect(() => {
     if (isInitialized) {
-        setEngineTextureSettings(textureSettings);
-        setVolume('drums', drumSettings.enabled ? drumSettings.volume : 0);
+        applyCurrentMixToEngine();
     }
-  }, [isInitialized, textureSettings, drumSettings, setEngineTextureSettings, setVolume]);
+  }, [isInitialized, instrumentSettings, textureSettings, drumSettings, calibrationGains.master, applyCurrentMixToEngine]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('mediaSession' in navigator)) return;
@@ -811,6 +810,6 @@ export const useAuraGroove = (): AuraGrooveProps => {
       savedRoutes, isShuffle, activeRouteItemId, loadRoute, clearRoute, currentBar, totalBars, currentTrackName, tension, eqPresets, activeEqPresetId, 
       saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, mixerPresets, activeMixerPresetId, saveMixerPreset,
       updateActiveMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
-      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, setEngineTextureSettings
+      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, setEngineTextureSettings, applyCurrentMixToEngine
   ]);
 };
