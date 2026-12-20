@@ -1,7 +1,6 @@
 /**
- * @file AuraGroove Music Worker V9.0 — "Orchestra Diet Shutter".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Технологический затвор 6 секунд между сюитами для GC и тишины.
+ * @file AuraGroove Music Worker V9.1 — "Maintenance Shutter Edition".
+ * #ЗАЧЕМ: Реализация ПЛАНА №3000. Глубокая чистка каждые 10 треков.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -34,6 +33,7 @@ const Scheduler = {
     loopId: null as any,
     isRunning: false,
     barCount: 0,
+    suiteCount: 0, // #ЗАЧЕМ: Счетчик для обслуживания.
     sessionLickHistory: [] as string[],
     sessionAxiomHistory: [] as string[], 
     cloudAxiomPool: [] as any[], 
@@ -252,17 +252,27 @@ const Scheduler = {
         
         if (this.barCount >= totalBars) {
              if (!this.awaitingDirective) {
-                 self.postMessage({ type: 'SUITE_TRANSITION' });
+                 this.suiteCount++;
+                 const isDeepClean = this.suiteCount % 10 === 0;
+                 
+                 self.postMessage({ 
+                    type: 'SUITE_TRANSITION', 
+                    payload: { isDeepClean } 
+                 });
+
                  this.bpmLocked = false;
                  this.awaitingDirective = true;
                  this.awaitingSince = Date.now();
                  
-                 // #ЗАЧЕМ: ПЛАН №2.99. Технологический затвор 6 секунд.
-                 // Дает 2.5с чистой тишины после 3.5с догорания буфера.
-                 return 6000; 
+                 // #ЗАЧЕМ: ПЛАН №3000. На 10-м треке пауза 11 секунд (6 догорание + 5 чистка).
+                 return isDeepClean ? 11000 : 6000; 
              }
              
-             if (Date.now() - this.awaitingSince > 5500) {
+             const elapsed = Date.now() - this.awaitingSince;
+             const isDeep = this.suiteCount % 10 === 0;
+             const targetWait = isDeep ? 10500 : 5500;
+
+             if (elapsed > targetWait) {
                  this.filterRotationIndex++;
                  this.settings.seed = generateTrueSeed();
                  this.initializeEngine(this.settings, true);

@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.2 — "Full Mixer Sync".
- * #ЗАЧЕМ: Гарантированное применение уровней громкости при старте и загрузке пресетов.
+ * @fileOverview Audio Engine Context V100.3 — "Deep Clean Maintenance".
+ * #ЗАЧЕМ: Реализация ПЛАНА №3000. Чистка ресурсов каждые 10 треков.
  */
 'use client';
 
@@ -522,7 +522,17 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
                 nextBarTimeRef.current = scheduleTime + payload.barDuration;
             } else if (type === 'SUITE_TRANSITION') { 
-                stopAllSounds(); triggerVinyl(); nextBarTimeRef.current = 0; 
+                const isDeep = e.data.payload?.isDeepClean;
+                stopAllSounds(); 
+                
+                // #ЗАЧЕМ: ПЛАН №3000. Глубокая очистка при каждом 10-м треке.
+                if (isDeep) {
+                    console.log('%c[AudioEngine] Maintenance: Executing Deep Purge (10th Track cycle)', 'color: #ef4444; font-weight: bold;');
+                    globalPurge(); 
+                }
+                
+                triggerVinyl(); 
+                nextBarTimeRef.current = 0; 
                 window.dispatchEvent(new CustomEvent('AG_SUITE_TRANSITION'));
             } else if (type === 'sparkles' && e.data.time !== undefined) {
                 sparklePlayerRef.current?.playRandomSparkle(nextBarTimeRef.current + e.data.time);
