@@ -1,10 +1,9 @@
 /**
- * @fileOverview Центральная фабрика инструментов V29.0 — "Orchestra Diet Protocol".
- * @version V29.0
+ * @fileOverview Центральная фабрика инструментов V29.1 — "Resilience Standard".
+ * @version V29.1
  * 
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99 — Глобальная оптимизация ресурсов.
- * - Возврат лимита мелодии к 32.
- * - Формула "2+1" для мелодии: 2с активной игры + 1с плавный спад (tau 0.3).
+ * #ЗАЧЕМ: Исправление критической утечки (PLAN №3901).
+ * - Замена конструкторных проверок на instanceof для корректной работы в PROD (минификация).
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -33,9 +32,9 @@ type VoiceRecord = {
 export let globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 128;
-const MAX_MELODY_VOICES = 32; // #ЗАЧЕМ: Возврат к безопасному лимиту.
+const MAX_MELODY_VOICES = 32;
 
-const STEAL_FADE_SEC = 0.25; // #ЗАЧЕМ: Еще более плавное гашение.
+const STEAL_FADE_SEC = 0.25; 
 const TEXTURE_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
@@ -44,7 +43,7 @@ const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 // ───── FLAGS & CAPS ─────
 
 const ENABLE_ROLE_BALANCE = true;
-const ENABLE_RELEASE_CAP = true; // #ЗАЧЕМ: Включаем для общей стабильности.
+const ENABLE_RELEASE_CAP = true;
 
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 2.5, organ: 1.0, synth: 3.5, bass: 1.2 };
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 1.5, organ: 0.6, synth: 2.0, bass: 0.8 };
@@ -147,10 +146,10 @@ export const hardKill = (v: VoiceRecord | any) => {
   if (v.nodes) {
     v.nodes.forEach((n: any) => {
       try {
-        const cName = n.constructor?.name;
-        if (cName === 'OscillatorNode' || cName === 'AudioBufferSourceNode') {
+        // #ЗАЧЕМ: Использование instanceof вместо constructor.name для устойчивости к минификации.
+        if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) {
           n.onended = null;
-          n.stop();
+          try { n.stop(); } catch(e) {}
         }
         n.disconnect();
       } catch (e) {}
@@ -213,8 +212,7 @@ export const deepCleanup = (voiceRecord: VoiceRecord | any, immediate = false) =
   
   voiceRecord.nodes?.forEach((n: any) => {
     try {
-      const cName = n.constructor?.name;
-      if (cName === 'OscillatorNode' || cName === 'AudioBufferSourceNode') { 
+      if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
         n.onended = null; 
         n.stop(stopAt + 0.005); 
       }
@@ -314,7 +312,6 @@ const createIndependentVoice = (
   const balanceKey = (ENABLE_ROLE_BALANCE ? (normalizeRole(role) ?? type) : type);
   const isMelody = balanceKey === 'melody';
 
-  // #ЗАЧЕМ: ПЛАН №2.99. Формула "2+1" для мелодии.
   let activeDur = duration;
   let releaseTime = adsr.r;
   let releaseTau = Math.max(releaseTime / 3, 0.02);
@@ -322,7 +319,7 @@ const createIndependentVoice = (
   if (isMelody) {
       activeDur = Math.min(duration, 2.0);
       releaseTime = 1.0;
-      releaseTau = 0.3; // #ЗАЧЕМ: Плавный экспоненциальный спад.
+      releaseTau = 0.3; 
   }
 
   const MIN_EVENT = 0.002;

@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.3 — "Deep Clean Maintenance".
- * #ЗАЧЕМ: Реализация ПЛАНА №3000. Чистка ресурсов каждые 10 треков.
+ * @fileOverview Audio Engine Context V100.4 — "Leak Resilience".
+ * #ЗАЧЕМ: Исправление накопления автоматизаций в duckBass (PLAN №3901).
  */
 'use client';
 
@@ -38,6 +38,7 @@ import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
 
 interface AudioEngineContextType {
+  // ... (типы без изменений)
   isInitialized: boolean;
   isInitializing: boolean;
   isPlaying: boolean;
@@ -173,8 +174,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     calibrationGainsRef.current = calibrationGains;
   }, [calibrationGains]);
 
-  // ───── 1. HELPERS & UTILITIES ─────
-
   const stopAllSounds = useCallback(() => {
     globalAllNotesOff();
     const managers = [
@@ -307,14 +306,16 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         masterGainNodeRef.current.gain.linearRampToValueAtTime(0.0001, barStartTime + (2 * barDuration));
     }
 
+    // #ЗАЧЕМ: ПЛАН №3901. Предотвращение накопления автоматизаций.
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
+        const now = audioContextRef.current.currentTime;
         const bassGain = gainNodesRef.current.bass.gain;
         const roleMult = MIXER_SETTINGS.roleBalance.bass;
         const userVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5); 
         const baseVol = userVol * roleMult;
         
-        bassGain.cancelScheduledValues(hitTime);
+        bassGain.cancelScheduledValues(now); // Сброс всех будущих событий
         bassGain.setValueAtTime(baseVol, hitTime);
         bassGain.setTargetAtTime(baseVol * 0.7, hitTime, 0.015); 
         bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
@@ -379,12 +380,10 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     return false;
   }, [applyAxiomsToEngine]);
 
-  // #ЗАЧЕМ: Применение полного микса ко всем Gain-узлам при старте.
   const applyFullMix = useCallback(() => {
     if (!isInitialized || !settingsRef.current) return;
     const s = settingsRef.current;
     
-    // Принудительно устанавливаем громкость всех каналов
     setVolumeCallback('master', calibrationGains.master);
     setVolumeCallback('bass', s.instrumentSettings.bass.volume);
     setVolumeCallback('melody', s.instrumentSettings.melody.volume);
@@ -395,8 +394,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     setVolumeCallback('sfx', s.textureSettings.sfx.enabled ? s.textureSettings.sfx.volume : 0);
     setVolumeCallback('drums', s.drumSettings.enabled ? s.drumSettings.volume : 0);
   }, [isInitialized, setVolumeCallback, calibrationGains.master]);
-
-  // ───── 2. CORE INITIALIZE ─────
 
   const initialize = useCallback(async () => {
     if (isInitialized || initializationInFlightRef.current) return true;
@@ -428,7 +425,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const masterHPF = context.createBiquadFilter();
         masterHPF.type = 'highpass'; masterHPF.frequency.value = 35; masterHPF.Q.value = 0.707;
         
-        // --- EQ CHAIN ---
         const eqFrequencies = [60, 125, 250, 500, 1000, 2000, 4000];
         const eqNodes: BiquadFilterNode[] = [];
         let lastNode: AudioNode = samplersMasterGainRef.current;
@@ -513,7 +509,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // #ЗАЧЕМ: ПЛАН №2.99. Lookahead 3.5с в фоне.
                 const lookahead = isBackground ? 3.5 : 0.8; 
                 const minTolerance = isBackground ? 0.50 : 0.25;
 
@@ -525,7 +520,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const isDeep = e.data.payload?.isDeepClean;
                 stopAllSounds(); 
                 
-                // #ЗАЧЕМ: ПЛАН №3000. Глубокая очистка при каждом 10-м треке.
                 if (isDeep) {
                     console.log('%c[AudioEngine] Maintenance: Executing Deep Purge (10th Track cycle)', 'color: #ef4444; font-weight: bold;');
                     globalPurge(); 
@@ -545,14 +539,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         applyCalibration(calibrationGainsRef.current);
         setIsInitialized(true); setIsInitializing(false); initializationInFlightRef.current = false;
         
-        // #ЗАЧЕМ: Принудительное применение микса сразу после инициализации
         setTimeout(() => applyFullMix(), 100);
 
         return true;
     } catch (e) { setIsInitializing(false); initializationInFlightRef.current = false; return false; }
   }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, applyFullMix, triggerVinyl, dnaSourcePreference, scheduleEvents, stopAllSounds]);
-
-  // ───── 3. PLAYBACK CONTROL ─────
 
   const handleTogglePlay = useCallback(async (playing: boolean) => {
       if (playing) {
@@ -601,8 +592,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       }
   }, [isInitialized, initialize, stopAllSounds, triggerStreamPulse]);
 
-  // ───── 4. PREVIEW HANDLERS ─────
-
   const stopPreview = useCallback(() => { 
       if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current); 
       if (previewInstrumentRef.current) { 
@@ -637,8 +626,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       loopingRef.current = !loopingRef.current; 
       setIsPreviewLooping(loopingRef.current); 
   }, []);
-
-  // ───── 5. REMAINING CALLBACKS & LIFECYCLE ─────
 
   const toggleBroadcastCallback = useCallback(async () => {
       if (!isInitialized) { const s = await initialize(); if (!s) return; }
@@ -703,7 +690,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       stopPreview, 
       updatePreviewPreset, 
       togglePreviewLoop,
-      applyFullMix // Экспортируем для ручного вызова при необходимости
+      applyFullMix 
   }), [
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, availableCompositions, initialize, voiceLimit, handleTogglePlay, refreshCloudAxioms,
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,

@@ -7,8 +7,8 @@ type SamplerInstrument = {
 };
 
 /**
- * #ЗАЧЕМ: Универсальный сэмплер V4.8 — "Timing Resiliency".
- * #ЧТО: Устранение RangeError при планировании в прошлом.
+ * #ЗАЧЕМ: Универсальный сэмплер V4.9 — "Leak Resilience".
+ * #CHTO: Устранение утечки GainNode (PLAN №3901).
  */
 export class SamplerPlayer {
     private audioContext: AudioContext;
@@ -41,7 +41,10 @@ export class SamplerPlayer {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+            try { 
+                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в schedule.
+                oldest.stop(); 
+            } catch (e) { this.activeSources.delete(oldest); }
         }
     }
 
@@ -115,7 +118,6 @@ export class SamplerPlayer {
             const { buffer, midi: sampleMidi } = this.findClosestSample(instrument, note.midi);
             if (!buffer) return;
 
-            // #ЗАЧЕМ: Защита от RangeError.
             const now = this.audioContext.currentTime;
             const playTime = Math.max(time + note.time, now + 0.005);
             

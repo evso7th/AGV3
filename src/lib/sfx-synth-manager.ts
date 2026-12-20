@@ -2,8 +2,8 @@ import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview SFX Manager V4.1 — "Presence Boost".
- * #ЗАЧЕМ: Увеличение слышимости спецэффектов в тяжелых миксах.
+ * @fileOverview SFX Manager V4.2 — "Leak Resilience".
+ * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
  */
 
 const REAL_SFX_FILES: Record<string, string[]> = {
@@ -48,7 +48,6 @@ export class SfxSynthManager {
     constructor(context: AudioContext, destination: GainNode) {
         this.context = context;
         this.preamp = this.context.createGain();
-        // #ЗАЧЕМ: Увеличение слышимости спецэффектов.
         this.preamp.gain.value = 2.0; 
 
         this.hpf = this.context.createBiquadFilter();
@@ -64,7 +63,7 @@ export class SfxSynthManager {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                oldest.onended = null;
+                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
             } catch (e) {}
             this.activeSources.delete(oldest);

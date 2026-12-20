@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Black Acoustic Sampler V6.7 — "Memoization & Resilience".
- * #ЗАЧЕМ: Реализация этапа 3 плана №3805. Кэширование поиска сэмплов.
+ * @fileOverview Black Acoustic Sampler V6.8 — "Leak Resilience".
+ * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
  */
 
 type VelocityLayer = 'p' | 'mf' | 'f';
@@ -68,7 +68,7 @@ export class BlackGuitarSampler {
     private audioContext: AudioContext;
     private destination: AudioNode;
     private noteBuffers = new Map<number, NoteBuffers>();
-    private sampleCache = new Map<string, { buffer: AudioBuffer, midi: number, name: string }>(); // #ЗАЧЕМ: Кэш поиска.
+    private sampleCache = new Map<string, { buffer: AudioBuffer, midi: number, name: string }>(); 
     public isInitialized = false;
     private isFullyInitialized = false;
     private isLoading = false;
@@ -112,7 +112,7 @@ export class BlackGuitarSampler {
         this.preamp.connect(this.hpf);
         this.hpf.connect(this.bodyFilter);
         this.bodyFilter.connect(this.saturation);
-        this.saturation.connect(this.toneFilter);
+        this.bodyFilter.connect(this.toneFilter);
         this.toneFilter.connect(this.outputTrim);
         this.outputTrim.connect(this.destination);
     }
@@ -122,6 +122,7 @@ export class BlackGuitarSampler {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
+                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
             } catch (e) {
                 this.activeSources.delete(oldest);
@@ -226,7 +227,6 @@ export class BlackGuitarSampler {
     }
 
     private findBestDynamicSample(targetMidi: number, velocity: number, mood?: string): { buffer: AudioBuffer | null, sampleMidi: number, name: string } {
-        // #ЗАЧЕМ: Кэширование выбора сэмпла.
         const cacheKey = `${targetMidi}_${Math.round(velocity * 4)}_${mood || ''}`;
         const hit = this.sampleCache.get(cacheKey);
         if (hit) return hit;

@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V6.3 — "Timing Resiliency".
- * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
+ * @fileOverview Сэмплер Telecaster V6.4 — "Leak Resilience".
+ * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
  */
 
 type SamplerInstrument = {
@@ -63,9 +63,8 @@ export class TelecasterGuitarSampler {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                oldest.onended = null;
+                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
-                this.activeSources.delete(oldest);
             } catch (e) {
                 this.activeSources.delete(oldest);
             }
@@ -192,7 +191,6 @@ export class TelecasterGuitarSampler {
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
         
-        // #ЗАЧЕМ: Защита от RangeError. Время не должно быть отрицательным или в прошлом.
         const now = this.audioContext.currentTime;
         const playTime = Math.max(startTime, now + 0.005);
 
@@ -204,9 +202,9 @@ export class TelecasterGuitarSampler {
         source.connect(gainNode).connect(this.preamp);
         
         const jitterCents = (Math.random() * 2 - 1) * 2.5;
-        const playbackRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
+        const pitchRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
         
-        source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
+        source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
 
         gainNode.gain.setValueAtTime(0, playTime);
         gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.022);

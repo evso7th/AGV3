@@ -3,8 +3,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha CS-80 Sampler V6.6 — "Timing Resiliency".
- * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
+ * @fileOverview Yamaha CS-80 Sampler V6.7 — "Leak Resilience".
+ * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -55,9 +55,8 @@ export class CS80GuitarSampler {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                oldest.onended = null;
+                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
-                this.activeSources.delete(oldest);
             } catch (e) { this.activeSources.delete(oldest); }
         }
     }
@@ -139,7 +138,6 @@ export class CS80GuitarSampler {
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, tempo: number = 72) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
         
-        // #ЗАЧЕМ: Защита от RangeError.
         const now = this.audioContext.currentTime;
         const playTime = Math.max(startTime, now + 0.005);
 

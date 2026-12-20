@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Dark Telecaster V6.3 — "Timing Resiliency".
- * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
+ * @fileOverview Сэмплер Dark Telecaster V6.4 — "Leak Resilience".
+ * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
  */
 
 type SamplerInstrument = {
@@ -78,9 +78,8 @@ export class DarkTelecasterSampler {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                oldest.onended = null;
+                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
-                this.activeSources.delete(oldest);
             } catch (e) {
                 this.activeSources.delete(oldest);
             }
@@ -137,6 +136,7 @@ export class DarkTelecasterSampler {
             const loadedBuffers = new Map<number, AudioBuffer>();
             const loadSample = async (url: string) => {
                 const arrayBuffer = await vault.fetch(url);
+                if (!arrayBuffer) return null;
                 return await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
             };
             
@@ -211,7 +211,6 @@ export class DarkTelecasterSampler {
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
         
-        // #ЗАЧЕМ: Защита от RangeError.
         const now = this.audioContext.currentTime;
         const playTime = Math.max(startTime, now + 0.005);
 
@@ -220,6 +219,7 @@ export class DarkTelecasterSampler {
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const gainNode = this.audioContext.createGain();
+
         source.connect(gainNode).connect(this.preamp);
 
         const playbackRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
