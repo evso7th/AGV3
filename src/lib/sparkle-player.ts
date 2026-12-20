@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V3.6 — "Leak Resilience".
- * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
+ * @fileOverview Sparkle Player V3.7 — "Reference Fix".
+ * #ЗАЧЕМ: Устранение TypeError (this.context is undefined).
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -79,7 +79,7 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/413585__sergeyionov__cr-ambient-chord_(1).ogg',
         '/assets/music/sparkles/513187__eliwynnmusic__ambient-1_(1).ogg',
         '/assets/music/sparkles/799307__cvltiv8r__ambient-drone-304583405683058-by-cvltiv8r_(1).ogg',
-        '/assets/music/sparkles/400830__waveplaysfx__synth-seq-filtered-atmospheric-pluck-loop.ogg',
+        //'/assets/music/sparkles/400830__waveplaysfx__synth-seq-filtered-atmospheric-pluck-loop.ogg',
         '/assets/music/sparkles/528399__deleted_user_6725533__microfreak-pad-19_(1).ogg',
         '/assets/music/sparkles/529138__waveplaysfx__ambient-loop-deep-ambient-pulses-3-added-drums.ogg',
         '/assets/music/sparkles/528392__deleted_user_6725533__microfreak-pad-8_(1).ogg',
@@ -134,7 +134,6 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/516497__gregorquendel__ambience-musical-glitch-cosmic-drift_(1).ogg',
         '/assets/music/sparkles/396351__waveplaysfx__ambient-bass-bassy-liquidy-phasing-sfx.ogg',
         '/assets/music/sparkles/256444__adeathy__ambience_01_black_(1).ogg',
-        '/assets/music/sparkles/cvltiv8r_cco1_license.txt',
         '/assets/music/sparkles/413597__sergeyionov__cr-water-sonar_(1).ogg',
         '/assets/music/sparkles/414892__erokia__gis-sweden-electronic-minute-no-26-affordance-2-414229-erokia-remix-3_(1).ogg',
         '/assets/music/sparkles/506285__fartmuffin__bird-chirps-short.ogg',
@@ -189,7 +188,6 @@ export class SparklePlayer {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playRandomSparkle.
                 oldest.stop(); 
             } catch (e) {}
         }
@@ -231,7 +229,7 @@ export class SparklePlayer {
     }
 
     public playRandomSparkle(time: number, genre?: Genre, mood?: Mood, category?: string) {
-        if (!this.isInitialized) return;
+        if (!this.isInitialized || !this.audioContext) return;
 
         let targetPool: AudioBuffer[] = [];
         const m = String(mood || 'neutral').toLowerCase();
@@ -254,7 +252,7 @@ export class SparklePlayer {
         this.enforceSamplerQuota();
         
         const buffer = targetPool[Math.floor(Math.random() * targetPool.length)];
-        const source = this.context.createBufferSource();
+        const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const voiceGain = this.audioContext.createGain();
         source.connect(voiceGain).connect(this.preamp);
@@ -280,7 +278,7 @@ export class SparklePlayer {
     }
     
     public setVolume(volume: number) {
-        if (isFinite(volume)) {
+        if (isFinite(volume) && this.audioContext) {
             this.gainNode.gain.setTargetAtTime(volume, this.audioContext.currentTime, 0.05);
         }
     }
