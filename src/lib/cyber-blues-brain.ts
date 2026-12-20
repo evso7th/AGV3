@@ -1,6 +1,8 @@
 /**
- * @fileOverview Cyber Blues Brain V45.0 — "Pianist Sieve Protocol".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Разрядка пианиста через Golden Note Sieve.
+ * @fileOverview Cyber Blues Brain V46.0 — "Solid Foundation Protocol".
+ * #ЗАЧЕМ: Исправление хрипов и заиканий в рок-блюзе.
+ * - Отключен Rippling для баса и аккомпанемента.
+ * - Принудительный детерминизм через Seeded RNG.
  */
 
 import type {
@@ -131,7 +133,7 @@ export class CyberBluesBrain {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter((ax: any) => ax && ax.ignored !== true);
-      let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
+      let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
       if (effectiveAnchor) {
@@ -256,7 +258,7 @@ export class CyberBluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (this.random.next() <= 0.65) {
-        const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Strategy.
+        const useMono = this.random.next() < 0.7; 
 
         this.currentAccompAxioms.forEach((ax, axiomIdx) => {
             const role = ax.role.toLowerCase(); 
@@ -285,8 +287,9 @@ export class CyberBluesBrain {
     events.push(...accompEvents);
 
     if (hints.bass) {
-        const hBass = this.currentBassTheme ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
+        const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
         const gBass = this.renderHeavyRiffBass(resChord, epoch, tension);
+        // #ЗАЧЕМ: Убрано дробление баса (Rippling Off) для стабильности лоу-энда.
         const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
         events.push(...finalBass);
         instrumentOverrides.bass = resolveSemanticTimbre('bass_rock_pick', tension, 'bass', 'cyber_blues');
@@ -401,8 +404,7 @@ export class CyberBluesBrain {
           const tickInBar = n.t - offset;
           const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-          // #ЗАЧЕМ: ПЛАН №2.99. Sieve.
-          if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+          if (isAccomp && !isGolden && this.random.next() < 0.5) return null;
 
           return {
               type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
@@ -429,10 +431,9 @@ export class CyberBluesBrain {
       melodyEvents.forEach((m, i) => {
         if (i % 2 !== 0) return;
         
-        // #ЗАЧЕМ: ПЛАН №2.99. Piano Sieve.
         const tickInBar = Math.round(m.time / TICK_TO_BEAT);
         const isGolden = [0, 3, 6, 9].includes(tickInBar);
-        if (!isGolden && Math.random() < 0.5) return;
+        if (!isGolden && this.random.next() < 0.5) return;
 
         events.push({
           ...m,
@@ -484,3 +485,4 @@ export class CyberBluesBrain {
       return v; 
   }
 }
+
