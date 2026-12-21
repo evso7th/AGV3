@@ -44,6 +44,8 @@ let instrumentCounter = 0;
 
 const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 
+// #ЗАЧЕМ: Флаги оптимизации для стабильности.
+const ENABLE_RELEASE_CAP = true;
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 2.5, organ: 1.0, synth: 3.5, bass: 1.2 };
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 1.5, organ: 0.6, synth: 2.0, bass: 0.8 };
 
