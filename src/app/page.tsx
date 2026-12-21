@@ -77,7 +77,7 @@ export default function Home() {
             <CardDescription className="text-sm leading-relaxed pt-2">
               <span className="text-white">{t('welcome_desc_main')}</span><br />
               <span className="text-primary font-bold bg-transparent">{t('welcome_desc_orchestra')}</span><br />
-              <span className="text-white opacity-60 text-[10px]">v 1.7.16 Golden Standard</span>
+              <span className="text-white opacity-60 text-[10px]">v 1.7.17 Golden Standard</span>
             </CardDescription>
           </div>
         </CardHeader>
@@ -98,7 +98,7 @@ export default function Home() {
 
         <div className="absolute bottom-4 left-0 right-0 h-4 overflow-hidden pointer-events-none select-none z-20">
           <div className="animate-marquee-slow text-[9px] opacity-40 uppercase tracking-tighter">
-            © 2026 Eugene Somov · AuraGroove - Infinite Take Orchestra
+            © 2026 Eugene Somov (evso7th@gmail.com) · AuraGroove - Infinite Take Orchestra. 
           </div>
         </div>
       </Card>

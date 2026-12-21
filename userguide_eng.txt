@@ -30,4 +30,7 @@ Each session is a unique organism. With "Heritage" enabled, the current seed is 
 * Stay Awake: While music is playing, your device screen will stay on. This prevents the OS from putting the browser to sleep, ensuring glitch-free audio.
 * Velvet Standard: Melodic ceiling at MIDI 71 ensures warm and comfortable tonality.
 
+7. Contact
+You can contact the developer by email at evso7th@gmail.com. Please include "AuraGroove" in the subject line.
+
 Enjoy listening! Let mathematics create the perfect soundtrack for your day.

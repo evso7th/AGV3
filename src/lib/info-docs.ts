@@ -2,6 +2,7 @@
  * @fileOverview Справочные материалы AuraGroove (Semantic HTML Edition).
  * #ЗАЧЕМ: Профессиональное форматирование документации с разделами и заголовками.
  * #ОБНОВЛЕНО (V1.0.7): Фиксация статуса "Золотой стандарт".
+ * #ОБНОВЛЕНО (V1.0.8): Добавлены контакты разработчика.
  */
 
 export const GUIDE_RU = `
@@ -43,6 +44,11 @@ export const GUIDE_RU = `
   <section class="space-y-2">
     <h3 class="text-[11px] font-black uppercase text-primary/70">6. Протокол Мягкого Входа</h3>
     <p>Каждая новая композиция начинается деликатно. Мелодия, пианино и аккомпанемент плавно нарастают с 30% до 100% громкости в течение первых 6 тактов.</p>
+  </section>
+
+  <section class="space-y-2 border-t border-primary/10 pt-4 mt-4">
+    <h3 class="text-[11px] font-black uppercase text-primary/70">7. Обратная связь</h3>
+    <p>Связаться с разработчиком можно по электронной почте <a href="mailto:evso7th@gmail.com" class="text-primary hover:underline">evso7th@gmail.com</a>. В теме письма нужно указать <strong>AuraGroove</strong>.</p>
   </section>
 
   <p class="text-destructive/80 font-bold uppercase text-[10px] bg-destructive/5 p-2 rounded">⚠️ Рекомендация: Для мобильных устройств держите лимит голосов (ARP) в диапазоне 50-120.</p>
@@ -87,6 +93,11 @@ export const GUIDE_EN = `
   <section class="space-y-2">
     <h3 class="text-[11px] font-black uppercase text-primary/70">6. Soft Entrance Protocol</h3>
     <p>Every new composition begins delicately. The melody, piano, and accompaniment fade in from 30% to 100% volume over the first 6 bars.</p>
+  </section>
+
+  <section class="space-y-2 border-t border-primary/10 pt-4 mt-4">
+    <h3 class="text-[11px] font-black uppercase text-primary/70">7. Contact</h3>
+    <p>You can contact the developer by email at <a href="mailto:evso7th@gmail.com" class="text-primary hover:underline">evso7th@gmail.com</a>. Please include <strong>AuraGroove</strong> in the subject line.</p>
   </section>
 
   <p class="text-destructive/80 font-bold uppercase text-[10px] bg-destructive/5 p-2 rounded">⚠️ Pro Tip: For mobile devices, keep the voice limit (ARP) between 50-120.</p>

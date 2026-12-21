@@ -28,5 +28,9 @@ We adhere to a **zero data collection** policy.
 * **Local Storage Only**: All settings are stored exclusively on your device.
 * **Offline-Native**: AuraGroove requires no server interaction after initial synchronization.
 
+## 5. Contact Information
+
+You can contact the developer by email at [evso7th@gmail.com](mailto:evso7th@gmail.com). Please include **AuraGroove** in the subject line.
+
 ---
 *Specification Status: v1.0.7 (Golden Standard). Approved.*

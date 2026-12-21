@@ -25,7 +25,7 @@ AuraGroove is designed to function entirely without an internet connection. Once
 ## 4. Key Features
 
 * **Play/Pause**: Control the flow.
-* **Stay Awake**: While music is playing, your device screen will stay on. This prevents the OS from throttling player resources.
+* **Stay Awake**: While music is playing, your device screen will stay on. This prevents the OS from forcing player resources into sleep mode.
 * **Regenerate**: Create a new Seed and a fresh musical mutation instantly.
 * **Save Masterpiece (Like)**: Contribute to the global Heritage pool.
 * **Source Intel Mode**: Find the **"Cloud-First DNA"** toggle in the Vault menu to pull live data directly from the Cloud, bypassing local storage.
@@ -38,6 +38,10 @@ Build your own sequence of genres and moods.
 * **Clear**: Use the trash icon button to wipe the entire sequence.
 * **Infinite Loop**: The playback queue operates in a continuous cycle. Upon reaching the last item, it automatically loops back with a fresh seed.
 * **Mobile UI**: On mobile devices, labels are shortened (SF, NS, CB, etc.) to ensure a perfect fit on small screens.
+
+## 6. Contact
+
+You can contact the developer by email at evso7th@gmail.com. Please include "AuraGroove" in the subject line.
 
 ---
 *Last updated: 2026-06-25. Status: Golden Standard.*
