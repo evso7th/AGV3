@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.4 — "Leak Resilience".
- * #ЗАЧЕМ: Исправление накопления автоматизаций в duckBass (PLAN №3901).
+ * @fileOverview Audio Engine Context V100.5 — "Leak Resilience & Memory Health".
+ * #ЗАЧЕМ: Ликвидация утечек памяти и оптимизация очистки графа Web Audio (PLAN №3950).
  */
 'use client';
 
@@ -38,7 +38,6 @@ import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
 
 interface AudioEngineContextType {
-  // ... (типы без изменений)
   isInitialized: boolean;
   isInitializing: boolean;
   isPlaying: boolean;
@@ -100,8 +99,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   const [isInitialized, setIsInitialized] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
-  const [isPlaying, setIsPlayingState] = useState(false);
   const isPlayingRef = useRef(false); 
+  const [isPlaying, setIsPlayingState] = useState(false);
   
   const [isRecording, setIsRecordingState] = useState(false);
   const [isBroadcastActive, setIsBroadcastActive] = useState(false);
@@ -112,8 +111,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const [backgroundLoadComplete, setBackgroundLoadComplete] = useState(false);
   const [tension, setTension] = useState(0.5);
 
-  const [voiceLimit, setVoiceLimitState] = useState<number>(64);
   const voiceLimitRef = useRef(64);
+  const [voiceLimit, setVoiceLimitState] = useState<number>(64);
   
   const [dnaSourcePreference, setDnaSourcePreference] = useState<'cache' | 'network'>('cache');
   const [currentBar, setCurrentBar] = useState(0);
@@ -315,7 +314,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const userVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5); 
         const baseVol = userVol * roleMult;
         
-        bassGain.cancelScheduledValues(now); // Сброс всех будущих событий
+        bassGain.cancelScheduledValues(now); 
         bassGain.setValueAtTime(baseVol, hitTime);
         bassGain.setTargetAtTime(baseVol * 0.7, hitTime, 0.015); 
         bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
@@ -528,6 +527,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 triggerVinyl(); 
                 nextBarTimeRef.current = 0; 
                 window.dispatchEvent(new CustomEvent('AG_SUITE_TRANSITION'));
+            } else if (type === 'HISTORY_UPDATE' && payload) {
+                localStorage.setItem('AuraGroove_History', JSON.stringify(payload));
             } else if (type === 'sparkles' && e.data.time !== undefined) {
                 sparklePlayerRef.current?.playRandomSparkle(nextBarTimeRef.current + e.data.time);
             }
