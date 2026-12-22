@@ -1,7 +1,6 @@
-
 /**
- * @fileOverview Navigator Gateway Page V2.2 — "Orbital Removal".
- * #ЗАЧЕМ: ПЛАН №2500. Очистка загрузочного экрана от орбиталей.
+ * @fileOverview Navigator Gateway Page V2.3 — "Transition Stability".
+ * #ЗАЧЕМ: Устранение сбоев при переходе между треками.
  */
 'use client';
 
@@ -13,7 +12,6 @@ import { Dna } from 'lucide-react';
 
 export default function NavigatorPage() {
   const auraGrooveProps = useAuraGroove();
-  const { isPlaying, setIsPlaying, stopAllSounds } = auraGrooveProps;
   const [isWarmingUp, setIsWarmingUp] = useState(true);
 
   useEffect(() => {
@@ -22,15 +20,6 @@ export default function NavigatorPage() {
     }, 2500);
     return () => clearTimeout(timer);
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (isPlaying) {
-        setIsPlaying(false);
-        stopAllSounds();
-      }
-    };
-  }, [isPlaying, setIsPlaying, stopAllSounds]);
 
   if (isWarmingUp) {
     return (

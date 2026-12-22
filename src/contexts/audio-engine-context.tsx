@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.6 — "Pure Signal Path".
- * #ЗАЧЕМ: Удаление AnalyserNode для исключения Layout Thrashing и экономии CPU.
+ * @fileOverview Audio Engine Context V100.8 — "Seamless Transition Edition".
+ * #ЗАЧЕМ: Устранение зависаний при смене сюит и конфликтов Autoplay.
  */
 'use client';
 
@@ -19,7 +19,7 @@ import { TelecasterGuitarSampler } from '@/lib/telecaster-guitar-sampler';
 import { DarkTelecasterSampler } from '@/lib/dark-telecaster-sampler';
 import { CS80GuitarSampler } from '@/lib/cs80-guitar-sampler';
 import { GUITAR_LOUDNESS_TRIM_DB } from '@/lib/guitar-loudness';
-import { loadDnaCache, saveDnaCache } from '@/lib/dna-cache';
+import { loadDnaCache } from '@/lib/dna-cache';
 import { BroadcastEngine } from '@/lib/broadcast-engine';
 import { backgroundMediaService } from '@/lib/background-media-service';
 import { 
@@ -140,7 +140,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const sfxSynthManagerRef = useRef<SfxSynthManager | null>(null);
   const blackGuitarSamplerRef = useRef<BlackGuitarSampler | null>(null);
   const telecasterSamplerRef = useRef<TelecasterGuitarSampler | null>(null);
-  const darkTelecasterSamplerRef = useRef<DarkTelecasterSampler | null>(null);
+  const darkTelecasterSamplerRef = useRef<TelecasterGuitarSampler | null>(null);
   const iCs80SamplerRef = useRef<CS80GuitarSampler | null>(null);
   
   const masterGainNodeRef = useRef<GainNode | null>(null);

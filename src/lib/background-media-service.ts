@@ -1,7 +1,6 @@
 /**
- * @fileOverview Background Audio Service V1.2 — "Resource Recovery Protocol"
- * #ЗАЧЕМ: Предотвращение душирования процесса Chromium и очистка системных ресурсов.
- * #ЧТО: ПЛАН №3805 (Этап 2) — Добавлена очистка MediaSession обработчиков.
+ * @fileOverview Background Audio Service V1.3 — "Persistence Protocol"
+ * #ЗАЧЕМ: Предотвращение блокировки автовоспроизведения при переходах.
  */
 
 export class BackgroundAudioService {
@@ -13,14 +12,21 @@ export class BackgroundAudioService {
    */
   public async enableSilentPlayback(): Promise<void> {
     if (typeof window === 'undefined') return;
-    if (this.silentAudio) return;
+    
+    // Если аудио уже создано, просто пытаемся убедиться, что оно играет
+    if (this.silentAudio) {
+        try {
+            if (this.silentAudio.paused) await this.silentAudio.play();
+        } catch (e) {}
+        return;
+    }
 
     // 1-секундный бесшумный WAV в Base64
     const silentWavBase64 = 'data:audio/wav;base64,UklGRjIAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
     const audio = new Audio(silentWavBase64);
     audio.loop = true;
-    audio.volume = 0.01; // Почти нуль, но активен в микшере ОС
+    audio.volume = 0.01; 
     this.silentAudio = audio;
 
     // Регистрация в шторке управления медиа (MediaSession API)
@@ -42,6 +48,10 @@ export class BackgroundAudioService {
       navigator.mediaSession.setActionHandler('pause', () => {
         window.dispatchEvent(new CustomEvent('AG_REMOTE_PAUSE'));
       });
+      
+      navigator.mediaSession.setActionHandler('stop', () => {
+        window.dispatchEvent(new CustomEvent('AG_REMOTE_STOP'));
+      });
     }
 
     try {
@@ -49,43 +59,39 @@ export class BackgroundAudioService {
       console.log('[BackgroundService] Silent HTML5 Audio lock active.');
     } catch (err) {
       console.warn('[BackgroundService] User interaction required for silent audio autoplay.');
+      // Не обнуляем silentAudio, чтобы попытаться запустить его при следующем жесте
     }
   }
 
   /**
-   * Отключение фоновой заглушки и очистка обработчиков
+   * Остановка воспроизведения без удаления объекта и обработчиков
    */
   public disable(): void {
     if (this.silentAudio) {
       this.silentAudio.pause();
+    }
+  }
+
+  /**
+   * Полная очистка ресурсов (только при закрытии приложения)
+   */
+  public terminate(): void {
+      this.disable();
       this.silentAudio = null;
-    }
-    this.cleanupHandlers();
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+          const actions: MediaSessionAction[] = ['play', 'pause', 'stop', 'nexttrack', 'previoustrack'];
+          actions.forEach(action => {
+              try { navigator.mediaSession.setActionHandler(action, null); } catch (e) {}
+          });
+      }
   }
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №3805. Явное обнуление системных обработчиков медиа.
-   */
-  private cleanupHandlers(): void {
-    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
-      const actions: MediaSessionAction[] = ['play', 'pause', 'stop', 'nexttrack', 'previoustrack'];
-      actions.forEach(action => {
-        try {
-          navigator.mediaSession.setActionHandler(action, null);
-        } catch (e) {}
-      });
-      console.log('[BackgroundService] MediaSession handlers cleared.');
-    }
-  }
-
-  /**
-   * Дополнительная блокировка засыпания экрана (Screen Wake Lock API)
-   */
   public async requestWakeLock(): Promise<void> {
     if (typeof navigator !== 'undefined' && 'wakeLock' in navigator) {
       try {
-        this.wakeLock = await (navigator as any).wakeLock.request('screen');
-        console.log('[BackgroundService] WakeLock active.');
+        if (!this.wakeLock) {
+            this.wakeLock = await (navigator as any).wakeLock.request('screen');
+        }
       } catch (e) {}
     }
   }
@@ -94,7 +100,6 @@ export class BackgroundAudioService {
     if (this.wakeLock) {
       this.wakeLock.release().catch(() => {});
       this.wakeLock = null;
-      console.log('[BackgroundService] WakeLock released.');
     }
   }
 }

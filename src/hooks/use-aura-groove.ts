@@ -1,7 +1,6 @@
 /**
- * @fileOverview Music Control Hook V40.8 — "Full Mixer Sync Protocol".
- * #ЗАЧЕМ: Гарантированное применение настроек громкости при загрузке пресетов.
- * #ЧТО: Добавлен глобальный эффект синхронизации всех параметров микшера.
+ * @fileOverview Music Control Hook V40.9 — "Auto-Pause Prevention".
+ * #ЗАЧЕМ: Устранение непроизвольных остановок при переходе между треками.
  */
 'use client';
 
