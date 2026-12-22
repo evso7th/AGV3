@@ -1,6 +1,7 @@
 /**
- * @file AuraGroove Music Worker V9.1 — "Maintenance Shutter Edition".
- * #ЗАЧЕМ: Реализация ПЛАНА №3000. Глубокая чистка каждые 10 треков.
+ * @file AuraGroove Music Worker V9.2 — "Wakeup Resilience Edition".
+ * #ЗАЧЕМ: Исправление зависания на втором треке.
+ * #ЧТО: Мгновенное прерывание паузы обслуживания при получении новых настроек от UI.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -33,7 +34,7 @@ const Scheduler = {
     loopId: null as any,
     isRunning: false,
     barCount: 0,
-    suiteCount: 0, // #ЗАЧЕМ: Счетчик для обслуживания.
+    suiteCount: 0,
     sessionLickHistory: [] as string[],
     sessionAxiomHistory: [] as string[], 
     cloudAxiomPool: [] as any[], 
@@ -92,10 +93,10 @@ const Scheduler = {
             
             const matchingAxioms = this.cloudAxiomPool.filter(ax => {
                 if (!ax) return false;
-                const genres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
+                const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
                 const moods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
                 
-                let allowedGenres = [uiGenre];
+                let allowedGenres = [uiGenre.toLowerCase()];
                 if (uiGenre === 'cyber_blues') {
                     allowedGenres = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
                 }
@@ -174,6 +175,18 @@ const Scheduler = {
         this.bpmLocked = true; 
     },
 
+    nextLoop() {
+        if (!this.isRunning) return;
+        if (this.loopId) clearTimeout(this.loopId);
+        
+        const run = () => {
+            if (!this.isRunning) return;
+            const nextDelay = this.tick();
+            this.loopId = setTimeout(run, nextDelay);
+        };
+        run();
+    },
+
     start() {
         if (this.isRunning) return;
         this.isRunning = true;
@@ -181,13 +194,7 @@ const Scheduler = {
         if (!fractalMusicEngine) {
             this.initializeEngine(this.settings);
         }
-
-        const loop = () => {
-            if (!this.isRunning) return;
-            const nextDelay = this.tick();
-            this.loopId = setTimeout(loop, nextDelay);
-        };
-        loop();
+        this.nextLoop();
     },
 
     stop() {
@@ -229,6 +236,12 @@ const Scheduler = {
            }
 
            this.initializeEngine(this.settings, seedChanged || genreOrMoodChanged || forceReset);
+           
+           // #ЗАЧЕМ: Если мы ждали команды, а она пришла извне (смена трека в UI), 
+           // нужно немедленно запустить цикл заново, не дожидаясь окончания таймаута перехода.
+           if (this.isRunning) {
+               this.nextLoop();
+           }
        } else if (fractalMusicEngine) {
            fractalMusicEngine.updateConfig(this.settings);
        }
@@ -264,7 +277,6 @@ const Scheduler = {
                  this.awaitingDirective = true;
                  this.awaitingSince = Date.now();
                  
-                 // #ЗАЧЕМ: ПЛАН №3000. На 10-м треке пауза 11 секунд (6 догорание + 5 чистка).
                  return isDeepClean ? 11000 : 6000; 
              }
              
