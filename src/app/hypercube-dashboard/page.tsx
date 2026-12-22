@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.2.5 — "Stability & Scope Recovery".
- * #ЗАЧЕМ: Исправление ReferenceError (isPlaying) и восстановление обработчиков Masterpieces.
+ * @fileOverview DNA Auditor V7.2.6 — "Cleanup Edition".
+ * #ЗАЧЕМ: Полное удаление SpectrumAnalyzer и Activity индикаторов.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -34,7 +34,6 @@ import {
   EyeOff,
   Settings2,
   Mic2,
-  Activity,
   Navigation,
   Volume2,
   Lock,

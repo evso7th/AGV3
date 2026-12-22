@@ -1,14 +1,13 @@
 /**
- * @fileOverview UI AuraGroove V17.6.0 — "Mixer Mute Addition".
- * #ЗАЧЕМ: Добавление кнопок мгновенного отключения звука под слайдеры микшера.
- * #ЧТО: Иконка VolumeX с логикой Mute (0%) / Unmute (10%).
+ * @fileOverview UI AuraGroove V17.6.1 — "Cleanup Edition".
+ * #ЗАЧЕМ: Полное удаление SpectrumAnalyzer для повышения производительности.
  */
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
     Plus, X, Shuffle, Play, Pause, Settings2,
-    Activity, Timer, ThumbsUp, Radio, TowerControl,
+    Timer, ThumbsUp, Radio, TowerControl,
     Home, RefreshCw, SlidersHorizontal, ArrowUp, ArrowDown, Mic2,
     Save, FolderOpen, Trash2, Check, Navigation, Sliders, Cog,
     GripVertical, Zap, Dna, SaveAll, RotateCcw, Layers, Repeat, Moon, Sun, Sparkles, DownloadCloud, Info, CircleHelp,
@@ -37,7 +36,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { AuraGrooveProps, PresetItem } from "@/hooks/use-aura-groove";
 import type { RouteItem, TextureSettings, InstrumentSettings, Genre } from "@/types/music";
 import { cn, formatTime } from "@/lib/utils";
-import { SpectrumAnalyzer } from "./SpectrumAnalyzer";
 import { GUIDE_RU, GUIDE_EN, DISCLAIMER_RU, DISCLAIMER_EN, CREDITS_HTML } from '@/lib/info-docs';
 import { AuraVisualizer } from "./aura-visualizer";
 import { OfflineSyncCenter } from "./OfflineSyncCenter";
@@ -315,7 +313,6 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
     const isMobile = useIsMobile();
     const [selectedGenre, setSelectedGenre] = useState<any>('ambient');
     const [selectedMood, setSelectedMood] = useState<any>('melancholic');
-    const [isSpectrumOpen, setIsSpectrumOpen] = useState(false);
     const [isStudioOpen, setIsStudioOpen] = useState(false);
     const [isEqOpen, setIsEqOpen] = useState(false);
     const [isInfoOpen, setIsInfoOpen] = useState(false);
@@ -846,7 +843,6 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                 <footer className={cn("mx-[2px] mb-[2px] p-3 backdrop-blur-md flex flex-col shrink-0 absolute bottom-0 left-0 right-0 z-40 transition-all border rounded-xl shadow-2xl", isDarkTheme ? 'bg-neutral-950/90 border-neutral-800' : 'bg-white/95 border-gray-200')}>
                     <div className="flex items-center justify-between w-full">
                         <div className="flex gap-1">
-                            <Button variant="outline" size="icon" onClick={() => setIsSpectrumOpen(true)} style={outlineStyle} className="h-10 w-10"><Activity className="h-5 w-5" /></Button>
                             <OfflineSyncCenter />
                             <Button variant="outline" size="icon" onClick={props.refreshRoute} style={outlineStyle} className="h-10 w-10" title={t('btn_refresh_queue' as any)}><RefreshCw className="h-5 w-5 text-primary" /></Button>
                         </div>
@@ -1021,18 +1017,6 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                         onSetGenre={props.setEqPresetGenre}
                         t={t}
                     />
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={isSpectrumOpen} onOpenChange={setIsSpectrumOpen}>
-                <DialogContent className="sm:max-w-2xl bg-card border-primary/20">
-                    <DialogHeader>
-                        <DialogTitle className="font-black uppercase text-primary">Spectrum Monitor</DialogTitle>
-                        <DialogDescription className="text-[10px] uppercase font-bold opacity-50 tracking-widest">Real-time frequency distribution analyzer.</DialogDescription>
-                    </DialogHeader>
-                    <div className="h-64">
-                        <SpectrumAnalyzer info={props.isPlaying ? `[DNA: ${props.currentTrackName.replace(/_/g, ' ')}] ${props.genre}/${props.mood}` : `${props.genre}/${props.mood}`} />
-                    </div>
                 </DialogContent>
             </Dialog>
 

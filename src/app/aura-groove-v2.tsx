@@ -5,7 +5,7 @@ import { SlidersHorizontal, Music, Pause, Speaker, FileMusic, Drum, GitBranch, A
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -36,6 +36,7 @@ const MOOD_CATEGORIES: Record<Mood, MoodCategory> = {
   melancholic: 'dark',
   dark: 'dark',
   anxious: 'dark',
+  gloomy: 'dark'
 };
 
 const MOOD_COLOR_CLASSES: Record<MoodCategory, string> = {
@@ -76,7 +77,7 @@ export function AuraGrooveV2({
   const textureInstrumentList = useMelodyV2 ? v2MelodyInstruments : v1MelodyInstruments; // 'accompaniment' uses this
 
   const harmonyInstrumentList: ('piano' | 'guitarChords' | 'flute' | 'violin' | 'none')[] = ['piano', 'guitarChords', 'flute', 'violin', 'none'];
-  const moodList: Mood[] = ['epic', 'joyful', 'enthusiastic', 'melancholic', 'dark', 'anxious', 'dreamy', 'contemplative', 'calm'];
+  const moodList: Mood[] = ['epic', 'joyful', 'enthusiastic', 'melancholic', 'dark', 'anxious', 'dreamy', 'contemplative', 'calm', 'gloomy'];
   
   const isFractalStyle = score === 'neuro_f_matrix';
 

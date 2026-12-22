@@ -1,6 +1,6 @@
 /**
- * @fileOverview UI AuraGroove V5.5 — "Accessibility Fix".
- * #ЗАЧЕМ: Устранение ворнингов "Missing Description".
+ * @fileOverview UI AuraGroove V5.6 — "Accessibility & Cleanup Fix".
+ * #ЗАЧЕМ: Устранение ворнингов "Missing Description" и полное удаление SpectrumAnalyzer.
  */
 'use client';
 
@@ -32,7 +32,6 @@ import { formatTime, cn } from "@/lib/utils";
 import type { Mood, Genre, InstrumentPart } from '@/types/music';
 import { V2_PRESETS } from "@/lib/presets-v2";
 import { BASS_PRESET_INFO } from "@/lib/bass-presets";
-import { SpectrumAnalyzer } from "@/components/SpectrumAnalyzer";
 
 // ───── CONSTANTS ─────
 
@@ -209,7 +208,6 @@ export function AuraGrooveV2(props: AuraGrooveProps) {
   const [showSelectedOnly, setShowSelectedOnly] = useState(false);
   const [selectedFilterGenres, setSelectedFilterGenres] = useState<Genre[]>([]);
   const [selectedFilterMoods, setSelectedFilterMoods] = useState<Mood[]>([]);
-  const [isSpectrumOpen, setIsSpectrumOpen] = useState(false);
   const [isDarkTheme, setIsDarkTheme] = useState(true);
 
   useEffect(() => {
@@ -461,18 +459,6 @@ export function AuraGrooveV2(props: AuraGrooveProps) {
                          >
                             {timerSettings.isActive ? `Stop (${formatTime(timerSettings.timeLeft)})` : `Timer (${timerSettings.duration / 60}m)`}
                          </button>
-                        <Dialog open={isSpectrumOpen} onOpenChange={setIsSpectrumOpen}>
-                            <DialogTrigger asChild><Button variant="outline" className="w-10 h-8 p-0"><Activity className={cn("h-4 w-4", isPlaying && "text-primary animate-pulse")} /></Button></DialogTrigger>
-                            <DialogContent className="sm:max-w-[480px] bg-card border-primary/20">
-                                <DialogHeader>
-                                    <DialogTitle className="flex items-center gap-2 text-primary font-black uppercase text-base"><Activity className="h-5 w-5" /> Spectrum Analyzer</DialogTitle>
-                                    <DialogDescription className="sr-only">Live visualization of frequency output.</DialogDescription>
-                                </DialogHeader>
-                                <div className="py-4 h-[250px]">
-                                    <SpectrumAnalyzer info={selectedCompositionIds.length > 0 ? `[DNA] ${genre}/${mood}` : `${genre}/${mood}`} />
-                                </div>
-                            </DialogContent>
-                        </Dialog>
                     </div>
                     {!timerSettings.isActive && <Slider value={[timerSettings.duration / 60]} min={0} max={30} step={5} onValueChange={(v) => handleTimerDurationChange(v[0])} className="px-1" />}
                 </CardContent>

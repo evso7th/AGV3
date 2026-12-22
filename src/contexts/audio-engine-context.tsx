@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.5 — "Leak Resilience & Memory Health".
- * #ЗАЧЕМ: Ликвидация утечек памяти и оптимизация очистки графа Web Audio (PLAN №3950).
+ * @fileOverview Audio Engine Context V100.6 — "Pure Signal Path".
+ * #ЗАЧЕМ: Удаление AnalyserNode для исключения Layout Thrashing и экономии CPU.
  */
 'use client';
 
@@ -82,7 +82,7 @@ interface AudioEngineContextType {
   stopPreview: () => void;
   updatePreviewPreset: (preset: any) => void;
   togglePreviewLoop: () => void;
-  analyser: AnalyserNode | null;
+  applyFullMix: () => void;
 }
 
 const AudioEngineContext = createContext<AudioEngineContextType | null>(null);
@@ -155,7 +155,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const previewInstrumentRef = useRef<InstrumentAPI | null>(null);
   const previewTimeoutRef = useRef<any>(null);
   const loopingRef = useRef(false);
-  const analyserNodeRef = useRef<AnalyserNode | null>(null);
 
   const [calibrationGains, setCalibrationGains] = useState<Record<string, number>>({ 
       master: MIXER_SETTINGS.samplerDefaults.master, 
@@ -305,7 +304,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         masterGainNodeRef.current.gain.linearRampToValueAtTime(0.0001, barStartTime + (2 * barDuration));
     }
 
-    // #ЗАЧЕМ: ПЛАН №3901. Предотвращение накопления автоматизаций.
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
         const now = audioContextRef.current.currentTime;
@@ -392,7 +390,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     setVolumeCallback('sparkles', s.textureSettings.sparkles.enabled ? s.textureSettings.sparkles.volume : 0);
     setVolumeCallback('sfx', s.textureSettings.sfx.enabled ? s.textureSettings.sfx.volume : 0);
     setVolumeCallback('drums', s.drumSettings.enabled ? s.drumSettings.volume : 0);
-  }, [isInitialized, setVolumeCallback, calibrationGains.master]);
+  }, [isInitialized, setVolumeCallback, calibrationGains]);
 
   const initialize = useCallback(async () => {
     if (isInitialized || initializationInFlightRef.current) return true;
@@ -418,8 +416,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         samplersMasterGainRef.current = context.createGain(); 
         speakerGainNodeRef.current = context.createGain();
         speakerGainNodeRef.current.gain.value = 1.0; 
-        analyserNodeRef.current = context.createAnalyser(); 
-        analyserNodeRef.current.fftSize = 512;
 
         const masterHPF = context.createBiquadFilter();
         masterHPF.type = 'highpass'; masterHPF.frequency.value = 35; masterHPF.Q.value = 0.707;
@@ -447,8 +443,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         masterLimiter.attack.value = 0.003; masterLimiter.release.value = 0.25;
 
         masterHPF.connect(masterLimiter);
-        masterLimiter.connect(analyserNodeRef.current);
-        analyserNodeRef.current.connect(speakerGainNodeRef.current); 
+        masterLimiter.connect(speakerGainNodeRef.current); 
         speakerGainNodeRef.current.connect(context.destination);
         
         const recDest = context.createMediaStreamDestination(); 
@@ -666,7 +661,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   const contextValue = useMemo(() => ({
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, isPreviewPlaying, isPreviewLooping, backgroundLoadInProgress, backgroundLoadComplete, availableCompositions, initialize,
-      analyser: analyserNodeRef.current, voiceLimit, setVoiceLimit: setVoiceLimitState, currentBar, totalBars, currentTrackName, tension,
+      analyser: null, voiceLimit, setVoiceLimit: setVoiceLimitState, currentBar, totalBars, currentTrackName, tension,
       dnaSourcePreference, setDnaSourcePreference,
       setIsPlaying: handleTogglePlay,
       updateSettings: (s: any) => { 
