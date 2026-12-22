@@ -27,7 +27,7 @@ export const MIXER_SETTINGS = {
    * Определяет "вес" инструмента в пространстве.
    */
   roleBalance: {
-    bass: 1.00,        
+    bass: 0.70,        
     melody: 0.75,      // #ЗАЧЕМ: ПЛАН №4550. Поднято с 0.25 для слышимости лид-гитары.
     accompaniment: 0.60,
     drums: 1.00,       
@@ -53,7 +53,7 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.5,
     },
     foundry: {
-      bass: 0.65, 
+      bass: 0.25, 
       melody: 0.3,
       accompaniment: 0.5,
       drums: 0.6,
@@ -83,7 +83,7 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.4,
     },
     cyber_blues: {
-      bass: 0.7,
+      bass: 0.25,
       melody: 0.3,
       accompaniment: 0.5,
       drums: 0.6,
@@ -103,7 +103,7 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.3,
     },
     psybient: {
-      bass: 0.6,
+      bass: 0.4,
       melody: 0.5,
       accompaniment: 0.99,
       drums: 0.45,
