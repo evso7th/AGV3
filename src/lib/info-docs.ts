@@ -2,7 +2,7 @@
  * @fileOverview Справочные материалы AuraGroove (Semantic HTML Edition).
  * #ЗАЧЕМ: Профессиональное форматирование документации с разделами и заголовками.
  * #ОБНОВЛЕНО (V1.0.7): Фиксация статуса "Золотой стандарт".
- * #ОБНОВЛЕНО (V1.0.8): Добавлены контакты разработчика.
+ * #ОБНОВЛЕНО (V1.0.8): Добавлены контакты разработчика и текст лицензии CC BY 4.0.
  */
 
 export const GUIDE_RU = `
@@ -101,6 +101,48 @@ export const GUIDE_EN = `
   </section>
 
   <p class="text-destructive/80 font-bold uppercase text-[10px] bg-destructive/5 p-2 rounded">⚠️ Pro Tip: For mobile devices, keep the voice limit (ARP) between 50-120.</p>
+</div>
+`;
+
+export const LICENSE_HTML = `
+<div class="prose-info text-[10px] leading-tight space-y-4 px-2 text-foreground/80 font-mono">
+  <h2 class="text-xs font-black text-primary uppercase border-b border-primary/20 pb-1">LICENSE & TERMS OF USE / ЛИЦЕНЗИЯ И УСЛОВИЯ ИСПОЛЬЗОВАНИЯ</h2>
+  
+  <p><strong>Project / Проект:</strong> AuraGroove (AuraGroove Infinite Take Orchestra)<br/>
+  <strong>Author / Правообладатель ПО:</strong> Евгений Сомов/Eugene Somov<br/>
+  <strong>Effective Date / Дата вступления в силу:</strong> December 22, 2026 / 22 декабря 2026 г.</p>
+
+  <div class="space-y-4">
+    <section>
+      <h3 class="font-black text-primary/70">ЧАСТЬ I. РУССКАЯ ВЕРСИЯ (Юрисдикция: РФ и страны СНГ)</h3>
+      <p>1.1. Исходный код и интерфейс приложения AuraGroove распространяются на условиях Creative Commons Attribution 4.0 International (CC BY 4.0).</p>
+      <p>2.1. <strong>Все исключительные права</strong> на музыкальные произведения и аудиопотоки, сгенерированные с помощью Приложения, <strong>в полном объеме принадлежат Пользователю</strong>.</p>
+      <p>3.1. Автор официально заявляет, что <strong>не состоит в отношениях с ОКУП (РАО, ВОИС, РСП)</strong>. Сбор вознаграждения третьими лицами запрещен (п. 4 ст. 1244 ГК РФ).</p>
+    </section>
+
+    <section>
+      <h3 class="font-black text-primary/70">PART II. ENGLISH VERSION (International)</h3>
+      <p>1.1. Software assets and interface are licensed under CC BY 4.0.</p>
+      <p>2.1. <strong>All intellectual property rights</strong> in any audio streams generated using the Software <strong>vest exclusively in the User</strong>.</p>
+      <p>3.1. The author has <strong>no agreements with any PROs or CMOs (ASCAP, BMI, PRS, GEMA, etc.)</strong>. Third-party royalty collection is strictly unauthorized.</p>
+    </section>
+  </div>
+</div>
+`;
+
+export const LICENSE_SUMMARY_RU = `
+<div class="space-y-3 text-[12px] leading-snug">
+  <p class="font-black text-primary">Лицензия: CC BY 4.0 | Срок действия: бессрочно</p>
+  <p>Приложение AuraGroove распространяется по открытой лицензии CC BY 4.0 (ст. 1286.1 ГК РФ). Все права на сгенерированную музыку принадлежат вам (лицу, запустившему генерацию) с момента ее создания — включая коммерческое использование, монетизацию и публичное исполнение.</p>
+  <p class="opacity-70">Разработчик не сотрудничает с РАО, ВОИС, РСП и любыми иными ОКУП или фондами. Сбор вознаграждения и предъявление претензий третьими лицами запрещены (п. 4 ст. 1244 ГК РФ).</p>
+</div>
+`;
+
+export const LICENSE_SUMMARY_EN = `
+<div class="space-y-3 text-[12px] leading-snug">
+  <p class="font-black text-primary">License: CC BY 4.0 | Term: Perpetual</p>
+  <p>AuraGroove is licensed under Creative Commons Attribution 4.0 (CC BY 4.0). All rights to the generated music belong exclusively to you (the user who initiated the generation) from the moment of creation—including commercial use, monetization, and public performance.</p>
+  <p class="opacity-70">The developer has zero affiliation with ASCAP, BMI, PRS, GEMA, RAO, VOIS, or any other PRO/CMO worldwide. Third-party royalty collection, Content ID claims, and copyright strikes are strictly unauthorized.</p>
 </div>
 `;
 

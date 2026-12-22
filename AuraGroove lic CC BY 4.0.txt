@@ -1,0 +1,65 @@
+# LICENSE & TERMS OF USE / ЛИЦЕНЗИЯ И УСЛОВИЯ ИСПОЛЬЗОВАНИЯ
+
+**Project / Проект:** AuraGroove (AuraGroove Infinite Take Orchestra)  
+**Author / Правообладатель ПО:** Евгений Сомов/Eugene Somov  
+**Official URL / Официальный ресурс:** [https://auragroove.ru]  
+**Effective Date / Дата вступления в силу:** December 22, 2026 / 22 декабря 2026 г.
+**Term / Срок действия лицензии:** Perpetual (Till the end of time) / Бессрочно (до конца времен)
+
+---
+
+## ЧАСТЬ I. РУССКАЯ ВЕРСИЯ (Юрисдикция: РФ и страны СНГ)
+
+### 1. Лицензия на программное обеспечение и исходные компоненты
+1.1. Исходный код, математические алгоритмы генерации, программные синтезаторы, звуковые движки, пресеты и интерфейс приложения **AuraGroove** (далее — «Приложение») распространяются на условиях международной публичной лицензии **Creative Commons Attribution 4.0 International (CC BY 4.0)**, а также в порядке открытой лицензии в соответствии со **ст. 1286.1 Гражданского кодекса Российской Федерации**.  
+1.2. Правообладатель безвозмездно предоставляет любому лицу (далее — «Пользователь») простую (неисключительную) лицензию на использование Приложения на территории всего мира и на весь срок действия исключительного права всеми способами, включая воспроизведение, запуск, распространение, модификацию и коммерческое использование, при условии указания имени автора и названия Приложения (**AuraGroove**).
+
+### 2. Права на генерируемую музыку и аудиопотоки
+2.1. **Все исключительные права** (включая авторские права и смежные права изготовителя фонограммы) на музыкальные произведения, композиции, MIDI-данные и аудиопотоки, созданные (сгенерированные) с помощью Приложения, **в полном объеме принадлежат лицу, запустившему генерацию (Пользователю)**, с момента создания такого результата.  
+2.2. Автор и разработчик Приложения не претендуют на авторство, смежные права или какое-либо вознаграждение (роялти) за сгенерированные Пользователем аудиопроизведения и настоящим безотзывно передают (отчуждают) Пользователю любые возможные права на результат генерации на безвозмездной основе на весь срок действия исключительного права и на территории всего мира.  
+2.3. Пользователь вправе использовать сгенерированную музыку любыми не запрещенными законом способами без ограничений и без выплаты вознаграждения кому бы то ни было, включая:
+* публичное исполнение в коммерческих помещениях (кафе, ресторанах, магазинах, фитнес-клубах, торговых центрах, на мероприятиях);
+* сообщение в эфир и по кабелю;
+* коммерческую монетизацию на видеохостингах и стриминговых платформах (YouTube, Twitch, VK Видео, Rutube, Дзен и др.);
+* включение в состав аудиовизуальных произведений, видеоигр, подкастов, мобильных приложений и рекламы.
+
+### 3. Официальное заявление о несотрудничестве с ОКУП и запрете сбора вознаграждений
+3.1. Автор и разработчик Приложения официально и публично заявляют, что **не состоят в договорных отношениях, не являются членами и не сотрудничают** ни с какими организациями по управлению правами на коллективной основе (ОКУП), фондами, ассоциациями, лейблами или агрегаторами на территории Российской Федерации и за ее пределами, включая, но не ограничиваясь:
+* **РАО** (Российское Авторское Общество);
+* **ВОИС** (Всероссийская Организация Интеллектуальной Собственности);
+* **РСП** (Российский Союз Правообладателей);
+* любые иные российские и иностранные общества по коллективному управлению правами.
+
+3.2. В соответствии с **п. 4 ст. 1244 Гражданского кодекса РФ**, любые объекты, связанные с Приложением и результатами его работы, **полностью исключены из управления любых ОКУП**. Ни одна организация не уполномочена заключать договоры, выдавать лицензии, собирать вознаграждение или предъявлять претензии и иски Пользователям от имени автора Приложения.  
+3.3. Третьим лицам строго запрещается регистрировать аудиопотоки или композиции, сгенерированные в Приложении, в системах автоматической идентификации контента (YouTube Content ID, Meta Rights Manager и аналогичных) с целью монетизации чужого контента или блокировки видео других Пользователей.
+
+---
+
+## PART II. ENGLISH VERSION (International Jurisdiction)
+
+### 1. Software and Core Assets License
+1.1. The source code, mathematical generation algorithms, custom synthesizers, audio engines, presets, and user interface of **AuraGroove** (hereinafter referred to as the "Software") are licensed under the **Creative Commons Attribution 4.0 International Public License (CC BY 4.0)**.  
+1.2. Anyone is free to copy, redistribute, remix, transform, and build upon the Software for any purpose, even commercially, worldwide and royalty-free, provided appropriate credit is given to the author and the **AuraGroove** project.
+
+### 2. Ownership of Generated Music and Audio Streams
+2.1. **All intellectual property rights** (including copyright and neighboring/master recording rights) in and to any musical compositions, MIDI sequences, and audio streams generated using the Software **vest exclusively in and belong entirely to the individual or entity who initiated the generation (the "User")** from the exact moment of creation.  
+2.2. The author and developer of the Software claim no copyright, master rights, or royalties over the User-generated output and hereby irrevocably assign and transfer to the User any and all potential rights in the generated output, worldwide, perpetually, and free of charge.  
+2.3. The User has the unrestricted right to use, broadcast, publicly perform (in retail spaces, restaurants, cafes, events), monetize (on YouTube, Twitch, social media), and incorporate the generated audio into commercial products (games, films, podcasts, advertisements) without paying royalties to the developer or any third party.
+
+### 3. Official Declaration of Non-Affiliation with PROs / CMOs
+3.1. The author and developer of the Software formally declare that they **have no agreements with, are not members of, and do not affiliate with** any Performing Rights Organizations (PROs), Collective Management Organizations (CMOs), mechanical rights agencies, record labels, or copyright collection societies anywhere in the world, including but not limited to:
+* **ASCAP, BMI, SESAC, GMR, SoundExchange** (USA);
+* **PRS for Music, PPL** (UK);
+* **GEMA** (Germany), **SACEM** (France), **SGAE** (Spain), **JASRAC** (Japan), **SOCAN** (Canada);
+* **RAO (РАО), VOIS (ВОИС), RUR (РСП)** (Russian Federation);
+* any other domestic or international collective rights organizations, unions, or funds.
+
+3.2. All works associated with the Software and its generated output are **explicitly opted out and excluded** from collective rights management worldwide. No organization, fund, or collection agency is authorized to collect fees, issue licenses, or assert copyright claims against Users of this Software.  
+3.3. Registering audio generated by this Software into automated copyright enforcement systems (such as YouTube Content ID, Meta Rights Manager, or similar fingerprinting databases) to claim or strike content created by other Users is strictly prohibited.
+
+---
+
+## УВЕДОМЛЕНИЕ ДЛЯ ПРОВЕРЯЮЩИХ ОРГАНОВ / NOTICE FOR ENFORCEMENT AGENCIES
+
+> Данная аудиозапись / трансляция сгенерирована локально в реальном времени математическим алгоритмом приложения **AuraGroove** непосредственно Пользователем. Автор ПО не состоит в РАО, ВОИС, ASCAP, BMI и иных ОКУП. Все права на данный аудиопоток принадлежат Пользователю, запустившему приложение. Взыскание вознаграждения третьими лицами является незаконным (ст. 1244, ст. 1286.1 ГК РФ; лицензия CC BY 4.0).
+

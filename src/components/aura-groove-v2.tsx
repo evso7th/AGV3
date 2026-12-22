@@ -1,6 +1,6 @@
 /**
- * @fileOverview UI AuraGroove V5.6 — "Accessibility & Cleanup Fix".
- * #ЗАЧЕМ: Устранение ворнингов "Missing Description" и полное удаление SpectrumAnalyzer.
+ * @fileOverview UI AuraGroove V5.7 — "Legal Sovereignty Edition".
+ * #ЗАЧЕМ: Замена кнопки спектрума на вызов лицензионного соглашения.
  */
 'use client';
 
@@ -10,7 +10,7 @@ import {
   Sparkles, Sprout, Timer, RefreshCw, Bot, Waves, Radio,
   ThumbsUp, TowerControl, Database, Filter, Check, RotateCcw,
   Search, Eye, EyeOff, SlidersHorizontal, Cog, GitBranch, LayoutGrid, X,
-  Guitar, Lock, Dna, Settings2, Mic2, Activity, Navigation, Volume2, Moon, Sun
+  Guitar, Lock, Dna, Settings2, Mic2, Activity, Navigation, Volume2, Moon, Sun, Scale
 } from "lucide-react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ import { formatTime, cn } from "@/lib/utils";
 import type { Mood, Genre, InstrumentPart } from '@/types/music';
 import { V2_PRESETS } from "@/lib/presets-v2";
 import { BASS_PRESET_INFO } from "@/lib/bass-presets";
+import { LICENSE_SUMMARY_RU, LICENSE_SUMMARY_EN } from "@/lib/info-docs";
 
 // ───── CONSTANTS ─────
 
@@ -204,6 +205,7 @@ export function AuraGrooveV2(props: AuraGrooveProps) {
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [isLicenseModalOpen, setIsLicenseModalOpen] = useState(false);
   const [filterSearchText, setFilterSearchText] = useState("");
   const [showSelectedOnly, setShowSelectedOnly] = useState(false);
   const [selectedFilterGenres, setSelectedFilterGenres] = useState<Genre[]>([]);
@@ -253,6 +255,35 @@ export function AuraGrooveV2(props: AuraGrooveProps) {
             <h1 className={cn("text-lg font-bold", isDarkTheme ? "text-violet-400" : "text-violet-600")}>AuraGroove</h1>
           </div>
           <div className="flex items-center gap-1">
+            {/* #ЗАЧЕМ: Кнопка лицензии вместо анализатора */}
+            <Dialog open={isLicenseModalOpen} onOpenChange={setIsLicenseModalOpen}>
+                <DialogTrigger asChild>
+                    <button className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 rounded-full transition-colors text-primary" title="License Info">
+                        <Scale className="h-5 w-5" />
+                    </button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-md border-primary/20 bg-card shadow-2xl overflow-hidden">
+                    <DialogHeader>
+                        <DialogTitle className="font-black uppercase text-primary flex items-center gap-2">
+                            <Scale className="h-5 w-5" /> LICENSE & TERMS
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">Summary of user rights and license agreement.</DialogDescription>
+                    </DialogHeader>
+                    <ScrollArea className="max-h-[60vh] pr-4 py-4">
+                        <div className="space-y-8">
+                            <div dangerouslySetInnerHTML={{ __html: LICENSE_SUMMARY_RU }} className="text-foreground" />
+                            <div className="h-px bg-primary/10 w-full" />
+                            <div dangerouslySetInnerHTML={{ __html: LICENSE_SUMMARY_EN }} className="text-foreground" />
+                        </div>
+                    </ScrollArea>
+                    <DialogFooter className="pt-4 border-t border-primary/10">
+                        <Button variant="ghost" className="w-full text-[10px] font-black uppercase tracking-widest" onClick={() => setIsLicenseModalOpen(false)}>
+                            Understood
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             <button 
                 onClick={() => router.push('/home')} title="Navigator"
                 className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 rounded-full transition-colors"

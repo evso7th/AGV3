@@ -1,6 +1,6 @@
 /**
- * @fileOverview UI AuraGroove V17.6.1 — "Cleanup Edition".
- * #ЗАЧЕМ: Полное удаление SpectrumAnalyzer для повышения производительности.
+ * @fileOverview UI AuraGroove V17.7.0 — "Legal Sovereignty Edition".
+ * #ЗАЧЕМ: Замена кнопки спектрума на вызов лицензионного соглашения.
  */
 'use client';
 
@@ -11,7 +11,7 @@ import {
     Home, RefreshCw, SlidersHorizontal, ArrowUp, ArrowDown, Mic2,
     Save, FolderOpen, Trash2, Check, Navigation, Sliders, Cog,
     GripVertical, Zap, Dna, SaveAll, RotateCcw, Layers, Repeat, Moon, Sun, Sparkles, DownloadCloud, Info, CircleHelp,
-    SkipBack, SkipForward, Loader2, Volume2, VolumeX
+    SkipBack, SkipForward, Loader2, Volume2, VolumeX, Scale
 } from 'lucide-react';
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -36,7 +36,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { AuraGrooveProps, PresetItem } from "@/hooks/use-aura-groove";
 import type { RouteItem, TextureSettings, InstrumentSettings, Genre } from "@/types/music";
 import { cn, formatTime } from "@/lib/utils";
-import { GUIDE_RU, GUIDE_EN, DISCLAIMER_RU, DISCLAIMER_EN, CREDITS_HTML } from '@/lib/info-docs';
+import { GUIDE_RU, GUIDE_EN, DISCLAIMER_RU, DISCLAIMER_EN, CREDITS_HTML, LICENSE_HTML, LICENSE_SUMMARY_RU, LICENSE_SUMMARY_EN } from '@/lib/info-docs';
 import { AuraVisualizer } from "./aura-visualizer";
 import { OfflineSyncCenter } from "./OfflineSyncCenter";
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -316,6 +316,7 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
     const [isStudioOpen, setIsStudioOpen] = useState(false);
     const [isEqOpen, setIsEqOpen] = useState(false);
     const [isInfoOpen, setIsInfoOpen] = useState(false);
+    const [isLicenseOpen, setIsLicenseOpen] = useState(false);
     const [isSaveRouteOpen, setIsSaveRouteOpen] = useState(false);
     const [isLoadRouteOpen, setIsLoadRouteOpen] = useState(false);
     const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
@@ -509,7 +510,7 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                     </div>
                     
                     <div 
-                        className="absolute top-[82%] left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-between gap-0.5 px-2 py-3.5 rounded-full bg-black/50 border border-white/10 backdrop-blur-2xl shadow-[0_0_80px_rgba(0,0,0,0.6)] w-[92vw] max-w-[380px] transition-all active:scale-95"
+                        className="absolute top-[82%] left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-between gap-0.5 px-2 py-3.5 rounded-full bg-black/50 border border-white/10 backdrop-blur-2xl shadow-[0_0_80px_rgba(0,0,0,0.6)] w-[92vw] max-w-[380px] transition-all active:scale-90"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <button 
@@ -848,6 +849,35 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                         </div>
 
                         <div className="flex gap-1 items-center">
+                            {/* #ЗАЧЕМ: Замена SpectrumAnalyzer на License Modal */}
+                            <Dialog open={isLicenseOpen} onOpenChange={setIsLicenseOpen}>
+                                <DialogTrigger asChild>
+                                    <Button variant="outline" size="icon" style={outlineStyle} className="h-10 w-10">
+                                        <Scale className="h-5 w-5" />
+                                    </Button>
+                                </DialogTrigger>
+                                <DialogContent className="sm:max-w-md bg-card border-primary/20 shadow-2xl overflow-hidden">
+                                    <DialogHeader>
+                                        <DialogTitle className="font-black uppercase text-primary flex items-center gap-2">
+                                            <Scale className="h-5 w-5" /> LICENSE & TERMS
+                                        </DialogTitle>
+                                        <DialogDescription className="sr-only">Summary of user rights and license agreement.</DialogDescription>
+                                    </DialogHeader>
+                                    <ScrollAreaUI className="max-h-[60vh] pr-4 py-4">
+                                        <div className="space-y-8">
+                                            <div dangerouslySetInnerHTML={{ __html: LICENSE_SUMMARY_RU }} className="text-foreground" />
+                                            <div className="h-px bg-primary/10 w-full" />
+                                            <div dangerouslySetInnerHTML={{ __html: LICENSE_SUMMARY_EN }} className="text-foreground" />
+                                        </div>
+                                    </ScrollAreaUI>
+                                    <DialogFooter className="pt-4 border-t border-primary/10">
+                                        <Button variant="ghost" className="w-full text-[10px] font-black uppercase tracking-widest" onClick={() => setIsLicenseOpen(false)}>
+                                            Understood
+                                        </Button>
+                                    </DialogFooter>
+                                </DialogContent>
+                            </Dialog>
+
                             <Dialog open={isCapacityDialogOpen} onOpenChange={setIsCapacityDialogOpen}>
                                 <DialogTrigger asChild>
                                     <Button variant="outline" size="icon" style={outlineStyle} className="h-10 w-10">
@@ -1031,8 +1061,9 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                     
                     <Tabs defaultValue="guide" className="flex-grow flex flex-col overflow-hidden">
                         <div className="px-4 sm:px-6 shrink-0">
-                            <TabsList className="w-full h-11 grid grid-cols-3 bg-muted/20 border border-primary/10 p-1">
+                            <TabsList className="w-full h-11 grid grid-cols-4 bg-muted/20 border border-primary/10 p-1">
                                 <TabsTrigger value="guide" className="font-black uppercase text-[10px] tracking-tighter sm:tracking-widest rounded-sm">{t('tab_user_guide')}</TabsTrigger>
+                                <TabsTrigger value="license" className="font-black uppercase text-[10px] tracking-tighter sm:tracking-widest rounded-sm">License</TabsTrigger>
                                 <TabsTrigger value="disclaimer" className="font-black uppercase text-[10px] tracking-tighter sm:tracking-widest rounded-sm">{t('tab_disclaimer')}</TabsTrigger>
                                 <TabsTrigger value="credits" className="font-black uppercase text-[10px] tracking-tighter sm:tracking-widest rounded-sm">{t('tab_credits')}</TabsTrigger>
                             </TabsList>
@@ -1042,6 +1073,9 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                             <ScrollAreaUI className="h-full px-4 sm:px-10 pb-8">
                                 <TabsContent value="guide" className="m-0 focus-visible:ring-0">
                                     <div dangerouslySetInnerHTML={{ __html: props.language === 'ru' ? GUIDE_RU : GUIDE_EN }} />
+                                </TabsContent>
+                                <TabsContent value="license" className="m-0 focus-visible:ring-0">
+                                    <div dangerouslySetInnerHTML={{ __html: LICENSE_HTML }} />
                                 </TabsContent>
                                 <TabsContent value="disclaimer" className="m-0 focus-visible:ring-0">
                                     <div dangerouslySetInnerHTML={{ __html: props.language === 'ru' ? DISCLAIMER_RU : DISCLAIMER_EN }} />
