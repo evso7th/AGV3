@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.8 — "Seamless Transition Edition".
- * #ЗАЧЕМ: Устранение зависаний при смене сюит и конфликтов Autoplay.
+ * @fileOverview Audio Engine Context V100.9 — "Adaptive Polyphony Standard".
+ * #ЗАЧЕМ: Адаптивные лимиты голосов для ПК (256) и Мобилок (64) с сохранением.
  */
 'use client';
 
@@ -36,6 +36,8 @@ import { useFirestore } from '@/firebase/provider';
 import { V1_TO_V2_PRESET_MAP } from '@/lib/presets-v2';
 import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
+
+const VOICE_LIMIT_KEY = 'AuraGroove_VoiceLimit';
 
 interface AudioEngineContextType {
   isInitialized: boolean;
@@ -503,7 +505,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                const lookahead = isBackground ? 3.5 : 0.8; 
+                const lookahead = isBackground ? 3.5 : 2.0; 
                 const minTolerance = isBackground ? 0.50 : 0.25;
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
@@ -640,6 +642,31 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       }
   }, [isInitialized, initialize, isBroadcastActive, triggerStreamPulse]);
 
+  // #ЗАЧЕМ: Загрузка лимита из localStorage и адаптивный дефолт (ПК=256, моб=64).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    
+    // 1. Загрузка калибровки
+    const savedCal = localStorage.getItem('AuraGroove_Calibration');
+    if (savedCal) { try { setCalibrationGains(JSON.parse(savedCal)); } catch(e) {} }
+
+    // 2. Загрузка лимита голосов
+    const savedLimit = localStorage.getItem(VOICE_LIMIT_KEY);
+    let finalLimit = 64;
+    
+    if (savedLimit) {
+        const val = parseInt(savedLimit);
+        if (isFinite(val)) finalLimit = val;
+    } else {
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
+        finalLimit = isMobile ? 64 : 256;
+    }
+    
+    setVoiceLimitState(finalLimit);
+    voiceLimitRef.current = finalLimit;
+    setGlobalVoiceLimit(finalLimit);
+  }, []);
+
   useEffect(() => {
     if (isPlaying && isInitialized) {
         const interval = setInterval(() => { if (audioContextRef.current) collectExpiredVoices(audioContextRef.current.currentTime); }, 100);
@@ -659,9 +686,16 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     };
   }, []);
 
+  const setVoiceLimitWithSave = useCallback((limit: number) => {
+      setVoiceLimitState(limit);
+      voiceLimitRef.current = limit;
+      setGlobalVoiceLimit(limit);
+      localStorage.setItem(VOICE_LIMIT_KEY, limit.toString());
+  }, []);
+
   const contextValue = useMemo(() => ({
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, isPreviewPlaying, isPreviewLooping, backgroundLoadInProgress, backgroundLoadComplete, availableCompositions, initialize,
-      analyser: null, voiceLimit, setVoiceLimit: setVoiceLimitState, currentBar, totalBars, currentTrackName, tension,
+      analyser: null, voiceLimit, setVoiceLimit: setVoiceLimitWithSave, currentBar, totalBars, currentTrackName, tension,
       dnaSourcePreference, setDnaSourcePreference,
       setIsPlaying: handleTogglePlay,
       updateSettings: (s: any) => { 
@@ -692,7 +726,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,
       stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
       dnaSourcePreference, isPreviewPlaying, isPreviewLooping, startPreview, stopPreview, updatePreviewPreset, togglePreviewLoop,
-      setEQGainCallback, applyFullMix
+      setEQGainCallback, applyFullMix, setVoiceLimitWithSave
   ]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
