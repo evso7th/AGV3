@@ -1,7 +1,7 @@
 /**
- * @fileOverview Единый пульт управления громкостью AuraGroove (V6.0).
+ * @fileOverview Единый пульт управления громкостью AuraGroove (V6.1).
  * #ЗАЧЕМ: Централизованное управление тремя уровнями усиления: Hardware, Role и Genre.
- * #ОБНОВЛЕНО (ПЛАН №4550): Глобальное восстановление громкости мелодии (0.25 -> 0.75).
+ * #ОБНОВЛЕНО (ПЛАН №4551): Глобальное выравнивание всех тональных инструментов.
  */
 
 import type { Genre, SoundMix } from '@/types/music';
@@ -14,12 +14,12 @@ export const MIXER_SETTINGS = {
   samplerDefaults: {
     master: 0.75,     
     acoustic: 0.5,   
-    electric: 0.45,   
-    piano: 0.50,      
-    orchestral: 0.65, 
-    chords: 0.85,
+    electric: 0.5,   
+    piano: 0.5,      
+    orchestral: 0.5, 
+    chords: 0.5,
     bass: 1.0,
-    cs80: 0.75        
+    cs80: 0.5        
   },
 
   /**
@@ -28,13 +28,13 @@ export const MIXER_SETTINGS = {
    */
   roleBalance: {
     bass: 0.70,        
-    melody: 0.75,      // #ЗАЧЕМ: ПЛАН №4550. Поднято с 0.25 для слышимости лид-гитары.
+    melody: 0.60,      
     accompaniment: 0.60,
     drums: 1.00,       
     sparkles: 0.35,
     sfx: 0.35,
-    harmony: 0.50,
-    pianoAccompaniment: 0.50,
+    harmony: 0.60,
+    pianoAccompaniment: 0.60,
   } as Record<string, number>,
 
   /**
@@ -44,7 +44,7 @@ export const MIXER_SETTINGS = {
   genreBalance: {
     default: {
       bass: 0.5,
-      melody: 0.2,
+      melody: 0.5,
       accompaniment: 0.5,
       drums: 0.5,
       sparkles: 0.3,
@@ -54,7 +54,7 @@ export const MIXER_SETTINGS = {
     },
     foundry: {
       bass: 0.25, 
-      melody: 0.3,
+      melody: 0.5,
       accompaniment: 0.5,
       drums: 0.6,
       sparkles: 0.5,
@@ -64,7 +64,7 @@ export const MIXER_SETTINGS = {
     },
     ambient: {
       bass: 0.45,
-      melody: 0.3,
+      melody: 0.5,
       accompaniment: 0.5,
       drums: 0.4,
       sparkles: 0.5,
@@ -74,7 +74,7 @@ export const MIXER_SETTINGS = {
     },
     blues: {
       bass: 0.5,
-      melody: 0.25,
+      melody: 0.5,
       accompaniment: 0.4,
       drums: 0.3,
       sparkles: 0.01,
@@ -84,7 +84,7 @@ export const MIXER_SETTINGS = {
     },
     cyber_blues: {
       bass: 0.25,
-      melody: 0.3,
+      melody: 0.5,
       accompaniment: 0.5,
       drums: 0.6,
       sparkles: 0.5,
@@ -94,7 +94,7 @@ export const MIXER_SETTINGS = {
     },
     reggae: {
       bass: 0.75, 
-      melody: 0.3,
+      melody: 0.5,
       accompaniment: 0.5,
       drums: 0.6,
       sparkles: 0.1,

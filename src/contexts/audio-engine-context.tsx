@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V100.9 — "Adaptive Polyphony Standard".
- * #ЗАЧЕМ: Адаптивные лимиты голосов для ПК (256) и Мобилок (64) с сохранением.
+ * @fileOverview Audio Engine Context V101.0 — "Unity Calibration Standard".
+ * #ЗАЧЕМ: Выравнивание всех преампов тональных инструментов.
  */
 'use client';
 
@@ -237,7 +237,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
       blackGuitarSamplerRef.current?.setPreampGain(acousticBase);
       telecasterSamplerRef.current?.setPreampGain(electricBase);
-      darkTelecasterSamplerRef.current?.setPreampGain(2.2 * electricBase); 
+      // #ЗАЧЕМ: Уравниваем Dark Telecaster с остальными.
+      darkTelecasterSamplerRef.current?.setPreampGain(electricBase); 
       iCs80SamplerRef.current?.setPreampGain(defaults.cs80 * (gains.cs80 || defaults.cs80));
       
       melodyManagerV2Ref.current?.setPreampGain(electricBase); 

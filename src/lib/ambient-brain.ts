@@ -1,8 +1,6 @@
 /**
- * @fileOverview Ambient Brain V135.0 — "Orchestra Diet Protocol".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Accompaniment Sieve (0.5) для не-золотых долей.
- * - Pad Mono Strategy (0.7) для экономии CPU.
+ * @fileOverview Ambient Brain V135.1 — "Unity Gain Standard".
+ * #ЗАЧЕМ: Нормализация весов нот на уровне генерации.
  */
 import type {
     FractalEvent,
@@ -194,7 +192,7 @@ export class AmbientBrain {
 
         let accompEvents: FractalEvent[] = [];
         if (this.random.next() <= 0.65) {
-            const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
+            const useMono = this.random.next() < 0.7; 
 
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
@@ -204,7 +202,6 @@ export class AmbientBrain {
                 if (hints[target]) {
                     const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
                     
-                    // Фильтруем для моно-стратегии
                     if (useMono && layer.length > 1) {
                         const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
                         accompEvents.push(...rootOnly);
@@ -290,12 +287,11 @@ export class AmbientBrain {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-            // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
             if (isAccomp && !isGolden && Math.random() < 0.5) return null;
 
             return {
                 type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-                time: tickInBar * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.85 : (type === 'melody' ? 1.1 : 0.45),
+                time: tickInBar * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85,
                 technique: (type === 'melody' ? 'pick' : 'swell') as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing,
                 params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 2.5 }
             };

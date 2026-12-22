@@ -1,12 +1,6 @@
 /**
- * @fileOverview Foundry Presets Library V5.0 — "Acoustic Separation & Sub-Purge Standard".
- * @version V5.0
- * @updated 2026-12-04
- * 
- * #ЗАЧЕМ: Полное устранение акустического гула и интерференции между басом и аккомпанементом:
- * - Убран 16' суб-регистр (1-й регистровый движок) из органов foorgan и foorgansoftjazz ([0, 8, 8, ...]).
- * - Исключены суб-осцилляторы (octave: -1) из всех пэдов (fosynth, fosynthambientpadlush, fosynthcavepad).
- * - Поднят защитный HPF до 140–160 Гц для гигиенической расчистки суб-диапазона под бас.
+ * @fileOverview Foundry Presets Library V5.1 — "Unity Gain Standard".
+ * #ЗАЧЕМ: Унификация громкости всех пресетов Foundry.
  */
 
 export const FOUNDRY_PRESETS = {
@@ -14,7 +8,7 @@ export const FOUNDRY_PRESETS = {
   fosynth: { 
     type: 'synth',
     name: 'Industrial Pulse Pad',
-    volume: 0.65, 
+    volume: 0.5, 
     osc: [
       { type: 'sawtooth', detune: 0, octave: 0, gain: 0.8 }, 
       { type: 'sine', detune: 0, octave: 1, gain: 0.25 } 
@@ -32,7 +26,7 @@ export const FOUNDRY_PRESETS = {
   fosynthambientpadlush: {
     type: 'synth',
     name: 'Stable Steel Pad',
-    volume: 0.62, 
+    volume: 0.5, 
     osc: [
       { type: 'sawtooth', detune: 0, octave: 0, gain: 0.7 },
       { type: 'sine', detune: 0, octave: 1, gain: 0.25 }
@@ -49,7 +43,7 @@ export const FOUNDRY_PRESETS = {
   fosynthcavepad: {
     type: 'synth',
     name: 'Industrial Abyssal Wall',
-    volume: 0.58,
+    volume: 0.5,
     osc: [
       { type: 'sawtooth', detune: -5, octave: 0, gain: 0.55 },
       { type: 'sawtooth', detune: 5, octave: 0, gain: 0.45 },
@@ -68,8 +62,8 @@ export const FOUNDRY_PRESETS = {
   foorgan: {
     type: 'organ',
     name: 'Industrial B3 (Dirty)',
-    volume: 0.48, 
-    drawbars: [0, 8, 8, 5, 0, 0, 0, 0, 0], // #ЗАЧЕМ: 16' суб-регистр обнулен (0) для исключения столкновения с басом
+    volume: 0.5, 
+    drawbars: [0, 8, 8, 5, 0, 0, 0, 0, 0], 
     adsr: { a: 0.006, d: 0.05, s: 0.95, r: 0.10 }, 
     lpf: { cutoff: 2800, q: 0.8, keyTrack: 0 },
     hpf: 150,
@@ -83,8 +77,8 @@ export const FOUNDRY_PRESETS = {
   foorgansoftjazz: {
     type: 'organ',
     name: 'Industrial Soft Jazz',
-    volume: 0.42,
-    drawbars: [0, 6, 8, 4, 2, 0, 0, 0, 0], // #ЗАЧЕМ: 16' суб-регистр обнулен (0)
+    volume: 0.5,
+    drawbars: [0, 6, 8, 4, 2, 0, 0, 0, 0], 
     lpf: { cutoff: 2200, q: 0.7, keyTrack: 0 },
     hpf: 150,
     humanize: { pitchCents: 3 },
@@ -98,7 +92,7 @@ export const FOUNDRY_PRESETS = {
   foguitarclean: {
     type: 'guitar',
     name: 'Industrial Clean',
-    volume: 0.58, 
+    volume: 0.5, 
     osc: { width: 0.44 },
     lpf: { keyTrack: 0 },
     hpf: 95,
@@ -113,7 +107,7 @@ export const FOUNDRY_PRESETS = {
   foguitarshineon: {
     type: 'guitar',
     name: 'Industrial Shine Lead',
-    volume: 0.72, 
+    volume: 0.5, 
     osc: { width: 0.48 },
     drive: { type: 'plexi', amount: 0.70, preGain: 2.0, asym: 0.14 },
     post: { lpf: 4300 }, 
@@ -132,7 +126,7 @@ export const FOUNDRY_PRESETS = {
   foguitar_muffLead: {
     type: 'guitar',
     name: 'Industrial Muff Lead',
-    volume: 0.75, 
+    volume: 0.5, 
     osc: { width: 0.50 },
     drive: { type: 'fuzz', amount: 0.80, preGain: 2.6, asym: 0.06 },
     post: { lpf: 4200 },
@@ -151,7 +145,7 @@ export const FOUNDRY_PRESETS = {
   foeprhodeswarm: {
     type: 'synth',
     name: 'Industrial Rhodes',
-    volume: 0.36, 
+    volume: 0.5, 
     osc: [
       { type: 'sine', octave: 0, detune: 0, gain: 0.6 },
       { type: 'triangle', octave: 1, detune: 0, gain: 0.2 }

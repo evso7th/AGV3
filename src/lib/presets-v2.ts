@@ -1,12 +1,6 @@
 /**
- * @fileOverview V2 Presets Library V3.0 — "Acoustic Separation & Sub-Purge Standard".
- * @version V3.0
- * @updated 2026-12-04
- * 
- * #ЗАЧЕМ: Ликвидация НЧ-гула и биений между басом и органно/пэдовым аккомпанементом:
- * - В органах (organ, organ_soft_jazz) 16' суб-регистр (1-й drawbar) обнулен ([0, 8, 8, ...]), чтобы аккорды не заходили в суб-басовый диапазон 60–100 Гц.
- * - В пэдах (synth, synth_ambient_pad_lush) удалены суб-осцилляторы (octave: -1), исключая интермодуляцию.
- * - Явный HPF зафиксирован на уровне 140–160 Гц для гигиенического выреза низких частот у всех аккомпанирующих инструментов.
+ * @fileOverview V2 Presets Library V3.1 — "Unity Gain Standard".
+ * #ЗАЧЕМ: Унификация громкости всех пресетов для исключения "прыжков" уровня.
  */
 
 import { BASS_PRESETS } from './bass-presets';
@@ -20,7 +14,7 @@ export const V2_PRESETS = {
 
   synth: { 
     type: 'synth',
-    volume: 0.42,
+    volume: 0.5,
     osc: [
       { type: 'sawtooth', detune: -5, octave: 0, gain: 0.45 },
       { type: 'sawtooth', detune: +5, octave: 0, gain: 0.45 },
@@ -37,7 +31,7 @@ export const V2_PRESETS = {
   synth_ambient_pad_lush: {
     type: 'synth',
     name: 'Velvet Lush Pad',
-    volume: 0.42,
+    volume: 0.5,
     osc: [
       { type: 'sine', detune: -4, octave: 0, gain: 0.65 },
       { type: 'sawtooth', detune: +4, octave: 0, gain: 0.35 }
@@ -56,8 +50,8 @@ export const V2_PRESETS = {
   organ: {
     type: 'organ',
     name: 'Clean Organ',
-    volume: 0.32,
-    drawbars: [0, 8, 8, 4, 0, 0, 0, 0, 0], // #ЗАЧЕМ: 16' суб-регистр равен 0
+    volume: 0.5,
+    drawbars: [0, 8, 8, 4, 0, 0, 0, 0, 0], 
     adsr: { a: 0.05, d: 0.1, s: 0.85, r: 0.8 },
     lpf: 1800,
     hpf: 150,
@@ -69,8 +63,8 @@ export const V2_PRESETS = {
   organ_soft_jazz: {
     type: 'organ',
     name: 'Clean Jazz Organ',
-    volume: 0.32,
-    drawbars: [0, 6, 8, 2, 0, 0, 0, 0, 0], // #ЗАЧЕМ: 16' суб-регистр равен 0
+    volume: 0.5,
+    drawbars: [0, 6, 8, 2, 0, 0, 0, 0, 0], 
     lpf: 1400,
     hpf: 150,
     adsr: { a: 0.03, d: 0.1, s: 0.8, r: 0.6 },
@@ -86,7 +80,7 @@ export const V2_PRESETS = {
   guitar_clean: {
     type: 'guitar',
     name: 'Black Acoustic',
-    volume: 0.65,
+    volume: 0.5,
     osc: { width: 0.42 },
     adsr: { a: 0.005, d: 0.25, s: 0.6, r: 2.5 }, 
     lpf: 5000, 
@@ -100,7 +94,7 @@ export const V2_PRESETS = {
   guitar_shineOn: {
     type: 'guitar',
     name: 'Liquid Shine Lead',
-    volume: 0.55, 
+    volume: 0.5, 
     osc: { width: 0.46 },
     drive: { type: 'soft', amount: 0.25 },
     post: { lpf: 5000 }, 
@@ -136,7 +130,7 @@ export const V2_PRESETS = {
   ep_rhodes: {
     type: 'synth',
     name: 'Warm Rhodes',
-    volume: 0.18, 
+    volume: 0.5, 
     osc: [
       { type: 'sine', octave: 0, detune: 0, gain: 0.6 },
       { type: 'triangle', octave: 1, detune: 0, gain: 0.15 }

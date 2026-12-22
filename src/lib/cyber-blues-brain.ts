@@ -1,9 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V48.1 — "Doom Metal Protocol".
- * #ЗАЧЕМ: Трансформация в тяжелый рок-блюз (Black Sabbath style).
- * #ЧТО: Строй C#, акцент на тритон (b5), оттяжка малого барабана +20мс, 
- *       унисонный бас с хроматическими проходками.
- * #FIX: Исправлена ошибка renderHeritageLayer и доступ к activeAnchorId.
+ * @fileOverview Cyber Blues Brain V48.2 — "Unity Gain Standard".
+ * #ЗАЧЕМ: Нормализация весов нот на уровне генерации.
  */
 
 import type {
@@ -240,7 +237,7 @@ export class CyberBluesBrain {
     if (isSoloistFree && this.soloistRestUntilBar <= epoch) {
         if (this.random.next() < 0.1 || tension < 0.15) this.soloistRestUntilBar = epoch + 1; 
     }
-    const isSoloistResting = epoch < this.soloistRestUntilBar;
+    const isSoloistResting = epoch < this.soloistRestingUntilBar;
 
     let newBpm: number | undefined;
     if (isSoloistFree && !isSoloistResting) {
@@ -321,7 +318,7 @@ export class CyberBluesBrain {
           note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
           time: (n.t - offset) * TICK_TO_BEAT, 
           duration: n.d * TICK_TO_BEAT, 
-          weight: 1.15,
+          weight: 0.85,
           technique: 'hit' as any, 
           dynamics: 'f' as any, 
           phrasing: 'legato' as any,
@@ -337,7 +334,7 @@ export class CyberBluesBrain {
           intervals.forEach(interval => {
               events.push({
                   type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
-                  time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 0.75 + (tension * 0.1),
+                  time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 0.85,
                   technique: 'hit', dynamics: 'f', phrasing: 'staccato', 
                   params: { drive: 0.8, detune: (this.random.next() * 10 - 5) }
               });
@@ -401,7 +398,7 @@ export class CyberBluesBrain {
       const riff = [{ t: 0, n: root }, { t: 3, n: root + 3 }, { t: 6, n: root + 6 }, { t: 9, n: root + 5 }];
       return riff.map(p => ({
           type: 'bass', note: this.constrainBassOctave(p.n), time: p.t * TICK_TO_BEAT, duration: 2.0 * TICK_TO_BEAT,
-          weight: 0.95, technique: 'pick', dynamics: 'f', phrasing: 'staccato', params: { drive: 0.7 }
+          weight: 0.85, technique: 'pick', dynamics: 'f', phrasing: 'staccato', params: { drive: 0.7 }
       }));
   }
 
@@ -417,7 +414,7 @@ export class CyberBluesBrain {
 
           return {
               type: 'melody', note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-              time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT * durationScale, weight: isGolden ? 0.95 : 0.8, 
+              time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT * durationScale, weight: 0.85, 
               technique: 'bn' as any, dynamics: 'mf' as any, phrasing: 'legato' as any, params: { drive: 0.8 }
           };
       });
@@ -430,7 +427,7 @@ export class CyberBluesBrain {
       const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
       return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
           type: 'bass', note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition),
-          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.9, technique: 'pick' as any, dynamics: 'f' as any, phrasing: 'staccato' as any, params: { drive: 0.75 }
+          time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: 0.85, technique: 'pick' as any, dynamics: 'f' as any, phrasing: 'staccato' as any, params: { drive: 0.75 }
       }));
   }
 
@@ -439,7 +436,7 @@ export class CyberBluesBrain {
       const scale = [0, 1, 3, 6, 5, 7, 10]; 
       return [0, 6].map(t => ({
           type: 'melody', note: this.wrapMelody(root + scale[calculateMusiNum(epoch + t, 11, this.seed, scale.length)]),
-          time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 0.8, technique: 'bn' as any,
+          time: t * TICK_TO_BEAT, duration: 1.5 * TICK_TO_BEAT, weight: 0.85, technique: 'bn' as any,
           dynamics: 'mf' as any, phrasing: 'legato' as any, params: { drive: 0.7 }
       }));
   }
@@ -454,7 +451,7 @@ export class CyberBluesBrain {
           ...m,
           type: 'pianoAccompaniment',
           note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)),
-          weight: 0.65,
+          weight: 0.85,
           technique: 'hit' as any
         });
       });

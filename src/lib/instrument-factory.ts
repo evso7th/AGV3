@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V31.0 — "Doom Signal Integrity".
- * #ЗАЧЕМ: Реализация Rangemaster Booster и Cabinet Simulation.
+ * @fileOverview Instrument Factory V31.1 — "Unity Calibration Standard".
+ * #ЗАЧЕМ: Гарантия одинакового базового уровня для всех тональных инструментов.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -403,7 +403,8 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   let noteCounter = 0;
   let currentPreset = { ...preset };
   const instrumentGain = ctx.createGain();
-  instrumentGain.gain.value = isFinite(currentPreset.volume) ? currentPreset.volume : 0.7;
+  // #ЗАЧЕМ: Унификация дефолтной громкости.
+  instrumentGain.gain.value = isFinite(currentPreset.volume) ? currentPreset.volume : 0.5;
 
   let currentOut: AudioNode = output;
   let destroyed = false;
@@ -438,7 +439,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
         { rand: mulberry32(noteSeed) });
     },
     allNotesOff: () => killOwn(false),
-    setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.7, ctx.currentTime, 0.05); applyTone(p); },
+    setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
     setVolume: (v) => { if (destroyed) return; instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02); },
     dispose: () => { destroyed = true; killOwn(true); try { [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); } catch (e) {} currentOut = null as any; },
     disconnect: () => { try { [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); } catch (e) {} },

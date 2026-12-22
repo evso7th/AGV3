@@ -1,13 +1,13 @@
 /**
-@fileOverview Cyber Blues Presets Library V1.8 — "Doom Metal Arsenal".
-#ЗАЧЕМ: Реализация ПЛАНА №452. Тяжелые гитары со встроенным бустом и обрезом кабинета.
+@fileOverview Cyber Blues Presets Library V1.9 — "Unity Gain Standard".
+#ЗАЧЕМ: Унификация громкости всех пресетов Cyber Blues.
 */
 export const SB_PRESETS = {
 // ───── PADS & SYNTHS (Dynamic Group: dynamicPad) ─────
 sb_synth: {
 type: 'synth',
 name: 'Cyber Doom Lead',
-volume: 0.72,
+volume: 0.5,
 osc: [
 { type: 'sawtooth', detune: -10, octave: -1, gain: 0.6 },
 { type: 'sawtooth', detune: +10, octave: -1, gain: 0.5 },
@@ -23,7 +23,7 @@ reverbMix: 0.08
 sb_synth_ambient_pad_lush: {
 type: 'synth',
 name: 'Cyber Doom Wall',
-volume: 0.68,
+volume: 0.5,
 osc: [
 { type: 'sawtooth', detune: -8, octave: -1, gain: 0.65 },
 { type: 'sawtooth', detune: +8, octave: -1, gain: 0.55 },
@@ -38,7 +38,7 @@ reverbMix: 0.15
 sb_synth_cave_pad: {
 type: 'synth',
 name: 'Cyber Abyssal Wall',
-volume: 0.65,
+volume: 0.5,
 osc: [
 { type: 'sawtooth', detune: -15, octave: -2, gain: 0.7 },
 { type: 'square', detune: 15, octave: -2, gain: 0.6 },
@@ -53,7 +53,7 @@ reverbMix: 0.25
 sb_organ: {
 type: 'synth',
 name: 'Cyber Rock B3 (Lord)',
-volume: 0.58,
+volume: 0.5,
 osc: [
 { type: 'sine', octave: 0, detune: 0, gain: 0.6 },
 { type: 'sawtooth', octave: 0, detune: 4, gain: 0.28 },
@@ -68,7 +68,7 @@ reverbMix: 0.12
 sb_organ_soft_jazz: {
 type: 'synth',
 name: 'Cyber Gritty Jazz B3',
-volume: 0.52,
+volume: 0.5,
 osc: [
 { type: 'sine', octave: 0, detune: 0, gain: 0.7 },
 { type: 'sawtooth', octave: 1, detune: 0, gain: 0.18 },
@@ -83,7 +83,7 @@ reverbMix: 0.08
 sb_guitar_clean: {
 type: 'guitar',
 name: 'Cyber Clean Guitar',
-volume: 0.75,
+volume: 0.5,
 osc: { width: 0.55 },
 adsr: { a: 0.003, d: 0.3, s: 0.75, r: 1.5 }, 
 lpf: 3200,
@@ -94,7 +94,7 @@ drive: { type: 'fuzz', amount: 0.65, boost: true, cabCap: 3200 }
 sb_guitar_shineOn: {
 type: 'guitar',
 name: 'Cyber Doom Shine',
-volume: 0.17,
+volume: 0.5,
 osc: { width: 0.5 },
 drive: { type: 'muff', amount: 0.85, boost: true, cabCap: 3500 }, 
 post: { lpf: 3800 },
@@ -109,7 +109,7 @@ calibrationTrimDb: 4.5
 sb_guitar_muffLead: {
 type: 'guitar',
 name: 'Cyber Doom Muff',
-volume: 0.18,
+volume: 0.5,
 osc: { width: 0.6 },
 drive: { type: 'muff', amount: 0.95, boost: true, cabCap: 3500 }, 
 post: { lpf: 3000 },
@@ -124,7 +124,7 @@ calibrationTrimDb: 2.8
 sb_ep_rhodes_warm: {
 type: 'synth',
 name: 'Cyber Doom Rhodes',
-volume: 0.7,
+volume: 0.5,
 osc: [
 { type: 'sine', octave: 0, detune: 0, gain: 0.65 },
 { type: 'triangle', octave: 1, detune: 0, gain: 0.2 }
