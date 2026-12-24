@@ -1,6 +1,6 @@
 /**
- * @fileOverview Blues Brain V89.5 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
+ * @fileOverview Blues Brain V89.6 — "Density Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
  */
 
 import {
@@ -377,8 +377,8 @@ export class BluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
-        // #ЗАЧЕМ: ПЛАН №2.99. Deep Gating (0.35).
-        const shouldPlayAccomp = this.random.next() <= 0.35;
+        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
+        const shouldPlayAccomp = this.random.next() <= 0.65;
         if (shouldPlayAccomp) {
             const useMono = this.random.next() < 0.8; 
 

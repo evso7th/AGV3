@@ -1,6 +1,6 @@
 /**
- * @fileOverview Psybient Brain V44.4 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
+ * @fileOverview Psybient Brain V44.5 — "Density Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
  */
 
 import type {
@@ -222,8 +222,8 @@ export class PsybientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: Deep Gating (0.35).
-        if (this.random.next() <= 0.35) {
+        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
+        if (this.random.next() <= 0.65) {
             const useMono = this.random.next() < 0.85; 
 
             this.currentAccompAxioms.forEach(ax => {
@@ -233,7 +233,7 @@ export class PsybientBrain {
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
                 if (target && (hints as any)[target]) {
-                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
+                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
                     
                     if (useMono && layer.length > 1) {
                         const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);

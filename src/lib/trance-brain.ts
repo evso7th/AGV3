@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V39.4 — "Typo Repair".
- * #ЗАЧЕМ: Исправление опечатки legato в генераторе транса.
+ * @fileOverview Trance Brain V39.5 — "Density Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
  */
 
 import type {
@@ -209,8 +209,8 @@ export class TranceBrain {
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
     let accompEvents: FractalEvent[] = [];
-    // #ЗАЧЕМ: Deep Gating (0.35).
-    if (this.rng.next() <= 0.35) {
+    // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
+    if (this.rng.next() <= 0.65) {
         const useMono = this.rng.next() < 0.8; 
 
         this.currentAccompAxioms.forEach(ax => {

@@ -1,7 +1,9 @@
 /**
- * @fileOverview AGME: AuraGroove Mobile Engine V1.0.
+ * @fileOverview AGME: AuraGroove Mobile Engine V1.1.
  * #ЗАЧЕМ: Радикальная экономия ресурсов на мобильных устройствах.
- * #ЧТО: Шинная обработка эффектов (Bus FX) и принудительный "Вельветовый хвост" (Release Capping).
+ * #ЧТО: 1. Шинная обработка эффектов (Bus FX).
+ *       2. Вельветовый хвост (Release Capping).
+ *       3. Умягчение баса (V17.26): замена Sawtooth на Triangle и жесткий LPF.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -23,7 +25,10 @@ export async function buildMobileInstrument(ctx: AudioContext, {
   const busGain = ctx.createGain();
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = 2000;
+  
+  // #ЗАЧЕМ: ПЛАН №17.26. Умягчение баса через низкий срез фильтра на общей шине.
+  const baseCutoff = preset.lpf?.cutoff || 2000;
+  filter.frequency.value = type === 'bass' ? Math.min(baseCutoff, 450) : baseCutoff;
 
   let chainHead: AudioNode = instrumentGain;
   
@@ -56,7 +61,15 @@ export async function buildMobileInstrument(ctx: AudioContext, {
       const osc = ctx.createOscillator();
       const voiceGain = ctx.createGain();
       
-      osc.type = (preset.osc?.type || preset.oscs?.[0]?.type || 'sawtooth') as OscillatorType;
+      const rawType = (preset.osc?.type || preset.oscs?.[0]?.type || 'sawtooth') as OscillatorType;
+      
+      // #ЗАЧЕМ: ПЛАН №17.26. "Круглый" бас. Заменяем агрессивную пилу на треугольник на уровне осциллятора.
+      if (type === 'bass' && rawType === 'sawtooth') {
+          osc.type = 'triangle';
+      } else {
+          osc.type = rawType;
+      }
+
       osc.frequency.setValueAtTime(440 * Math.pow(2, (midi - 69) / 12), now);
       
       osc.connect(voiceGain);
@@ -86,7 +99,9 @@ export async function buildMobileInstrument(ctx: AudioContext, {
         instrumentGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     },
     setPreset: (p) => {
-        filter.frequency.setTargetAtTime(p.lpf?.cutoff || 2000, ctx.currentTime, 0.05);
+        const bCutoff = p.lpf?.cutoff || 2000;
+        const fCutoff = type === 'bass' ? Math.min(bCutoff, 450) : bCutoff;
+        filter.frequency.setTargetAtTime(fCutoff, ctx.currentTime, 0.05);
     },
     setVolume: (v) => {
         instrumentGain.gain.setTargetAtTime(v, ctx.currentTime, 0.05);

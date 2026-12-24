@@ -1,6 +1,6 @@
 /**
- * @fileOverview Ambient Brain V135.5 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Mono Sieve.
+ * @fileOverview Ambient Brain V135.6 — "Density Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
  */
 import type {
     FractalEvent,
@@ -66,9 +66,7 @@ export class AmbientBrain {
         this.mood = mood;
         this.genre = genre;
         this.config = { useHeritage, cloudAxioms: [], selectedCompositionIds: [] };
-        // Принудительная инициализация массивов для предотвращения TypeError: forEach of undefined
         this.currentAccompAxioms = [];
-        this.currentAxiom = [];
     }
 
     private createSeededRandom(seed: number) {
@@ -196,8 +194,8 @@ export class AmbientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: ПЛАН №2.99. Deep Gating (0.35) — аккомпанемент играет реже.
-        if (this.random.next() <= 0.35) {
+        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
+        if (this.random.next() <= 0.65) {
             const useMono = this.random.next() < 0.85; 
 
             this.currentAccompAxioms.forEach(ax => {

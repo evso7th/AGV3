@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V48.4 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
+ * @fileOverview Cyber Blues Brain V48.5 — "Density Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
  */
 
 import type {
@@ -155,9 +155,9 @@ export class CyberBluesBrain {
 
           if (basePool.length > 0) {
               if (!effectiveAnchor) {
-                  const firstChoice = basePool[calculateMusiNum(this.seed, 13, 0, basePool.length)];
-                  if (firstChoice) {
-                      this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
+                  const first = basePool[calculateMusiNum(this.seed, 13, 0, basePool.length)];
+                  if (first) {
+                      this.sessionAnchorId = normalizeStr(first.compositionId);
                       effectiveAnchor = this.sessionAnchorId;
                       filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
                       basePool = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody' || (ax.role && String(ax.role || '').toLowerCase().includes('accomp')));
@@ -261,8 +261,8 @@ export class CyberBluesBrain {
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
     let accompEvents: FractalEvent[] = [];
-    // #ЗАЧЕМ: Deep Gating (0.45) для тяжелого блюза.
-    if (this.random.next() <= 0.45) {
+    // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
+    if (this.random.next() <= 0.65) {
         this.currentAccompAxioms.forEach((ax) => {
             const role = String(ax.role || '').toLowerCase(); 
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));

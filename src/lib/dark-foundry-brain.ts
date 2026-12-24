@@ -1,6 +1,6 @@
 /**
- * @fileOverview Dark Foundry Brain V15.2 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
+ * @fileOverview Dark Foundry Brain V15.3 — "Density Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
  */
 
 import type {
@@ -171,8 +171,8 @@ export class DarkFoundryBrain {
         if (hints.drums) events.push(...this.renderFoundryDrums(epoch, tension));
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: Deep Gating (0.35).
-        if (this.rng.next() <= 0.35) {
+        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
+        if (this.rng.next() <= 0.65) {
             const useMono = this.rng.next() < 0.7; 
 
             this.currentAccompAxioms.forEach(ax => {

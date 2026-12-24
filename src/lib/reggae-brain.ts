@@ -1,6 +1,6 @@
 /**
- * @fileOverview Reggae Brain V42.5 — "Fix Import Error".
- * #ЗАЧЕМ: Исправление опечатки в импорте функции retrogradePhrase.
+ * @fileOverview Reggae Brain V42.6 — "Density Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
  */
 
 import type {
@@ -236,8 +236,8 @@ export class ReggaeBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: Deep Gating (0.35).
-        if (!isSoloistResting && this.random.next() <= 0.35) {
+        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
+        if (!isSoloistResting && this.random.next() <= 0.65) {
             const useMono = this.random.next() < 0.85; 
 
             this.currentAccompAxioms.forEach(ax => {
@@ -474,11 +474,11 @@ export class ReggaeBrain {
         while (v < 31) v += 12; 
         return v; 
     }
-    private constrainAccompanimentOctave(n: number): number { 
-        let v = n; 
-        if (!isFinite(v)) return 48;
-        while (v > 71) v -= 12; 
-        while (v < 48) v += 12; 
-        return v; 
+    private constrainAccompanimentOctave(note: number): number { 
+        let n = note; 
+        if (!isFinite(n)) return 48;
+        while (n > 71) n -= 12; 
+        while (n < 48) n += 12; 
+        return n; 
     }
 }
