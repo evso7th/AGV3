@@ -1,8 +1,6 @@
 /**
- * @fileOverview Trance Brain V39.1 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Bar Gating (0.4).
- * - Sieve (0.75).
+ * @fileOverview Trance Brain V39.3 — "Orchestra Diet Protocol v2".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
  */
 
 import type {
@@ -81,6 +79,10 @@ export class TranceBrain {
     this.genre = genre;
     this.useHeritage = useHeritage;
     this.rng = new SeededRNG(seed);
+    // Инициализация
+    this.currentAxiom = [];
+    this.currentBassAxiom = [];
+    this.currentAccompAxioms = [];
   }
 
   public updateCloudAxioms(
@@ -103,6 +105,7 @@ export class TranceBrain {
 
   private wrapMelody(midi: number): number {
     let note = midi;
+    if (!isFinite(note)) return 60;
     while (note < 55) note += 12;
     while (note > 86) note -= 12;
     return note;
@@ -110,6 +113,7 @@ export class TranceBrain {
 
   private constrainBassOctave(midi: number): number {
     let note = midi;
+    if (!isFinite(note)) return 36;
     while (note < 28) note += 12;
     while (note > 45) note -= 12;
     return note;
@@ -205,12 +209,12 @@ export class TranceBrain {
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
     let accompEvents: FractalEvent[] = [];
-    // #ЗАЧЕМ: Снижено до 0.4 для редкого вступления.
-    if (this.rng.next() <= 0.4) {
-        const useMono = this.rng.next() < 0.7; 
+    // #ЗАЧЕМ: Deep Gating (0.35).
+    if (this.rng.next() <= 0.35) {
+        const useMono = this.rng.next() < 0.8; 
 
         this.currentAccompAxioms.forEach(ax => {
-            const role = ax.role.toLowerCase();
+            const role = String(ax.role || '').toLowerCase();
             const isPiano = role.includes('piano');
             if (isPiano && this.rng.next() > 0.6) return;
 
@@ -293,8 +297,8 @@ export class TranceBrain {
         const tickInBar = n.t - offset;
         const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-        // #ЗАЧЕМ: Снижено до 0.75 для еще более редких нот.
-        if (isAccomp && !isGolden && Math.random() < 0.75) return null;
+        // #ЗАЧЕМ: Ultra-Sieve (0.80).
+        if (isAccomp && !isGolden && this.rng.next() < 0.80) return null;
 
         return {
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),

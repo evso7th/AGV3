@@ -1,6 +1,6 @@
 /**
- * @fileOverview Cyber Blues Brain V48.2 — "Unity Gain Standard".
- * #ЗАЧЕМ: Нормализация весов нот на уровне генерации.
+ * @fileOverview Cyber Blues Brain V48.4 — "Orchestra Diet Protocol v2".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
  */
 
 import type {
@@ -82,6 +82,11 @@ export class CyberBluesBrain {
       cloudAxioms: [],
       activeAnchorId: null
     };
+
+    // Инициализация
+    this.currentAxiom = [];
+    this.currentBassAxiom = [];
+    this.currentAccompAxioms = [];
   }
 
   private createSeededRandom(seed: number) {
@@ -95,7 +100,7 @@ export class CyberBluesBrain {
 
   private wrapMelody(midi: number): number {
     let v = midi;
-    if (isNaN(v)) return 61; // C#4
+    if (!isFinite(v) || isNaN(v)) return 61; // C#4
     while (v > this.MELODY_CEILING) v -= 12;
     while (v < 37) v += 12;
     return v;
@@ -132,7 +137,7 @@ export class CyberBluesBrain {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter((ax: any) => ax && ax.ignored !== true);
-      let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
+      let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
       if (effectiveAnchor) {
@@ -145,8 +150,8 @@ export class CyberBluesBrain {
       }
 
       if (filteredPool.length > 0) {
-          let basePool = filteredPool.filter(ax => ax.role === 'melody');
-          if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
+          let basePool = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody');
+          if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && String(ax.role || '').toLowerCase().includes('accomp'));
 
           if (basePool.length > 0) {
               if (!effectiveAnchor) {
@@ -155,7 +160,7 @@ export class CyberBluesBrain {
                       this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
                       effectiveAnchor = this.sessionAnchorId;
                       filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
-                      basePool = filteredPool.filter(ax => ax.role === 'melody' || (ax.role && ax.role.toLowerCase().includes('accomp')));
+                      basePool = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody' || (ax.role && String(ax.role || '').toLowerCase().includes('accomp')));
                   }
               }
 
@@ -183,10 +188,10 @@ export class CyberBluesBrain {
                       const actualBars = this.phraseBarCount(this.currentAxiom);
 
                       const cid = normalizeStr(selected.compositionId);
-                      const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                      const bassSibling = poolToUse.find(ax => String(ax.role || '').toLowerCase() === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                       if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                      const accompSiblings = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                      const accompSiblings = poolToUse.filter(ax => ax.role && (String(ax.role).toLowerCase().includes('accomp') || String(ax.role).toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                           phrase: decompressCompactPhrase(ax.phrase),
                           role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                       }));
@@ -237,7 +242,7 @@ export class CyberBluesBrain {
     if (isSoloistFree && this.soloistRestUntilBar <= epoch) {
         if (this.random.next() < 0.1 || tension < 0.15) this.soloistRestUntilBar = epoch + 1; 
     }
-    const isSoloistResting = epoch < this.soloistRestingUntilBar;
+    const isSoloistResting = epoch < this.soloistRestUntilBar;
 
     let newBpm: number | undefined;
     if (isSoloistFree && !isSoloistResting) {
@@ -256,9 +261,10 @@ export class CyberBluesBrain {
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
     let accompEvents: FractalEvent[] = [];
-    if (this.random.next() <= 0.65) {
+    // #ЗАЧЕМ: Deep Gating (0.45) для тяжелого блюза.
+    if (this.random.next() <= 0.45) {
         this.currentAccompAxioms.forEach((ax) => {
-            const role = String(ax.role).toLowerCase(); 
+            const role = String(ax.role || '').toLowerCase(); 
             let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : (role.includes('harmony') ? 'harmony' : null));
             if (target && (hints as any)[target]) {
                 const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
@@ -285,7 +291,7 @@ export class CyberBluesBrain {
     }
 
     if (hints.bass) {
-        const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
+        const hBass = (this.currentBassAxiom?.length > 0) ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
         const gBass = this.renderHeavyUnisonBass(resChord, epoch, mEvents);
         const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
         events.push(...finalBass);
@@ -313,17 +319,27 @@ export class CyberBluesBrain {
       const localBarCount = this.phraseBarCount(mutated);
       const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
 
-      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-          type, 
-          note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-          time: (n.t - offset) * TICK_TO_BEAT, 
-          duration: n.d * TICK_TO_BEAT, 
-          weight: 0.85,
-          technique: 'hit' as any, 
-          dynamics: 'f' as any, 
-          phrasing: 'legato' as any,
-          params: { attack: 0.05, release: 1.2, drive: 0.85 }
-      }));
+      const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
+
+      return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+          const tickInBar = n.t - offset;
+          const isGolden = [0, 3, 6, 9].includes(tickInBar);
+
+          // #ЗАЧЕМ: Ultra-Sieve (0.80).
+          if (isAccomp && !isGolden && this.random.next() < 0.80) return null;
+
+          return {
+              type, 
+              note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+              time: tickInBar * TICK_TO_BEAT, 
+              duration: n.d * TICK_TO_BEAT, 
+              weight: 0.85,
+              technique: 'hit' as any, 
+              dynamics: 'f' as any, 
+              phrasing: 'legato' as any,
+              params: { attack: 0.05, release: 1.2, drive: 0.85 }
+          };
+      }).filter(Boolean) as FractalEvent[];
   }
 
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
@@ -468,14 +484,14 @@ export class CyberBluesBrain {
   }
   private constrainBassOctave(n: number): number { 
       let v = n; 
-      if (isNaN(v)) return 37;
+      if (!isFinite(v) || isNaN(v)) return 37;
       while (v > 49) v -= 12; 
       while (v < 25) v += 12; 
       return v; 
   }
   private constrainAccompanimentOctave(n: number): number { 
       let v = n; 
-      if (isNaN(v)) return 49;
+      if (!isFinite(v) || isNaN(v)) return 49;
       while (v > 61) v -= 12; 
       while (v < 37) v += 12; 
       return v; 

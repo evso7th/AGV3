@@ -1,8 +1,6 @@
 /**
- * @fileOverview Psybient Brain V44.2 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Bar Gating (0.4).
- * - Sieve (0.75).
+ * @fileOverview Psybient Brain V44.4 — "Orchestra Diet Protocol v2".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
  */
 
 import type {
@@ -83,6 +81,10 @@ export class PsybientBrain {
         this.genre = genre || 'psybient';
         this.useHeritage = useHeritage;
         this.random = this.createSeededRandom(seed);
+        // Инициализация
+        this.currentAxiom = [];
+        this.currentBassAxiom = [];
+        this.currentAccompAxioms = [];
     }
 
     private createSeededRandom(seed: number) {
@@ -100,6 +102,7 @@ export class PsybientBrain {
 
     private wrapMelody(midi: number): number {
         let v = midi;
+        if (!isFinite(v) || isNaN(v)) return 60;
         while (v > this.MELODY_CEILING) v -= 12;
         while (v < 48) v += 12;
         return v;
@@ -131,13 +134,10 @@ export class PsybientBrain {
         return notes;
     }
 
-    /**
-     * #ЗАЧЕМ: Линейный индекс (Rolling Ribbon).
-     */
     private getMosaicIndex(epoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
         const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
-        return (epoch + startOffset) % totalBars;
+        return (Math.abs(epoch - startOffset) + startOffset) % totalBars;
     }
 
     private phraseBarCount(phrase: any[]): number {
@@ -170,8 +170,8 @@ export class PsybientBrain {
                 }
             }
 
-            let melodyPool = filteredPool.filter(ax => ax.role === 'melody');
-            if (melodyPool.length === 0) melodyPool = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
+            let melodyPool = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody');
+            if (melodyPool.length === 0) melodyPool = filteredPool.filter(ax => ax.role && String(ax.role || '').toLowerCase().includes('accomp'));
 
             if (melodyPool.length > 0) {
                 const selected = melodyPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || melodyPool[0];
@@ -187,10 +187,10 @@ export class PsybientBrain {
                     const actualBars = this.phraseBarCount(this.currentAxiom);
 
                     const cid = normalizeStr(selected.compositionId);
-                    const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    const bassSibling = poolToUse.find(ax => String(ax.role || '').toLowerCase() === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                     if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
-                    this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                    this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (String(ax.role).toLowerCase().includes('accomp') || String(ax.role).toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
                         phrase: decompressCompactPhrase(ax.phrase),
                         role: ax.role, id: ax.id
                     }));
@@ -222,12 +222,12 @@ export class PsybientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: Снижено до 0.4 для редкого вступления.
-        if (this.random.next() <= 0.4) {
-            const useMono = this.random.next() < 0.7; 
+        // #ЗАЧЕМ: Deep Gating (0.35).
+        if (this.random.next() <= 0.35) {
+            const useMono = this.random.next() < 0.85; 
 
             this.currentAccompAxioms.forEach(ax => {
-                const role = ax.role.toLowerCase();
+                const role = String(ax.role || '').toLowerCase();
                 const isPiano = role.includes('piano');
                 if (isPiano && this.random.next() > 0.6) return;
 
@@ -247,7 +247,7 @@ export class PsybientBrain {
         events.push(...accompEvents);
 
         if (hints.bass) {
-            const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar) : [];
+            const hBass = this.currentBassAxiom?.length > 0 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar) : [];
             const gBass = this.renderGenerativeBass(resChord);
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'psybient');
             events.push(...finalBass);
@@ -257,7 +257,7 @@ export class PsybientBrain {
             if (this.currentPreferredInstrument) {
                 instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'psybient');
             }
-            if (this.currentAxiom.length > 0) {
+            if (this.currentAxiom?.length > 0) {
                 events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
             }
         }
@@ -322,6 +322,7 @@ export class PsybientBrain {
     }
 
     private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+        if (!phrase || phrase.length === 0) return [];
         let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch);
         const localBarCount = this.phraseBarCount(mutated);
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
@@ -332,8 +333,8 @@ export class PsybientBrain {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-            // #ЗАЧЕМ: Снижено до 0.75 для еще более редких нот.
-            if (isAccomp && !isGolden && Math.random() < 0.75) return null;
+            // #ЗАЧЕМ: Ultra-Sieve (0.80).
+            if (isAccomp && !isGolden && this.random.next() < 0.80) return null;
 
             return {
                 type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
@@ -371,5 +372,11 @@ export class PsybientBrain {
         return events;
     }
 
-    private constrainBassOctave(n: number): number { let v = n; while (v > 45) v -= 12; while (v < 28) v += 12; return v; }
+    private constrainBassOctave(n: number): number { 
+        let v = n; 
+        if (!isFinite(v)) return 36;
+        while (v > 45) v -= 12; 
+        while (v < 28) v += 12; 
+        return v; 
+    }
 }

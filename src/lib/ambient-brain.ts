@@ -1,8 +1,6 @@
 /**
- * @fileOverview Ambient Brain V135.3 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Accompaniment Sieve (0.75) для не-золотых долей.
- * - Bar-Level Gating (0.4) для редких вступлений.
+ * @fileOverview Ambient Brain V135.5 — "Orchestra Diet Protocol v2".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Mono Sieve.
  */
 import type {
     FractalEvent,
@@ -68,6 +66,9 @@ export class AmbientBrain {
         this.mood = mood;
         this.genre = genre;
         this.config = { useHeritage, cloudAxioms: [], selectedCompositionIds: [] };
+        // Принудительная инициализация массивов для предотвращения TypeError: forEach of undefined
+        this.currentAccompAxioms = [];
+        this.currentAxiom = [];
     }
 
     private createSeededRandom(seed: number) {
@@ -90,6 +91,7 @@ export class AmbientBrain {
 
     private wrapMelody(midi: number): number {
         let note = midi;
+        if (!isFinite(note)) return 60;
         while (note < 48) note += 12;
         while (note > 84) note -= 12;
         return note;
@@ -97,6 +99,7 @@ export class AmbientBrain {
 
     private constrainBassOctave(midi: number): number {
         let note = midi;
+        if (!isFinite(note)) return 36;
         while (note < 28) note += 12;
         while (note > 48) note -= 12;
         return note;
@@ -131,7 +134,7 @@ export class AmbientBrain {
         this.currentAccompAxioms = [];
 
         const poolToUse = this.config.cloudAxioms.filter(ax => ax && ax.ignored !== true);
-        let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
+        let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
         
         let filteredPool = effectiveAnchor ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
             : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('ambient'));
@@ -193,12 +196,12 @@ export class AmbientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.4 для более редкого вступления.
-        if (this.random.next() <= 0.4) {
-            const useMono = this.random.next() < 0.7; 
+        // #ЗАЧЕМ: ПЛАН №2.99. Deep Gating (0.35) — аккомпанемент играет реже.
+        if (this.random.next() <= 0.35) {
+            const useMono = this.random.next() < 0.85; 
 
             this.currentAccompAxioms.forEach(ax => {
-                const role = ax.role.toLowerCase();
+                const role = String(ax.role || '').toLowerCase();
                 if (role.includes('piano') && this.random.next() > 0.4) return;
 
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
@@ -290,8 +293,8 @@ export class AmbientBrain {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-            // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.75 для еще более редких нот.
-            if (isAccomp && !isGolden && Math.random() < 0.75) return null;
+            // #ЗАЧЕМ: ПЛАН №2.99. Ultra-Sieve (0.80) — аккомпанемент только на сильных долях.
+            if (isAccomp && !isGolden && this.random.next() < 0.80) return null;
 
             return {
                 type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
@@ -327,6 +330,7 @@ export class AmbientBrain {
 
     private constrainAccompanimentOctave(n: number): number { 
         let v = n; 
+        if (!isFinite(v)) return 60;
         while (v > 71) v -= 12; 
         while (v < 48) v += 12; 
         return v; 

@@ -1,8 +1,6 @@
 /**
- * @fileOverview Blues Brain V89.2 — "Solid Foundation Protocol".
- * #ЗАЧЕМ: Исправление хрипов и рассинхрона.
- * - Bar Gating (0.35) для аккомпанемента.
- * - Sieve (0.8) для очистки пассажей.
+ * @fileOverview Blues Brain V89.5 — "Orchestra Diet Protocol v2".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
  */
 
 import {
@@ -131,6 +129,11 @@ export class BluesBrain {
       }
     };
 
+    // Принудительная инициализация для защиты от TypeError
+    this.currentAxiom = [];
+    this.currentBassAxiom = [];
+    this.currentAccompAxioms = [];
+
     this.state = {
       phraseState: 'call',
       tensionLevel: 0.3,
@@ -162,6 +165,7 @@ export class BluesBrain {
 
   private wrapMelody(midi: number): number {
     let v = midi;
+    if (!isFinite(v)) return 60;
     while (v > this.MELODY_CEILING) v -= 12;
     return v;
   }
@@ -241,7 +245,7 @@ export class BluesBrain {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
-      let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
+      let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
       if (effectiveAnchor) {
@@ -373,17 +377,17 @@ export class BluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
-        // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.35 для более редкого вступления в блюзе.
+        // #ЗАЧЕМ: ПЛАН №2.99. Deep Gating (0.35).
         const shouldPlayAccomp = this.random.next() <= 0.35;
         if (shouldPlayAccomp) {
             const useMono = this.random.next() < 0.8; 
 
             this.currentAccompAxioms.forEach((ax, axiomIdx) => {
-                const rawRole = ax.role.toLowerCase(); 
-                const isPiano = rawRole.includes('piano');
+                const role = String(ax.role || '').toLowerCase(); 
+                const isPiano = role.includes('piano');
                 if (isPiano && this.random.next() > 0.4) return;
 
-                let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
+                let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
                 if (target && hints[target] && !usedTargetLayers.has(target)) {
                     let p = this.applyMutationLogic(ax.phrase, tension, this.seed + epoch + 1);
                     
@@ -391,8 +395,8 @@ export class BluesBrain {
                         if (useMono && axiomIdx > 0) return false;
                         const tInBar = n.t % TICKS_PER_BAR;
                         const isGolden = [0, 3, 6, 9].includes(tInBar);
-                        // #ЗАЧЕМ: Снижено до 0.8 для фильтрации слабых долей.
-                        if (!isGolden && this.random.next() < 0.8) return false;
+                        // #ЗАЧЕМ: Ultra-Sieve (0.80).
+                        if (!isGolden && this.random.next() < 0.80) return false;
                         return true;
                     }).map(n => {
                         const rawNote = resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
@@ -420,7 +424,7 @@ export class BluesBrain {
     events.push(...accompEvents);
 
     if (hints.bass) {
-        const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension) : [];
+        const hBass = (this.currentBassAxiom?.length > 0) ? this.renderHeritageBass(epoch, resChord, tension) : [];
         const gBass = tension > 0.7 ? this.renderWalkingBass(resChord, epoch) : this.renderRiffBass(resChord, epoch);
         const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues');
         events.push(...finalBass);
@@ -449,7 +453,6 @@ export class BluesBrain {
     }
 
     if (hints.harmony && !usedTargetLayers.has('harmony')) {
-        // #ЗАЧЕМ: ПЛАН №4521. Принудительный роутинг.
         instrumentOverrides.harmony = 'guitarChords';
         if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
             this.selectHarmonyInstrument(epoch, tension, false);
@@ -565,6 +568,7 @@ export class BluesBrain {
   }
 
   private renderHeritageBass(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
+      if (!this.currentBassAxiom || this.currentBassAxiom.length === 0) return [];
       const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
@@ -586,30 +590,6 @@ export class BluesBrain {
     return [root, root + 4, root + 7, root + 11].map((p, i) => ({ type: 'bass', note: this.constrainBassOctave(p), time: (i * 3) * TICK_TO_BEAT, duration: 3 * TICK_TO_BEAT, weight: 0.75, technique: 'pick' as Technique }));
   }
 
-  private renderHeritageAccompaniment(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, dna: SuiteDNA, tension: number): FractalEvent[] {
-      const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
-      const startEpoch = this.soloistBusyUntilBar - totalBars;
-      const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
-      const barOffset = mosaicBar * TICKS_PER_BAR;
-      
-      const useMono = this.random.next() < 0.8;
-
-      return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map((n, i) => {
-          if (useMono && i > 0) return null; 
-          
-          const tickInBar = n.t - barOffset;
-          const isGolden = [0, 3, 6, 9].includes(tickInBar);
-          if (!isGolden && this.random.next() < 0.8) return null; 
-
-          const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
-          const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
-          return {
-              type, note: finalNote, time: tickInBar * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.5, technique: 'hit' as Technique, 
-              params: { attack: n.params?.attack, release: 1.5 }
-          };
-      }).filter(Boolean) as FractalEvent[];
-  }
-
   private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {
       const events: FractalEvent[] = [];
       const root = chord.rootNote + 12 + this.currentTransposition;
@@ -619,7 +599,8 @@ export class BluesBrain {
               
               const tickInBar = Math.round(m.time / TICK_TO_BEAT);
               const isGolden = [0, 3, 6, 9].includes(tickInBar);
-              if (!isGolden && this.random.next() < 0.8) return;
+              // #ЗАЧЕМ: Ultra-Sieve (0.80).
+              if (!isGolden && this.random.next() < 0.80) return;
 
               events.push({ 
                   ...m, 
@@ -647,6 +628,14 @@ export class BluesBrain {
       return [{ type: 'harmony', note: note, time: 0, duration: 4.0, weight: 0.35, technique: 'hit' as Technique, chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '') }];
   }
 
-  private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }
-  private constrainAccompanimentOctave(note: number): number { let n = note; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
+  private constrainBassOctave(note: number): number { 
+      let n = note; 
+      if (!isFinite(n)) return 36;
+      while (n > 47) n -= 12; while (n < 31) n += 12; return n; 
+  }
+  private constrainAccompanimentOctave(note: number): number { 
+      let n = note; 
+      if (!isFinite(n)) return 60;
+      while (n > 71) n -= 12; while (n < 48) n += 12; return n; 
+  }
 }

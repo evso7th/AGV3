@@ -1,8 +1,6 @@
 /**
- * @fileOverview Reggae Brain V42.2 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Bar-Level Gating (0.4) для риддима.
- * - Sieve (0.75) для очистки скэнка.
+ * @fileOverview Reggae Brain V42.4 — "Orchestra Diet Protocol v2".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
  */
 
 import type {
@@ -27,7 +25,7 @@ import {
     TICKS_PER_BAR,
     TICK_TO_BEAT,
     invertPhrase,
-    retrogradePhrase,
+    retrygradePhrase as retrogradePhrase,
     applyRhythmicJitter
 } from './music-theory';
 import { DRUM_KITS } from './assets/drum-kits';
@@ -69,6 +67,10 @@ export class ReggaeBrain {
         this.useHeritage = useHeritage;
         this.random = this.createSeededRandom(seed);
         this.state = { lastMutationType: 'none', lastTension: 0.5 };
+        // Инициализация
+        this.currentAccompAxioms = [];
+        this.currentAxiom = [];
+        this.currentBassAxiom = [];
     }
 
     private createSeededRandom(seed: number) {
@@ -82,7 +84,7 @@ export class ReggaeBrain {
 
     private wrapMelody(midi: number): number {
         let v = midi;
-        if (isNaN(v)) return 60;
+        if (!isFinite(v) || isNaN(v)) return 60;
         while (v > this.MELODY_CEILING) v -= 12;
         while (v < 42) v += 12; 
         return v;
@@ -114,9 +116,7 @@ export class ReggaeBrain {
         const rawRes = (maxT + 1) / declaredBars;
         if (rawRes <= 12.5) return 12;
         if (rawRes <= 24.5) return 24;
-        if (rawRes <= 48.5) return 48;
-        if (rawRes <= 96.5) return 96;
-        return Math.round(rawRes);
+        return 48;
     }
 
     private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
@@ -139,7 +139,7 @@ export class ReggaeBrain {
         }
 
         if (filteredPool.length > 0) {
-            let basePool = filteredPool.filter(ax => String(ax.role).toLowerCase() === 'melody');
+            let basePool = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody');
             if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && String(ax.role).toLowerCase().includes('accomp'));
 
             if (basePool.length > 0) {
@@ -149,7 +149,7 @@ export class ReggaeBrain {
                         this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
                         effectiveAnchor = this.sessionAnchorId;
                         filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
-                        basePool = filteredPool.filter(ax => String(ax.role).toLowerCase() === 'melody' || String(ax.role).toLowerCase().includes('accomp'));
+                        basePool = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody' || String(ax.role || '').toLowerCase().includes('accomp'));
                     }
                 }
 
@@ -168,7 +168,7 @@ export class ReggaeBrain {
                     this.currentAxiom = mergeIdenticalNotes(rawPhrase);
 
                     const cid = normalizeStr(selected.compositionId);
-                    const bassSibling = poolToUse.find(ax => String(ax.role).toLowerCase() === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    const bassSibling = poolToUse.find(ax => String(ax.role || '').toLowerCase() === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
                     if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
 
                     this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (String(ax.role).toLowerCase().includes('accomp') || String(ax.role).toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
@@ -236,12 +236,12 @@ export class ReggaeBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.4 для более редкого вступления.
-        if (!isSoloistResting && this.random.next() <= 0.4) {
-            const useMono = this.random.next() < 0.7; 
+        // #ЗАЧЕМ: Deep Gating (0.35).
+        if (!isSoloistResting && this.random.next() <= 0.35) {
+            const useMono = this.random.next() < 0.85; 
 
             this.currentAccompAxioms.forEach(ax => {
-                const role = String(ax.role).toLowerCase();
+                const role = String(ax.role || '').toLowerCase();
                 const isPiano = role.includes('piano');
                 if (isPiano && this.random.next() > 0.4) return;
 
@@ -276,7 +276,7 @@ export class ReggaeBrain {
         }
 
         if (hints.bass) {
-            const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
+            const hBass = (this.currentBassAxiom?.length > 0) ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : [];
             const gBass = this.renderGenerativeBass(epoch, resChord, tension);
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n));
             events.push(...finalBass);
@@ -310,7 +310,7 @@ export class ReggaeBrain {
                 time: relativeTick * scaleFactor * TICK_TO_BEAT, 
                 duration: n.d * scaleFactor * TICK_TO_BEAT * durationScale, 
                 weight, 
-                technique: (n.tech === 'bn' || isGolden ? 'vb' : 'pick') as Technique, 
+                technique: (n.tech === 'vb' || isGolden ? 'vb' : 'pick') as Technique, 
                 dynamics: isGolden ? 'f' : 'mf' as Dynamics, 
                 phrasing: 'legato' as Phrasing,
                 params: { attack: isGolden ? 0.005 : 0.02, release: 3.5 }
@@ -345,12 +345,12 @@ export class ReggaeBrain {
 
         const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
 
-        return mutated.filter(n => n.t >= offset && n.t < offset + resolution).map(n => {
+        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(Math.round(tickInBar * (12/resolution)));
 
-            // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.75 для редких нот.
-            if (isAccomp && !isGolden && Math.random() < 0.75) return null;
+            // #ЗАЧЕМ: Ultra-Sieve (0.80).
+            if (isAccomp && !isGolden && this.random.next() < 0.80) return null;
 
             return {
                 type, 
@@ -469,14 +469,14 @@ export class ReggaeBrain {
     }
     private constrainBassOctave(n: number): number { 
         let v = n; 
-        if (isNaN(v)) return 36;
+        if (!isFinite(v)) return 36;
         while (v > 47) v -= 12; 
         while (v < 31) v += 12; 
         return v; 
     }
     private constrainAccompanimentOctave(n: number): number { 
         let v = n; 
-        if (isNaN(v)) return 48;
+        if (!isFinite(v)) return 48;
         while (v > 71) v -= 12; 
         while (v < 48) v += 12; 
         return v; 

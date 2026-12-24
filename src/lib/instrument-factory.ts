@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V31.1 — "Unity Calibration Standard".
- * #ЗАЧЕМ: Гарантия одинакового базового уровня для всех тональных инструментов.
+ * @fileOverview Instrument Factory V31.2 — "Resilience Standard".
+ * #ЗАЧЕМ: Защита от краха при получении невалидных музыкальных данных (NaN/Infinity).
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -222,6 +222,9 @@ const resolveQ = (p: any): number => p?.lpf?.q ?? p?.filter?.q ?? 0.7;
 const createIndependentVoice = (
   ctx: AudioContext, type: string, preset: any, output: AudioNode, midi: number, when: number, velocity: number, duration: number, instrumentId: string, sharedDelayNode: AudioNode | null = null, eventParams: any = null, tempo: number = 72, role: string | null = null, extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
+  // #ЗАЧЕМ: ПЛАН №4001. Защита от невалидных MIDI.
+  if (!isFinite(midi) || isNaN(midi)) return null;
+
   enforceVoiceLimit();
   const f0 = midiToHz(midi);
   const p = preset; const a = p.adsr || p;
@@ -299,7 +302,6 @@ const createIndependentVoice = (
   let chainHead: AudioNode = voiceGain;
   const driveAmount = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
   
-  // #ЗАЧЕМ: Dallas Rangemaster Booster (peaking 800Hz, +8dB)
   if (p.drive?.boost) {
       const booster = ctx.createBiquadFilter();
       booster.type = 'peaking';
@@ -326,7 +328,6 @@ const createIndependentVoice = (
   filter.Q.value = resolveQ(p);
   let finalCutoff = baseCutoff * Math.pow(2, (midi - 60) * 0.5 / 12);
   
-  // #ЗАЧЕМ: Cabinet Simulation (3.5kHz hard cap for heavy leads)
   if (p.drive?.cabCap) {
       finalCutoff = Math.min(finalCutoff, p.drive.cabCap);
   }
@@ -403,7 +404,6 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   let noteCounter = 0;
   let currentPreset = { ...preset };
   const instrumentGain = ctx.createGain();
-  // #ЗАЧЕМ: Унификация дефолтной громкости.
   instrumentGain.gain.value = isFinite(currentPreset.volume) ? currentPreset.volume : 0.5;
 
   let currentOut: AudioNode = output;
@@ -433,6 +433,8 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     get preset() { return currentPreset; },
     noteOn: (midi, when = ctx.currentTime, velocity = 1.0, duration = 1.0, params = null) => {
       if (destroyed || !ctx || ctx.state === 'closed') return;
+      // #ЗАЧЕМ: Ранняя отсечка NaN.
+      if (!isFinite(midi) || isNaN(midi)) return;
       const noteSeed = hash32(instSeed, noteCounter++, midi, params?.tick ?? 0);
       createIndependentVoice(ctx, type, currentPreset, instrumentGain, midi, when, velocity, duration,
         instrumentId, null, params, params?.tempo || 72, normalizeRole(params?.role ?? role ?? null), 

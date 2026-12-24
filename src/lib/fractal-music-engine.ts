@@ -1,3 +1,7 @@
+/**
+ * @fileOverview Fractal Music Engine V50.11 — "Resilience Standard".
+ * #ЗАЧЕМ: Устранение TypeError и защита от перегрузки полифонии.
+ */
 
 import type { FractalEvent, Mood, Genre, InstrumentPart, InstrumentHints, GhostChord, SuiteDNA, NavigationInfo, MusicBlueprint, Technique } from '@/types/music';
 import { BlueprintNavigator } from './blueprint-navigator';
@@ -59,10 +63,6 @@ interface EngineConfig {
   isImprovising?: boolean;
 }
 
-/**
- * @fileOverview Fractal Music Engine V50.9 — "Orchestra Sieve Protocol".
- * #ЗАЧЕМ: Реализация возможности полного отключения генерации слоев.
- */
 export class FractalMusicEngine {
   public config: EngineConfig;
   public blueprint: MusicBlueprint;
@@ -265,14 +265,10 @@ export class FractalMusicEngine {
         const part = layer as InstrumentPart;
         if (isProhibitedGenre && (part === 'sparkles' || part === 'sfx')) return;
 
-        // Check if generation is enabled for this part
-        const isPartEnabled = (part === 'drums') 
-            ? this.config.drumSettings?.enabled 
-            : (['sparkles', 'sfx'].includes(part) 
-                ? (this.config.textureSettings as any)[part]?.enabled 
-                : (this.config.instrumentSettings as any)[part]?.enabled);
+        const partSettings = (this.config.instrumentSettings as any)?.[part] || (this.config.textureSettings as any)?.[part] || this.config.drumSettings;
+        const isPartEnabled = partSettings?.enabled !== false;
 
-        if (isPartEnabled !== false && activeLayers[part] && !this.activatedParts.has(part)) {
+        if (isPartEnabled && activeLayers[part] && !this.activatedParts.has(part)) {
             let shouldActivate = false;
 
             if (isIntro && this.lotterySchedule.has(part)) {
@@ -313,14 +309,10 @@ export class FractalMusicEngine {
     this.activatedParts.forEach(part => {
         const isTransition = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
         if ((navInfo.currentPart.layers as any)[part] || isTransition) {
-            // ALSO CHECK ENABLED HERE for consistent generation control
-            const isPartEnabled = (part === 'drums') 
-                ? this.config.drumSettings?.enabled 
-                : (['sparkles', 'sfx'].includes(part) 
-                    ? (this.config.textureSettings as any)[part]?.enabled 
-                    : (this.config.instrumentSettings as any)[part]?.enabled);
+            const partSettings = (this.config.instrumentSettings as any)?.[part] || (this.config.textureSettings as any)?.[part] || this.config.drumSettings;
+            const isPartEnabled = partSettings?.enabled !== false;
 
-            if (isPartEnabled !== false) {
+            if (isPartEnabled) {
                 const rawHint = this.activeTimbres[part] || 'synth';
                 instrumentHints[part] = resolveSemanticTimbre(rawHint, tension, part, this.config.genre);
             }
