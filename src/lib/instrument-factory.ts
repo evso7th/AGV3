@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V34.0 — "Mobile Stability Standard".
- * #ЗАЧЕМ: Устранение заиканий на мобильных устройствах через оптимизацию GC и алгоритма Voice Stealing.
+ * @fileOverview Instrument Factory V34.1 — "Smart Stealing Protocol".
+ * #ЗАЧЕМ: ПЛАН №17.23. Voice Stealing больше не удаляет ноты, запланированные на будущее.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -37,7 +37,6 @@ const STEAL_FADE_SEC = 0.25;
 const TEXT_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
-// #ЗАЧЕМ: Кэшируем тип устройства для исключения тяжелых расчетов в цикле воспроизведения.
 const isMobileDevice = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
@@ -227,37 +226,42 @@ export const collectExpiredVoices = (audioCtxTime: number) => {
 };
 
 /**
- * #ЗАЧЕМ: ПЛАН №17.21. Оптимизированный Voice Stealing.
- * Убирает тяжелую сортировку, если мы значительно ниже лимита.
+ * #ЗАЧЕМ: ПЛАН №17.23. Улучшенный Voice Stealing.
+ * КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО удалять ноты, которые еще не начали звучать (из-за высокого lookahead).
  */
-export const enforceVoiceLimit = () => {
+export const enforceVoiceLimit = (ctx: AudioContext) => {
   const currentCount = globalActiveVoices.size;
   if (currentCount <= globalVoiceLimit) return;
 
-  // #ЗАЧЕМ: Использование нативных циклов вместо Array.from().filter().sort() для снижения GC.
-  const allLive: VoiceRecord[] = [];
+  const now = ctx.currentTime;
+  const killable: VoiceRecord[] = [];
+  
   for (const v of globalActiveVoices) {
-      if (!v.disposed) allLive.push(v);
+      // ПЛАН №17.23: Рассматриваем для удаления только ноты, которые УЖЕ звучат.
+      if (!v.disposed && v.voiceState.startTime <= now) {
+          killable.push(v);
+      }
   }
 
+  if (killable.length === 0) return;
+
   if (isMobileDevice) {
-      // FAST PATH FOR MOBILE: Просто убиваем самые старые голоса без сложной сортировки.
-      allLive.sort((a, b) => (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0));
-      const toKill = currentCount - globalVoiceLimit;
-      for (let i = 0; i < toKill; i++) deepCleanup(allLive[i]);
+      killable.sort((a, b) => (a.voiceState.startTime) - (b.voiceState.startTime));
+      const toKill = Math.min(killable.length, currentCount - globalVoiceLimit);
+      for (let i = 0; i < toKill; i++) deepCleanup(killable[i]);
       return;
   }
   
   const melodies: VoiceRecord[] = [];
   const others: VoiceRecord[] = [];
-  for (let i = 0; i < allLive.length; i++) {
-      if (allLive[i].role === 'melody') melodies.push(allLive[i]);
-      else others.push(allLive[i]);
+  for (let i = 0; i < killable.length; i++) {
+      if (killable[i].role === 'melody') melodies.push(killable[i]);
+      else others.push(killable[i]);
   }
   
   if (melodies.length > MAX_MELODY_VOICES) {
     const toKill = melodies.length - MAX_MELODY_VOICES;
-    melodies.sort((a, b) => (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0));
+    melodies.sort((a, b) => a.voiceState.startTime - b.voiceState.startTime);
     for (let i = 0; i < toKill; i++) deepCleanup(melodies[i]);
   }
   
@@ -268,7 +272,7 @@ export const enforceVoiceLimit = () => {
           const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
           const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
           if (prioA !== prioB) return prioA - prioB;
-          return (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0);
+          return a.voiceState.startTime - b.voiceState.startTime;
       });
       for (let i = 0; i < toKill; i++) deepCleanup(others[i]);
   }
@@ -288,12 +292,12 @@ const resolveQ = (p: any): number => {
 };
 
 const createIndependentVoice = (
-  ctx: AudioContext, type: string, preset: any, output: AudioNode, midi: number, when: number, velocity: number, duration: number, instrumentId: string, sharedDelayNode: AudioNode | null = null, eventParams: any = null, tempo: number = 72, role: string | null = null, extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
+  ctx: AudioContext, type: string, preset: any, output: AudioNode, midi: number, when: number, velocity: number, duration: number, instrumentId: string, eventParams: any = null, role: string | null = null, extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
   if (!isFinite(midi) || isNaN(midi)) return null;
   if (!isFinite(when) || !isFinite(duration) || !isFinite(velocity)) return null;
 
-  enforceVoiceLimit();
+  enforceVoiceLimit(ctx);
   
   const f0 = midiToHz(midi);
   const p = preset || {}; 
@@ -523,7 +527,7 @@ export async function buildMultiInstrument(ctx: AudioContext, {
       if (!isFinite(midi) || isNaN(midi)) return;
       const noteSeed = hash32(instSeed, noteCounter++, midi, params?.tick ?? 0);
       createIndependentVoice(ctx, type, currentPreset, instrumentGain, midi, when, velocity, duration,
-        instrumentId, null, params, params?.tempo || 72, normalizeRole(params?.role ?? role ?? null), 
+        instrumentId, params, normalizeRole(params?.role ?? role ?? null), 
         { rand: mulberry32(noteSeed) });
     },
     allNotesOff: () => killOwn(false),

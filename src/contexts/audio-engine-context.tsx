@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V105.0 — "Exclusive Routing & 2s Buffer".
- * #ЗАЧЕМ: ПЛАН №17.22. Увеличение Lookahead до 2.0с и устранение двойного звучания.
+ * @fileOverview Audio Engine Context V105.1 — "Exclusive Isolation & 2s Buffer".
+ * #ЗАЧЕМ: ПЛАН №17.23. Физическое отключение динамиков при работе моста для исключения двойной нагрузки.
  */
 'use client';
 
@@ -38,8 +38,6 @@ import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
 
 const VOICE_LIMIT_KEY = 'AuraGroove_VoiceLimit';
-
-// #ЗАЧЕМ: Определение мобильного устройства для выбора стратегии тайминга.
 const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 interface AudioEngineContextType {
@@ -152,6 +150,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const samplersMasterGainRef = useRef<GainNode | null>(null);
   const speakerGainNodeRef = useRef<GainNode | null>(null);
   const broadcastEngineRef = useRef<BroadcastEngine | null>(null);
+  const masterLimiterRef = useRef<DynamicsCompressorNode | null>(null);
+
   const gainNodesRef = useRef<Record<string, GainNode | null>>({
     bass: null, melody: null, accompaniment: null, sfx: null, drums: null, sparkles: null, pianoAccompaniment: null, harmony: null
   });
@@ -459,13 +459,16 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const masterLimiter = context.createDynamicsCompressor();
         masterLimiter.threshold.value = -6; masterLimiter.knee.value = 0; masterLimiter.ratio.value = 20;
         masterLimiter.attack.value = 0.003; masterLimiter.release.value = 0.25;
+        masterLimiterRef.current = masterLimiter;
 
         masterHPF.connect(masterLimiter);
+        
+        // #ЗАЧЕМ: ПЛАН №17.23. Прямое подключение к динамикам. 
+        // По умолчанию подключено. При активации моста будет вызван disconnect().
         masterLimiter.connect(speakerGainNodeRef.current); 
         speakerGainNodeRef.current.connect(context.destination);
         
         const recDest = context.createMediaStreamDestination(); 
-        // #ЗАЧЕМ: Подключение моста ПОСЛЕ лимитера для чистоты звука.
         masterLimiter.connect(recDest);
         recDestRef.current = recDest;
         broadcastEngineRef.current = new BroadcastEngine(context, recDest.stream);
@@ -577,16 +580,20 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               masterGainNodeRef.current.gain.setTargetAtTime(calibrationGainsRef.current.master, context.currentTime, 0.05); 
           }
           
-          // #ЗАЧЕМ: ПЛАН №17.22. Если мост активен, глушим прямые динамики сразу при старте.
+          // #ЗАЧЕМ: ПЛАН №17.23. Если мост активен, физически отключаем динамики.
           if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) {
               triggerStreamPulse();
-              speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05); 
+              try {
+                  masterLimiterRef.current?.disconnect(speakerGainNodeRef.current!);
+              } catch(e) {}
               broadcastEngineRef.current.start();
               setIsBroadcastActive(true);
           } else if (broadcastEngineRef.current) {
               broadcastEngineRef.current.poke();
               if (broadcastEngineRef.current.isActive()) {
-                  speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05);
+                  try {
+                    masterLimiterRef.current?.disconnect(speakerGainNodeRef.current!);
+                  } catch(e) {}
                   setIsBroadcastActive(true);
               }
           }
@@ -605,11 +612,37 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
           if (broadcastEngineRef.current?.isActive()) {
               broadcastEngineRef.current.stop();
-              speakerGainNodeRef.current?.gain.setTargetAtTime(1.0, context.currentTime, 0.05);
+              // #ЗАЧЕМ: Возвращаем соединение с динамиками.
+              try {
+                  masterLimiterRef.current?.connect(speakerGainNodeRef.current!);
+              } catch(e) {}
               setIsBroadcastActive(false);
           }
       }
   }, [isInitialized, initialize, stopAllSounds, triggerStreamPulse]);
+
+  const toggleBroadcastCallback = useCallback(async () => {
+      if (!isInitialized) { const s = await initialize(); if (!s) return; }
+      if (broadcastEngineRef.current && audioContextRef.current && speakerGainNodeRef.current) {
+          const now = audioContextRef.current.currentTime;
+          if (isBroadcastActive) {
+              broadcastEngineRef.current.stop();
+              // Восстанавливаем физическую связь
+              try {
+                  masterLimiterRef.current?.connect(speakerGainNodeRef.current!);
+              } catch(e) {}
+              setIsBroadcastActive(false);
+          } else {
+              triggerStreamPulse();
+              // Разрываем физическую связь
+              try {
+                  masterLimiterRef.current?.disconnect(speakerGainNodeRef.current!);
+              } catch(e) {}
+              broadcastEngineRef.current.start();
+              setIsBroadcastActive(true);
+          }
+      }
+  }, [isInitialized, initialize, isBroadcastActive, triggerStreamPulse]);
 
   const stopPreview = useCallback(() => { 
       if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current); 
@@ -646,23 +679,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       setIsPreviewLooping(loopingRef.current); 
   }, []);
 
-  const toggleBroadcastCallback = useCallback(async () => {
-      if (!isInitialized) { const s = await initialize(); if (!s) return; }
-      if (broadcastEngineRef.current && audioContextRef.current && speakerGainNodeRef.current) {
-          const now = audioContextRef.current.currentTime;
-          if (isBroadcastActive) {
-              broadcastEngineRef.current.stop();
-              speakerGainNodeRef.current.gain.setTargetAtTime(1.0, now, 0.05);
-              setIsBroadcastActive(false);
-          } else {
-              triggerStreamPulse();
-              broadcastEngineRef.current.start();
-              speakerGainNodeRef.current.gain.setTargetAtTime(0.0, now, 0.05);
-              setIsBroadcastActive(true);
-          }
-      }
-  }, [isInitialized, initialize, isBroadcastActive, triggerStreamPulse]);
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const savedCal = localStorage.getItem('AuraGroove_Calibration');
@@ -682,7 +698,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (isPlaying && isInitialized) {
-        // #ЗАЧЕМ: ПЛАН №17.21. Реже запускаем чистку на мобильных для экономии Main Thread.
         const interval = setInterval(() => { if (audioContextRef.current) collectExpiredVoices(audioContextRef.current.currentTime); }, isMobile ? 250 : 100);
         return () => clearInterval(interval);
     }
