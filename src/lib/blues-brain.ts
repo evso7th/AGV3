@@ -1,8 +1,8 @@
 /**
- * @fileOverview Blues Brain V89.0 — "Solid Foundation Protocol".
- * #ЗАЧЕМ: Исправление хрипов и заиканий в блюзе.
- * - Отключен Rippling для баса и аккомпанемента (PLAN №3905).
- * - Замена Math.random() на Seeded RNG для стабильности сита.
+ * @fileOverview Blues Brain V89.2 — "Solid Foundation Protocol".
+ * #ЗАЧЕМ: Исправление хрипов и рассинхрона.
+ * - Bar Gating (0.35) для аккомпанемента.
+ * - Sieve (0.8) для очистки пассажей.
  */
 
 import {
@@ -41,7 +41,7 @@ const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
   melancholic: 'dark', dark: 'dark', anxious: 'dark', gloomy: 'dark'
 };
 
-const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const MIDI_NOTE_NAMES = ['C', 'C#', 'Db', 'D', 'Eb', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export interface BluesBrainConfig {
   tempo: number;
@@ -203,8 +203,6 @@ export class BluesBrain {
   }
 
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
-    // Rippling предназначен только для высоких регистров или пэдов.
-    // В блюзе ограничиваем его использование только очень длинными нотами соло.
     if (e.duration < 4.0 || e.type === 'bass') return [e]; 
     
     const rippled: FractalEvent[] = [];
@@ -375,14 +373,15 @@ export class BluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
-        const shouldPlayAccomp = this.random.next() <= 0.65;
+        // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.35 для более редкого вступления в блюзе.
+        const shouldPlayAccomp = this.random.next() <= 0.35;
         if (shouldPlayAccomp) {
-            const useMono = this.random.next() < 0.7; 
+            const useMono = this.random.next() < 0.8; 
 
             this.currentAccompAxioms.forEach((ax, axiomIdx) => {
                 const rawRole = ax.role.toLowerCase(); 
                 const isPiano = rawRole.includes('piano');
-                if (isPiano && this.random.next() > 0.6) return;
+                if (isPiano && this.random.next() > 0.4) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (rawRole.includes('accomp') ? 'accompaniment' : null);
                 if (target && hints[target] && !usedTargetLayers.has(target)) {
@@ -392,7 +391,8 @@ export class BluesBrain {
                         if (useMono && axiomIdx > 0) return false;
                         const tInBar = n.t % TICKS_PER_BAR;
                         const isGolden = [0, 3, 6, 9].includes(tInBar);
-                        if (!isGolden && this.random.next() < 0.5) return false;
+                        // #ЗАЧЕМ: Снижено до 0.8 для фильтрации слабых долей.
+                        if (!isGolden && this.random.next() < 0.8) return false;
                         return true;
                     }).map(n => {
                         const rawNote = resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
@@ -422,7 +422,6 @@ export class BluesBrain {
     if (hints.bass) {
         const hBass = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension) : [];
         const gBass = tension > 0.7 ? this.renderWalkingBass(resChord, epoch) : this.renderRiffBass(resChord, epoch);
-        // #ЗАЧЕМ: Бас в блюзе НЕ дробится (Rippling Off).
         const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues');
         events.push(...finalBass);
     }
@@ -435,12 +434,11 @@ export class BluesBrain {
         }
         if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
         melodyEvents.forEach(e => e.pan = -0.15);
-        // Мелодия дробится только при необходимости.
         events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     }
 
     if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
-        if (this.random.next() <= 0.6) {
+        if (this.random.next() <= 0.4) {
             const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, []);
             if (pResult.events.length > 0) {
                 pResult.events.forEach(e => e.pan = 0.2);
@@ -451,6 +449,8 @@ export class BluesBrain {
     }
 
     if (hints.harmony && !usedTargetLayers.has('harmony')) {
+        // #ЗАЧЕМ: ПЛАН №4521. Принудительный роутинг.
+        instrumentOverrides.harmony = 'guitarChords';
         if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
             this.selectHarmonyInstrument(epoch, tension, false);
             const harmonyEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
@@ -479,7 +479,7 @@ export class BluesBrain {
 
       if (isSoloistBusy) {
           [1.5, 4.5, 7.5, 10.5].forEach(t => {
-              if (this.random.next() < 0.5) return;
+              if (this.random.next() < 0.4) return;
 
               if (calculateMusiNum(epoch + t, 11, this.seed, 10) < (4 + tension * 4)) {
                   intervals.forEach((interval, i) => {
@@ -592,14 +592,14 @@ export class BluesBrain {
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
       
-      const useMono = this.random.next() < 0.7;
+      const useMono = this.random.next() < 0.8;
 
       return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map((n, i) => {
           if (useMono && i > 0) return null; 
           
           const tickInBar = n.t - barOffset;
           const isGolden = [0, 3, 6, 9].includes(tickInBar);
-          if (!isGolden && this.random.next() < 0.5) return null; 
+          if (!isGolden && this.random.next() < 0.8) return null; 
 
           const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
           const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
@@ -619,7 +619,7 @@ export class BluesBrain {
               
               const tickInBar = Math.round(m.time / TICK_TO_BEAT);
               const isGolden = [0, 3, 6, 9].includes(tickInBar);
-              if (!isGolden && this.random.next() < 0.5) return;
+              if (!isGolden && this.random.next() < 0.8) return;
 
               events.push({ 
                   ...m, 
@@ -650,4 +650,3 @@ export class BluesBrain {
   private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }
   private constrainAccompanimentOctave(note: number): number { let n = note; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }
-

@@ -1,8 +1,8 @@
-
 /**
- * @fileOverview Psybient Brain V44.0 — "Linear Exploration Protocol".
- * #ЗАЧЕМ: Исправление бага бесконечных повторов первых тактов.
- * #ЧТО: Внедрение Rolling Ribbon — линейного прохода по всей длине аксиомы.
+ * @fileOverview Psybient Brain V44.2 — "Orchestra Diet Protocol v2".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Bar Gating (0.4).
+ * - Sieve (0.75).
  */
 
 import type {
@@ -218,10 +218,14 @@ export class PsybientBrain {
         if (hints.drums) events.push(...this.renderVariedTranceBeat(epoch, tension));
 
         const totalTrackBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
+        const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
         let accompEvents: FractalEvent[] = [];
-        if (this.random.next() <= 0.65) {
+        // #ЗАЧЕМ: Снижено до 0.4 для редкого вступления.
+        if (this.random.next() <= 0.4) {
+            const useMono = this.random.next() < 0.7; 
+
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
                 const isPiano = role.includes('piano');
@@ -229,7 +233,14 @@ export class PsybientBrain {
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
                 if (target && (hints as any)[target]) {
-                    accompEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar));
+                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
+                    
+                    if (useMono && layer.length > 1) {
+                        const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
+                        accompEvents.push(...rootOnly);
+                    } else {
+                        accompEvents.push(...layer);
+                    }
                 }
             });
         }
@@ -314,12 +325,23 @@ export class PsybientBrain {
         let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch);
         const localBarCount = this.phraseBarCount(mutated);
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => ({
-            type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-            time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.9 : (type === 'melody' ? 1.1 : 0.45),
-            technique: (type === 'melody' ? 'swell' : 'hit') as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing,
-            params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 1.5 }
-        }));
+        
+        const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
+
+        return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
+            const tickInBar = n.t - offset;
+            const isGolden = [0, 3, 6, 9].includes(tickInBar);
+
+            // #ЗАЧЕМ: Снижено до 0.75 для еще более редких нот.
+            if (isAccomp && !isGolden && Math.random() < 0.75) return null;
+
+            return {
+                type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
+                time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.9 : (type === 'melody' ? 1.1 : 0.45),
+                technique: (type === 'melody' ? 'swell' : 'hit') as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing,
+                params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 1.5 }
+            };
+        }).filter(Boolean) as FractalEvent[];
     }
 
     private renderGenerativeBass(chord: GhostChord): FractalEvent[] {

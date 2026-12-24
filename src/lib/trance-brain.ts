@@ -1,8 +1,8 @@
 /**
- * @fileOverview Trance Brain V39.0 — "Orchestra Diet Protocol".
+ * @fileOverview Trance Brain V39.1 — "Orchestra Diet Protocol v2".
  * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Accompaniment Sieve: 50% шанс для нот вне сетки [0, 3, 6, 9].
- * - Pad Mono Strategy: 70% шанс на одну корневую ноту для пэдов.
+ * - Bar Gating (0.4).
+ * - Sieve (0.75).
  */
 
 import type {
@@ -205,8 +205,9 @@ export class TranceBrain {
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
     let accompEvents: FractalEvent[] = [];
-    if (this.rng.next() <= 0.65) {
-        const useMono = this.rng.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
+    // #ЗАЧЕМ: Снижено до 0.4 для редкого вступления.
+    if (this.rng.next() <= 0.4) {
+        const useMono = this.rng.next() < 0.7; 
 
         this.currentAccompAxioms.forEach(ax => {
             const role = ax.role.toLowerCase();
@@ -292,8 +293,8 @@ export class TranceBrain {
         const tickInBar = n.t - offset;
         const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-        // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
-        if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+        // #ЗАЧЕМ: Снижено до 0.75 для еще более редких нот.
+        if (isAccomp && !isGolden && Math.random() < 0.75) return null;
 
         return {
             type, note: this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),

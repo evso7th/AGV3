@@ -1,9 +1,8 @@
-
 /**
- * @fileOverview Ambient Brain V135.2 — "Orchestra Diet Protocol".
+ * @fileOverview Ambient Brain V135.3 — "Orchestra Diet Protocol v2".
  * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Accompaniment Sieve (0.5) для не-золотых долей.
- * - Pad Mono Strategy (0.7) для экономии CPU.
+ * - Accompaniment Sieve (0.75) для не-золотых долей.
+ * - Bar-Level Gating (0.4) для редких вступлений.
  */
 import type {
     FractalEvent,
@@ -194,12 +193,13 @@ export class AmbientBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        if (this.random.next() <= 0.65) {
-            const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
+        // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.4 для более редкого вступления.
+        if (this.random.next() <= 0.4) {
+            const useMono = this.random.next() < 0.7; 
 
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
-                if (role.includes('piano') && this.random.next() > 0.6) return;
+                if (role.includes('piano') && this.random.next() > 0.4) return;
 
                 let target: InstrumentPart = role.includes('piano') ? 'pianoAccompaniment' : 'accompaniment';
                 if (hints[target]) {
@@ -290,8 +290,8 @@ export class AmbientBrain {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-            // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
-            if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+            // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.75 для еще более редких нот.
+            if (isAccomp && !isGolden && Math.random() < 0.75) return null;
 
             return {
                 type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.constrainAccompanimentOctave(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),

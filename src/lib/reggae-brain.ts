@@ -1,8 +1,8 @@
 /**
- * @fileOverview Reggae Brain V42.0 — "Orchestra Diet Protocol".
+ * @fileOverview Reggae Brain V42.2 — "Orchestra Diet Protocol v2".
  * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
- * - Accompaniment Sieve (0.5) для не-золотых долей.
- * - Pad Mono Strategy (0.7) для экономии CPU.
+ * - Bar-Level Gating (0.4) для риддима.
+ * - Sieve (0.75) для очистки скэнка.
  */
 
 import type {
@@ -236,8 +236,9 @@ export class ReggaeBrain {
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
         let accompEvents: FractalEvent[] = [];
-        if (!isSoloistResting) {
-            const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
+        // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.4 для более редкого вступления.
+        if (!isSoloistResting && this.random.next() <= 0.4) {
+            const useMono = this.random.next() < 0.7; 
 
             this.currentAccompAxioms.forEach(ax => {
                 const role = String(ax.role).toLowerCase();
@@ -348,8 +349,8 @@ export class ReggaeBrain {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(Math.round(tickInBar * (12/resolution)));
 
-            // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
-            if (isAccomp && !isGolden && Math.random() < 0.5) return null;
+            // #ЗАЧЕМ: ПЛАН №2.99. Снижено до 0.75 для редких нот.
+            if (isAccomp && !isGolden && Math.random() < 0.75) return null;
 
             return {
                 type, 
@@ -401,7 +402,7 @@ export class ReggaeBrain {
         const root = chord.rootNote + 12;
         const intervals = chord.chordType === 'minor' ? [0, 3, 7, 10] : [0, 4, 7, 11];
         const events: FractalEvent[] = [];
-        const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99.
+        const useMono = this.random.next() < 0.7; 
 
         [3, 9].forEach(t => {
             intervals.forEach((i, idx) => {
