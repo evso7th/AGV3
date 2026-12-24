@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V104.0 — "Mobile Resilience Update".
- * #ЗАЧЕМ: Радикальная стабилизация воспроизведения на мобильных устройствах.
+ * @fileOverview Audio Engine Context V105.0 — "Exclusive Routing & 2s Buffer".
+ * #ЗАЧЕМ: ПЛАН №17.22. Увеличение Lookahead до 2.0с и устранение двойного звучания.
  */
 'use client';
 
@@ -465,7 +465,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         speakerGainNodeRef.current.connect(context.destination);
         
         const recDest = context.createMediaStreamDestination(); 
-        masterGainNodeRef.current.connect(recDest);
+        // #ЗАЧЕМ: Подключение моста ПОСЛЕ лимитера для чистоты звука.
+        masterLimiter.connect(recDest);
         recDestRef.current = recDest;
         broadcastEngineRef.current = new BroadcastEngine(context, recDest.stream);
 
@@ -521,9 +522,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // #ЗАЧЕМ: ПЛАН №17.21. Увеличение Lookahead для мобильных до 1.2с для предотвращения заиканий.
-                const lookahead = isMobile ? 1.2 : (isBackground ? 1.0 : 0.45); 
-                const minTolerance = isMobile ? 0.4 : (isBackground ? 0.25 : 0.10);
+                // #ЗАЧЕМ: ПЛАН №17.22. Увеличение Lookahead для мобильных до 2.0с.
+                const lookahead = isMobile ? 2.0 : (isBackground ? 1.0 : 0.45); 
+                const minTolerance = isMobile ? 0.5 : (isBackground ? 0.25 : 0.10);
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
                 collectExpiredVoices(now);
@@ -576,12 +577,19 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               masterGainNodeRef.current.gain.setTargetAtTime(calibrationGainsRef.current.master, context.currentTime, 0.05); 
           }
           
+          // #ЗАЧЕМ: ПЛАН №17.22. Если мост активен, глушим прямые динамики сразу при старте.
           if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) {
               triggerStreamPulse();
               speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05); 
               broadcastEngineRef.current.start();
               setIsBroadcastActive(true);
-          } else if (broadcastEngineRef.current) broadcastEngineRef.current.poke();
+          } else if (broadcastEngineRef.current) {
+              broadcastEngineRef.current.poke();
+              if (broadcastEngineRef.current.isActive()) {
+                  speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05);
+                  setIsBroadcastActive(true);
+              }
+          }
 
           stopAllSounds(); nextBarTimeRef.current = 0; workerRef.current.postMessage({ command: 'start' }); 
       } else { 
