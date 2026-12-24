@@ -1,6 +1,7 @@
+
 /**
- * @fileOverview UI AuraGroove V17.7.0 — "Legal Sovereignty Edition".
- * #ЗАЧЕМ: Замена кнопки спектрума на вызов лицензионного соглашения.
+ * @fileOverview UI AuraGroove V17.7.1 — "Diagnostic Sovereignty Edition".
+ * #ЗАЧЕМ: Кнопка динамика теперь отключает генерацию в канале, помогая найти источник перегруза.
  */
 'use client';
 
@@ -849,7 +850,6 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                         </div>
 
                         <div className="flex gap-1 items-center">
-                            {/* #ЗАЧЕМ: Замена SpectrumAnalyzer на License Modal */}
                             <Dialog open={isLicenseOpen} onOpenChange={setIsLicenseOpen}>
                                 <DialogTrigger asChild>
                                     <Button variant="outline" size="icon" style={outlineStyle} className="h-10 w-10">
@@ -985,7 +985,13 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                                     ? (props.textureSettings?.[ch.key as keyof TextureSettings]?.volume ?? 0.5) 
                                     : (props.instrumentSettings?.[ch.key as keyof InstrumentSettings]?.volume ?? 0.5)));
                         
-                        const isMuted = vol === 0;
+                        const isChannelDisabled = ch.key === 'master' 
+                            ? vol === 0
+                            : (ch.key === 'drums' 
+                                ? !props.drumSettings.enabled 
+                                : (['sparkles', 'sfx'].includes(ch.key) 
+                                    ? !props.textureSettings[ch.key as keyof TextureSettings].enabled 
+                                    : !props.instrumentSettings[ch.key as keyof InstrumentSettings].enabled));
 
                         return (
                             <div key={ch.key} className="flex flex-col items-center gap-4 flex-1 h-full group">
@@ -998,12 +1004,12 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                                     )}>
                                         {ch.label}
                                     </span>
-                                    {/* Mute Addition Icon */}
+                                    {/* #ЗАЧЕМ: Кнопка теперь управляет не только звуком, но и генерацией */}
                                     <button 
-                                        onClick={() => props.handleVolumeChange(ch.key as any, isMuted ? 0.1 : 0)}
+                                        onClick={() => props.handleToggleLayer(ch.key)}
                                         className={cn(
                                             "transition-all active:scale-90",
-                                            isMuted ? "text-red-500" : (ch.key === 'master' ? "text-primary" : "text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary")
+                                            isChannelDisabled ? "text-red-500" : (ch.key === 'master' ? "text-primary" : "text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary")
                                         )}
                                     >
                                         <VolumeX className="h-3.5 w-3.5" />

@@ -1,3 +1,4 @@
+
 import type { FractalEvent, Mood, Genre, InstrumentPart, InstrumentHints, GhostChord, SuiteDNA, NavigationInfo, MusicBlueprint, Technique } from '@/types/music';
 import { BlueprintNavigator } from './blueprint-navigator';
 import { getBlueprint } from './blueprints';
@@ -59,9 +60,8 @@ interface EngineConfig {
 }
 
 /**
- * @fileOverview Fractal Music Engine V50.8 — "Safety Lottery Protocol".
- * #ЗАЧЕМ: Устранение тишины при старте.
- * #ЧТО: Бас или Ударные теперь гарантированно активируются на Bar 0.
+ * @fileOverview Fractal Music Engine V50.9 — "Orchestra Sieve Protocol".
+ * #ЗАЧЕМ: Реализация возможности полного отключения генерации слоев.
  */
 export class FractalMusicEngine {
   public config: EngineConfig;
@@ -125,8 +125,6 @@ export class FractalMusicEngine {
     const pool: InstrumentPart[] = ['bass', 'melody', 'accompaniment', 'drums', 'harmony', 'sparkles', 'sfx', 'pianoAccompaniment'];
     const shuffled = this.random.shuffle(pool);
 
-    // #ЗАЧЕМ: ПЛАН №1005. Гарантия звука на Bar 0.
-    // Принудительно ставим Бас или Ударные (или оба) в начало очереди.
     const loudParts: InstrumentPart[] = ['bass', 'drums'];
     const firstLoud = shuffled.find(p => loudParts.includes(p))!;
     const otherLoud = loudParts.find(p => p !== firstLoud)!;
@@ -159,12 +157,11 @@ export class FractalMusicEngine {
     this.navigator = new BlueprintNavigator(this.blueprint, this.config.seed, this.config.genre, this.config.mood, this.config.introBars, this.suiteDNA.soloPlanMap);
 
     const axioms = this.config.cloudAxioms || [];
-    const anchor = this.config.activeAnchorId;
+    const anchor = this.activeAnchorId;
     const useH = this.config.useHeritage;
     const axiomHistory = this.config.sessionAxiomHistory || [];
     const selectedIds = this.config.selectedCompositionIds;
 
-    // Сброс всех мозгов
     this.bluesBrain = null; this.cyberBluesBrain = null; this.ambientBrain = null; 
     this.tranceBrain = null; this.psybientBrain = null; this.reggaeBrain = null; this.foundryBrain = null;
 
@@ -190,7 +187,7 @@ export class FractalMusicEngine {
         this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     } else {
         this.ambientBrain = new AmbientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
-        this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
+        this.this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     }
 
     this.config.tempo = this.suiteDNA.baseTempo;
@@ -266,10 +263,16 @@ export class FractalMusicEngine {
 
     Object.keys(activeLayers).forEach(layer => {
         const part = layer as InstrumentPart;
-        
         if (isProhibitedGenre && (part === 'sparkles' || part === 'sfx')) return;
 
-        if (activeLayers[part] && !this.activatedParts.has(part)) {
+        // Check if generation is enabled for this part
+        const isPartEnabled = (part === 'drums') 
+            ? this.config.drumSettings?.enabled 
+            : (['sparkles', 'sfx'].includes(part) 
+                ? (this.config.textureSettings as any)[part]?.enabled 
+                : (this.config.instrumentSettings as any)[part]?.enabled);
+
+        if (isPartEnabled !== false && activeLayers[part] && !this.activatedParts.has(part)) {
             let shouldActivate = false;
 
             if (isIntro && this.lotterySchedule.has(part)) {
@@ -310,8 +313,17 @@ export class FractalMusicEngine {
     this.activatedParts.forEach(part => {
         const isTransition = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
         if ((navInfo.currentPart.layers as any)[part] || isTransition) {
-            const rawHint = this.activeTimbres[part] || 'synth';
-            instrumentHints[part] = resolveSemanticTimbre(rawHint, tension, part, this.config.genre);
+            // ALSO CHECK ENABLED HERE for consistent generation control
+            const isPartEnabled = (part === 'drums') 
+                ? this.config.drumSettings?.enabled 
+                : (['sparkles', 'sfx'].includes(part) 
+                    ? (this.config.textureSettings as any)[part]?.enabled 
+                    : (this.config.instrumentSettings as any)[part]?.enabled);
+
+            if (isPartEnabled !== false) {
+                const rawHint = this.activeTimbres[part] || 'synth';
+                instrumentHints[part] = resolveSemanticTimbre(rawHint, tension, part, this.config.genre);
+            }
         }
     });
 

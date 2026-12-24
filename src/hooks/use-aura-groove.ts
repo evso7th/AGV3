@@ -1,6 +1,7 @@
+
 /**
- * @fileOverview Music Control Hook V40.9 — "Auto-Pause Prevention".
- * #ЗАЧЕМ: Устранение непроизвольных остановок при переходе между треками.
+ * @fileOverview Music Control Hook V41.0 — "Generation Sovereignty".
+ * #ЗАЧЕМ: Реализация возможности отключения генерации в отдельных каналах.
  */
 'use client';
 
@@ -53,6 +54,7 @@ export interface AuraGrooveProps {
   handleStartAlbumMode: () => void;
   handleToggleBroadcast: () => void;
   handleSaveMasterpiece: () => void;
+  handleToggleLayer: (part: string) => void;
   drumSettings: DrumSettings;
   setDrumSettings: React.Dispatch<React.SetStateAction<DrumSettings>>;
   instrumentSettings: InstrumentSettings;
@@ -153,11 +155,11 @@ export const useAuraGroove = (): AuraGrooveProps => {
   
   const [drumSettings, setDrumSettings] = useState<DrumSettings>({ pattern: 'composer', volume: 0.5, kickVolume: 1.0, enabled: true });
   const [instrumentSettings, setInstrumentSettings] = useState<InstrumentSettings>({
-    bass: { name: "bass_jazz_warm" as any, volume: 0.5, technique: 'walking' as any },
-    melody: { name: "blackAcoustic" as any, volume: 0.5 },
-    accompaniment: { name: "organ_soft_jazz" as any, volume: 0.5 },
-    harmony: { name: "guitarChords", volume: 0.5 }, 
-    pianoAccompaniment: { name: "piano", volume: 0.5 },
+    bass: { name: "bass_jazz_warm" as any, volume: 0.5, technique: 'walking' as any, enabled: true },
+    melody: { name: "blackAcoustic" as any, volume: 0.5, enabled: true },
+    accompaniment: { name: "organ_soft_jazz" as any, volume: 0.5, enabled: true },
+    harmony: { name: "guitarChords", volume: 0.5, enabled: true }, 
+    pianoAccompaniment: { name: "piano", volume: 0.5, enabled: true },
   });
   const [textureSettings, setTextureSettings] = useState<TextureSettings>({
       sparkles: { enabled: true, volume: 0.65 }, 
@@ -260,11 +262,13 @@ export const useAuraGroove = (): AuraGrooveProps => {
 
   const applyCurrentMixToEngine = useCallback(() => {
       setVolume('master', calibrationGains.master);
-      setVolume('bass', instrumentSettings.bass.volume);
-      setVolume('melody', instrumentSettings.melody.volume);
-      setVolume('accompaniment', instrumentSettings.accompaniment.volume);
-      setVolume('pianoAccompaniment', instrumentSettings.pianoAccompaniment.volume);
-      setVolume('harmony', instrumentSettings.harmony.volume);
+      
+      const parts = ['bass', 'melody', 'accompaniment', 'pianoAccompaniment', 'harmony'];
+      parts.forEach(part => {
+          const s = (instrumentSettings as any)[part];
+          setVolume(part, s.enabled ? s.volume : 0);
+      });
+
       setVolume('sparkles', textureSettings.sparkles.enabled ? textureSettings.sparkles.volume : 0);
       setVolume('sfx', textureSettings.sfx.enabled ? textureSettings.sfx.volume : 0);
       setVolume('drums', drumSettings.enabled ? drumSettings.volume : 0);
@@ -326,7 +330,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
         return next;
     });
     setActiveMixerPresetId(newPreset.id);
-    localStorage.setItem(ACTIVE_MIXER_ID_KEY, newPreset.id);
+    localStorage.setItem(ACTIVE_MIXER_ID_KEY, id);
     toast({ title: "Mixer Preset Saved" });
   }, [instrumentSettings, textureSettings, drumSettings, calibrationGains.master, toast]);
 
@@ -503,7 +507,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
     if (isInitialized) {
         updateSettings({
           bpm, score, genre, instrumentSettings,
-          drumSettings: { ...drumSettings, enabled: drumSettings.pattern !== 'none' },
+          drumSettings: { ...drumSettings, enabled: drumSettings.pattern !== 'none' && drumSettings.enabled },
           textureSettings: {
               sparkles: { enabled: textureSettings.sparkles.enabled, volume: textureSettings.sparkles.volume },
               sfx: { enabled: textureSettings.sfx.enabled, volume: textureSettings.sfx.volume },
@@ -719,6 +723,36 @@ export const useAuraGroove = (): AuraGrooveProps => {
     toast({ title: t('toast_queue_cleared' as any) });
   }, [toast, t, stopAllSounds]);
 
+  const handleToggleLayer = useCallback((part: string) => {
+    if (part === 'master') {
+        const isMuted = calibrationGains.master === 0;
+        setCalibrationGain('master', isMuted ? 0.75 : 0);
+        return;
+    }
+
+    if (part === 'drums') {
+        setDrumSettings(prev => {
+            const next = !prev.enabled;
+            setVolume('drums', next ? prev.volume : 0);
+            return { ...prev, enabled: next };
+        });
+    } else if (part === 'sparkles' || part === 'sfx') {
+        setTextureSettings(prev => {
+            const current = (prev as any)[part];
+            const next = !current.enabled;
+            setVolume(part, next ? current.volume : 0);
+            return { ...prev, [part]: { ...current, enabled: next } };
+        });
+    } else {
+        setInstrumentSettings(prev => {
+            const current = (prev as any)[part];
+            const next = !current.enabled;
+            setVolume(part, next ? current.volume : 0);
+            return { ...prev, [part]: { ...current, enabled: next } };
+        });
+    }
+  }, [calibrationGains.master, setCalibrationGain, setVolume]);
+
   const useMelodyV2 = true;
   const toggleMelodyEngine = () => {};
 
@@ -750,6 +784,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
             saveMasterpiece(db, { seed: currentSeed, mood, genre, density, bpm, instrumentSettings }); 
         } 
     },
+    handleToggleLayer,
     drumSettings, setDrumSettings, instrumentSettings, 
     setInstrumentSettings: (part: any, name: any) => { setInstrumentSettings(prev => ({ ...prev, [part]: { ...prev[part as keyof typeof prev], name } })); setInstrument(part as any, name as any); },
     handleBassTechniqueChange: () => {}, handleVolumeChange,
@@ -809,6 +844,6 @@ export const useAuraGroove = (): AuraGrooveProps => {
       savedRoutes, isShuffle, activeRouteItemId, loadRoute, clearRoute, currentBar, totalBars, currentTrackName, tension, eqPresets, activeEqPresetId, 
       saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, mixerPresets, activeMixerPresetId, saveMixerPreset,
       updateActiveMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
-      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, setEngineTextureSettings, applyCurrentMixToEngine
+      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, setEngineTextureSettings, applyCurrentMixToEngine, handleToggleLayer
   ]);
 };

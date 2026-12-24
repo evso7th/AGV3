@@ -127,22 +127,27 @@ export type InstrumentSettings = {
       name: BassInstrument;
       volume: number;
       technique: BassTechnique;
+      enabled: boolean;
   };
   melody: {
       name: MelodyInstrument;
       volume: number;
+      enabled: boolean;
   };
   accompaniment: {
       name: AccompanimentInstrument;
       volume: number;
+      enabled: boolean;
   };
   harmony: {
       name: 'piano' | 'guitarChords' | 'yamahaChords' | 'flute' | 'violin' | 'none';
       volume: number;
+      enabled: boolean;
   };
    pianoAccompaniment: {
     name: 'piano';
     volume: number;
+    enabled: boolean;
   };
 };
 
