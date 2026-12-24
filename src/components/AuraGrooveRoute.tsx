@@ -58,7 +58,6 @@ import {
   arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
   useSortable,
 } from '@dnd-kit/sortable';
 
@@ -504,6 +503,7 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                             <span>AURAGROOVE</span>
                             <span>INFINITE TAKE</span>
                             <span>ORCHESTRA</span>
+                            {isMobile && <span className="text-[7px] font-black tracking-[0.1em] opacity-80 mt-1">mobile mode active</span>}
                         </button>
                     </div>
 
