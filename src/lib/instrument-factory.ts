@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V31.2 — "Resilience Standard".
- * #ЗАЧЕМ: Защита от краха при получении невалидных музыкальных данных (NaN/Infinity).
+ * @fileOverview Instrument Factory V32.0 — "Unity Resilience Standard".
+ * #ЗАЧЕМ: Устранение цифрового запирания микса и защита от невалидных данных.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -34,7 +34,7 @@ let globalVoiceLimit = 128;
 const MAX_MELODY_VOICES = 32;
 
 const STEAL_FADE_SEC = 0.25; 
-const TEXTURE_SEED = 0x9E3779B9;
+const TEXT_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
 const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
@@ -117,12 +117,22 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
 export const hardKill = (v: VoiceRecord) => {
   if (!v || v.hardKilled) return;
   v.hardKilled = true;
+  
+  // 1. Break all parameter links
   if (v.paramLinks) {
-    for (const link of v.paramLinks) { try { link.src.disconnect(link.param); } catch (e) {} }
+    for (const link of v.paramLinks) { 
+        try { link.src.disconnect(link.param); } catch (e) {} 
+    }
   }
+  
+  // 2. Break all node links
   if (v.nodeLinks) {
-    for (const link of v.nodeLinks) { try { link.src.disconnect(link.dest); } catch (e) {} }
+    for (const link of v.nodeLinks) { 
+        try { link.src.disconnect(link.dest); } catch (e) {} 
+    }
   }
+  
+  // 3. Stop and disconnect all nodes
   if (v.nodes) {
     for (const n of v.nodes) {
       try {
@@ -134,10 +144,14 @@ export const hardKill = (v: VoiceRecord) => {
       } catch (e) {}
     }
   }
+  
   v.nodes = []; v.paramLinks = []; v.nodeLinks = [];
-  v.voiceState = null as any; v.instrumentId = '';
+  v.voiceState = null as any; 
+  v.instrumentId = '';
   v.disposed = true;
-  fadingVoices.delete(v); globalActiveVoices.delete(v);
+  
+  fadingVoices.delete(v); 
+  globalActiveVoices.delete(v);
 };
 
 export const setGlobalVoiceLimit = (limit: number) => {
@@ -157,20 +171,29 @@ export const globalPurge = () => {
 
 export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
   if (!voiceRecord || voiceRecord.disposed) return;
-  if (immediate || !voiceRecord.voiceState?.node || !voiceRecord.ctx || voiceRecord.ctx.state === 'closed') { 
+  
+  const ctx = voiceRecord.ctx;
+  if (immediate || !voiceRecord.voiceState?.node || !ctx || ctx.state === 'closed') { 
     hardKill(voiceRecord); return; 
   }
+
   voiceRecord.disposed = true;
   globalActiveVoices.delete(voiceRecord);
+
   const gain = voiceRecord.voiceState.node;
-  const t = voiceRecord.ctx.currentTime;
+  const t = ctx.currentTime;
   const stopAt = t + STEAL_FADE_SEC;
+
   try {
     const cur = gain.gain.value;
     gain.gain.cancelScheduledValues(t);
     gain.gain.setValueAtTime(cur, t);
-    gain.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-  } catch (e) { hardKill(voiceRecord); return; }
+    // #ЗАЧЕМ: Линейный спад до нуля безопаснее экспоненциального при риске NaN.
+    gain.gain.linearRampToValueAtTime(0, stopAt);
+  } catch (e) { 
+    hardKill(voiceRecord); return; 
+  }
+
   if (voiceRecord.nodes) {
     for (const n of voiceRecord.nodes) {
       if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
@@ -183,20 +206,29 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  for (const v of fadingVoices) if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
-  for (const voice of globalActiveVoices) if (voice.expirationTime <= audioCtxTime || voice.disposed) deepCleanup(voice, true);
+  for (const v of fadingVoices) {
+      if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
+  }
+  for (const voice of globalActiveVoices) {
+      // #ЗАЧЕМ: Очистка "зависших" голосов (NaN expiration)
+      const isExpired = isFinite(voice.expirationTime) ? voice.expirationTime <= audioCtxTime : true;
+      if (isExpired || voice.disposed) deepCleanup(voice, true);
+  }
 };
 
 export const enforceVoiceLimit = () => {
   if (globalActiveVoices.size <= globalVoiceLimit) return;
   const allLive = Array.from(globalActiveVoices).filter(v => !v.disposed);
+  
   const melodies = allLive.filter(v => v.role === 'melody');
   const others = allLive.filter(v => v.role !== 'melody');
+  
   if (melodies.length > MAX_MELODY_VOICES) {
     const toKill = melodies.length - MAX_MELODY_VOICES;
     melodies.sort((a, b) => (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0));
     for (let i = 0; i < toKill; i++) deepCleanup(melodies[i]);
   }
+  
   const remainingGlobalLimit = Math.max(32, globalVoiceLimit - melodies.length);
   if (others.length > remainingGlobalLimit) {
       const toKill = others.length - remainingGlobalLimit;
@@ -214,26 +246,35 @@ export const enforceVoiceLimit = () => {
 
 const resolveBaseCutoff = (p: any): number => {
     if (typeof p?.lpf === 'number') return p.lpf;
-    return p?.lpf?.cutoff ?? p?.filter?.cutoff ?? 2000;
+    const v = p?.lpf?.cutoff ?? p?.filter?.cutoff ?? 2000;
+    return isFinite(v) ? v : 2000;
 };
 
-const resolveQ = (p: any): number => p?.lpf?.q ?? p?.filter?.q ?? 0.7;
+const resolveQ = (p: any): number => {
+    const v = p?.lpf?.q ?? p?.filter?.q ?? 0.7;
+    return isFinite(v) ? v : 0.7;
+};
 
 const createIndependentVoice = (
   ctx: AudioContext, type: string, preset: any, output: AudioNode, midi: number, when: number, velocity: number, duration: number, instrumentId: string, sharedDelayNode: AudioNode | null = null, eventParams: any = null, tempo: number = 72, role: string | null = null, extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
-  // #ЗАЧЕМ: ПЛАН №4001. Защита от невалидных MIDI.
+  // #ЗАЧЕМ: ПЛАН №4001. Тотальная защита от невалидных параметров.
   if (!isFinite(midi) || isNaN(midi)) return null;
+  if (!isFinite(when) || !isFinite(duration) || !isFinite(velocity)) return null;
 
   enforceVoiceLimit();
+  
   const f0 = midiToHz(midi);
-  const p = preset; const a = p.adsr || p;
+  const p = preset || {}; 
+  const a = p.adsr || p;
+  
   let adsr = {
     a: isFinite(eventParams?.attack) ? eventParams.attack : (isFinite(a.a) ? a.a : (isFinite(a.attack) ? a.attack : 0.01)),
     d: isFinite(eventParams?.decay) ? eventParams.decay : (isFinite(a.d) ? a.d : (isFinite(a.decay) ? a.decay : 0.1)),
     s: isFinite(eventParams?.sustain) ? eventParams.sustain : (isFinite(a.s) ? a.s : (isFinite(a.sustain) ? a.sustain : 0.7)),
     r: isFinite(eventParams?.release) ? eventParams.release : (isFinite(a.r) ? a.r : (isFinite(a.release) ? a.release : 0.3))
   };
+  
   const now = Math.max(when, ctx.currentTime);
   const rand = extras?.rand ?? Math.random; 
   const balanceKey = (normalizeRole(role) ?? type);
@@ -244,19 +285,25 @@ const createIndependentVoice = (
   let activeDur = duration;
   let releaseTime = adsr.r;
   let releaseTau = Math.max(releaseTime / 3, 0.02);
-  if (isMelody) { activeDur = Math.min(duration, 3.0); releaseTime = 1.2; releaseTau = 0.4; }
+  
+  if (isMelody) { 
+      activeDur = Math.min(duration, 3.0); 
+      releaseTime = 1.2; 
+      releaseTau = 0.4; 
+  }
 
   const attackTime = clamp(Math.min(adsr.a, activeDur * 0.4), type === 'bass' ? 0.005 : 0.001, 8);
   const decayTau = Math.max(adsr.d / 3, 0.001);
   const noteOffTime = now + Math.max(activeDur, attackTime + 0.002);
   const releaseStart = Math.max(noteOffTime, now + attackTime + 0.002);
 
-  const capTable = globalActiveVoices.size > 100 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
+  const capTable = globalActiveVoices.size > 80 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
   const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, capTable[type] ?? 4.0) : releaseTime;
   const expirationTime = releaseStart + releaseTau * 5 + 0.1;
 
   const roleMult = (MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0;
-  const level = clamp(velocity * 0.45 * roleMult, 0, 1.5);
+  // #ЗАЧЕМ: Снижение базового уровня для Headroom.
+  const level = clamp(velocity * 0.25 * roleMult, 0, 1.5);
 
   const voiceGain = ctx.createGain();
   const nodes: AudioNode[] = [voiceGain];
@@ -333,7 +380,10 @@ const createIndependentVoice = (
   }
   
   filter.frequency.value = clamp(finalCutoff, 60, 16000);
-  if (extras?.lfoBus) { extras.lfoBus.connect(filter.frequency); paramLinks.push({ src: extras.lfoBus, param: filter.frequency }); }
+  if (extras?.lfoBus) { 
+      extras.lfoBus.connect(filter.frequency); 
+      paramLinks.push({ src: extras.lfoBus, param: filter.frequency }); 
+  }
 
   chainHead.connect(filter);
   chainHead = filter;
@@ -433,7 +483,6 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     get preset() { return currentPreset; },
     noteOn: (midi, when = ctx.currentTime, velocity = 1.0, duration = 1.0, params = null) => {
       if (destroyed || !ctx || ctx.state === 'closed') return;
-      // #ЗАЧЕМ: Ранняя отсечка NaN.
       if (!isFinite(midi) || isNaN(midi)) return;
       const noteSeed = hash32(instSeed, noteCounter++, midi, params?.tick ?? 0);
       createIndependentVoice(ctx, type, currentPreset, instrumentGain, midi, when, velocity, duration,

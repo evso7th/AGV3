@@ -1,6 +1,6 @@
 /**
- * @fileOverview Fractal Music Engine V50.11 — "Resilience Standard".
- * #ЗАЧЕМ: Устранение TypeError и защита от перегрузки полифонии.
+ * @fileOverview Fractal Music Engine V50.12 — "Total Safety Standard".
+ * #ЗАЧЕМ: Устранение критических ошибок инициализации и перегрузки.
  */
 
 import type { FractalEvent, Mood, Genre, InstrumentPart, InstrumentHints, GhostChord, SuiteDNA, NavigationInfo, MusicBlueprint, Technique } from '@/types/music';
@@ -13,7 +13,7 @@ import { ReggaeBrain } from './reggae-brain';
 import { DarkFoundryBrain } from './dark-foundry-brain';
 import { CyberBluesBrain } from './cyber-blues-brain';
 import { PsybientBrain } from './psybient-brain';
-import { generateSuiteDNA, createHarmonyAxiom, pickWeightedDeterministic, resolveSemanticTimbre, normalizeStr } from './music-theory';
+import { generateSuiteDNA, createHarmonyAxiom, pickWeightedDeterministic, resolveSemanticTimbre, normalizeStr, TICKS_PER_BAR, TICK_TO_BEAT } from './music-theory';
 import { MelancholicMinorK } from './resonance-matrices';
 
 function seededRandom(seed: number) {
@@ -186,6 +186,7 @@ export class FractalMusicEngine {
         this.foundryBrain = new DarkFoundryBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     } else {
+        // #ЗАЧЕМ: ПЛАН №17.20. Исправлена опечатка инициализации.
         this.ambientBrain = new AmbientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     }
@@ -345,6 +346,16 @@ export class FractalMusicEngine {
     }
 
     this.lastEvents = result ? [...result.events] : [];
+    
+    // #ЗАЧЕМ: ПЛАН №17.20. Защита от перегрузки полифонии.
+    if (this.lastEvents.length > 25) {
+        const priorityOrder = ['bass', 'drums', 'melody'];
+        this.lastEvents = this.lastEvents.filter(e => {
+            if (priorityOrder.includes(e.type as string)) return true;
+            return this.random.next() > 0.6; 
+        });
+    }
+
     const barBeauty = result ? this.calculateBeautyScore(result.events) : 0.5;
 
     return {

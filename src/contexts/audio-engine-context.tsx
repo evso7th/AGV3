@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V101.0 — "Unity Calibration Standard".
- * #ЗАЧЕМ: Выравнивание всех преампов тональных инструментов.
+ * @fileOverview Audio Engine Context V102.0 — "Headroom & Performance Standard".
+ * #ЗАЧЕМ: Устранение запирания микса через нормализацию преампов.
  */
 'use client';
 
@@ -237,7 +237,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
       blackGuitarSamplerRef.current?.setPreampGain(acousticBase);
       telecasterSamplerRef.current?.setPreampGain(electricBase);
-      // #ЗАЧЕМ: Уравниваем Dark Telecaster с остальными.
       darkTelecasterSamplerRef.current?.setPreampGain(electricBase); 
       iCs80SamplerRef.current?.setPreampGain(defaults.cs80 * (gains.cs80 || defaults.cs80));
       
@@ -506,8 +505,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                const lookahead = isBackground ? 3.5 : 2.0; 
-                const minTolerance = isBackground ? 0.50 : 0.25;
+                // #ЗАЧЕМ: ПЛАН №17.20. Оптимизация задержки старта.
+                const lookahead = isBackground ? 1.0 : 0.45; 
+                const minTolerance = isBackground ? 0.25 : 0.10;
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
                 collectExpiredVoices(now);
@@ -518,7 +518,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 stopAllSounds(); 
                 
                 if (isDeep) {
-                    console.log('%c[AudioEngine] Maintenance: Executing Deep Purge (10th Track cycle)', 'color: #ef4444; font-weight: bold;');
                     globalPurge(); 
                 }
                 
@@ -579,7 +578,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
           if (masterGainNodeRef.current) {
               masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime);
-              masterGainNodeRef.current.gain.setTargetAtTime(0.0, context.currentTime, 0.01); 
+              // #ЗАЧЕМ: Мгновенное глушение при паузе.
+              masterGainNodeRef.current.gain.setValueAtTime(0, context.currentTime); 
           }
           workerRef.current.postMessage({ command: 'stop' }); stopAllSounds(); 
 
@@ -643,18 +643,12 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       }
   }, [isInitialized, initialize, isBroadcastActive, triggerStreamPulse]);
 
-  // #ЗАЧЕМ: Загрузка лимита из localStorage и адаптивный дефолт (ПК=256, моб=64).
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    
-    // 1. Загрузка калибровки
     const savedCal = localStorage.getItem('AuraGroove_Calibration');
     if (savedCal) { try { setCalibrationGains(JSON.parse(savedCal)); } catch(e) {} }
-
-    // 2. Загрузка лимита голосов
     const savedLimit = localStorage.getItem(VOICE_LIMIT_KEY);
     let finalLimit = 64;
-    
     if (savedLimit) {
         const val = parseInt(savedLimit);
         if (isFinite(val)) finalLimit = val;
@@ -662,7 +656,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
         finalLimit = isMobile ? 64 : 256;
     }
-    
     setVoiceLimitState(finalLimit);
     voiceLimitRef.current = finalLimit;
     setGlobalVoiceLimit(finalLimit);
@@ -678,9 +671,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   useEffect(() => {
     return () => {
         if (workerRef.current) workerRef.current.terminate();
-        [drumMachineRef, foundryDrumMachineRef, blackGuitarSamplerRef, telecasterSamplerRef, darkTelecasterSamplerRef, iCs80SamplerRef, accompanimentManagerV2Ref, melodyManagerV2Ref, bassManagerV2Ref, harmonyManagerRef, pianoAccompanimentManagerRef, sparklePlayerRef, sfxSynthManagerRef].forEach(ref => {
-          if (ref.current && (ref.current as any).dispose) (ref.current as any).dispose();
-        });
         globalPurge(); 
         if (audioContextRef.current) { audioContextRef.current.close().catch(() => {}); audioContextRef.current = null; }
         backgroundMediaService.disable(); backgroundMediaService.releaseWakeLock();

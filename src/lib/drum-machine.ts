@@ -2,8 +2,8 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V7.8 — "Tube Percussion Expansion".
- * #ЗАЧЕМ: Добавление новой библиотеки "трубок" (PVC, Metal, Glass) в арсенал.
+ * @fileOverview Drum Machine V7.9 — "Gain Normalization Standard".
+ * #ЗАЧЕМ: Устранение цифрового запирания микса через снижение преампа.
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -64,7 +64,6 @@ const DRUM_SAMPLES: Record<string, string> = {
     'perc-014': '/assets/drums/perc-014.ogg',
     'perc-015': '/assets/drums/perc-015.ogg',
 
-    // #ЗАЧЕМ: Расширение Tube Percussion
     'tube-001': '/assets/music/tube/102540__sandyrb__tube-pop.ogg',
     'tube-002': '/assets/music/tube/15876__jonathanjansen__cardboard-tube-2.ogg',
     'tube-003': '/assets/music/tube/222447__speedenza__metal-tube-1-small.ogg',
@@ -86,7 +85,6 @@ const DRUM_SAMPLES: Record<string, string> = {
     'Sonor_Classix_Low_Tom': '/assets/drums/Sonor_Classix_Low_Tom.ogg',
     'Sonor_Classix_Mid_Tom': '/assets/drums/Sonor_Classix_Mid_Tom.ogg',
     
-    // VARIETY KICKS
     'drum_kick_reverb': '/assets/drums/kick/90243__djkanis__reverb-kick.ogg',
     'drum_kick_pd20': '/assets/drums/kick/494424__akustika__pd-kick-20.ogg',
     'drum_kick_pd23': '/assets/drums/kick/494427__akustika__pd-kick-23.ogg',
@@ -177,7 +175,8 @@ export class DrumMachine {
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 1.9;
+        // #ЗАЧЕМ: Снижено с 1.9 для Headroom.
+        this.preamp.gain.value = 0.8;
         this.preamp.connect(destination);
     }
 
