@@ -5,18 +5,11 @@ import { Providers } from '@/components/Providers';
 
 /**
  * #ЗАЧЕМ: Корневой лейаут AuraGroove.
- * #ЧТО: ПЛАН №2205 — Временно отключена поддержка PWA (манифест и Apple Web App).
+ * #ЧТО: Блокировка ориентации и оптимизация вьюпорта.
  */
 export const metadata: Metadata = {
   title: 'AuraGroove',
   description: 'AI-powered ambient music generator',
-  /* manifest: '/manifest.json', // Временно отключено */
-  /* appleWebApp: {
-    capable: true,
-    statusBarStyle: 'black-translucent',
-    title: 'AuraGroove',
-    startupImage: '/assets/icons/icon_512.png',
-  }, */
   formatDetection: {
     telephone: false,
   },
@@ -28,6 +21,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({
@@ -41,8 +35,12 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap" rel="stylesheet" />
+        {/* Force portrait for mobile in pwa mode if supported */}
+        <meta name="screen-orientation" content="portrait" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
-      <body className="font-body antialiased bg-background text-foreground">
+      <body className="font-body antialiased bg-background text-foreground overflow-x-hidden">
         <Providers>
           {children}
         </Providers>

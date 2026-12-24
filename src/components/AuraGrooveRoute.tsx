@@ -1,7 +1,6 @@
-
 /**
- * @fileOverview UI AuraGroove V17.7.1 — "Diagnostic Sovereignty Edition".
- * #ЗАЧЕМ: Кнопка динамика теперь отключает генерацию в канале, помогая найти источник перегруза.
+ * @fileOverview UI AuraGroove V17.8 — "Mobile Stability & Orientation Lock".
+ * #ЗАЧЕМ: Блокировка ориентации и оптимизация рендеринга.
  */
 'use client';
 
@@ -298,7 +297,7 @@ function SortableRouteItem({ id, ...props }: any) {
 
     return (
         <div ref={setNodeRef} style={style}>
-            <SimpleRouteItem 
+            <SortableRouteItemContent 
                 {...props} 
                 dragAttributes={attributes} 
                 dragListeners={listeners}
@@ -306,6 +305,11 @@ function SortableRouteItem({ id, ...props }: any) {
             />
         </div>
     );
+}
+
+// Wrapper for sortable item content
+function SortableRouteItemContent(props: any) {
+    return <SimpleRouteItem {...props} />;
 }
 
 export function AuraGrooveRoute(props: AuraGrooveProps) {
@@ -330,6 +334,21 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
     // --- ONBOARDING TIPS STATE ---
     const [isTipsOpen, setIsTipsOpen] = useState(false);
     const [hideTipsPermanently, setHideTipsPermanently] = useState(false);
+
+    // #ЗАЧЕМ: Блокировка поворота экрана при монтировании.
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const lockOrientation = async () => {
+            try {
+                if (window.screen && window.screen.orientation && (window.screen.orientation as any).lock) {
+                    await (window.screen.orientation as any).lock('portrait');
+                }
+            } catch (e) {
+                // Провал блокировки ориентации обычно случается если не было жеста или не поддерживается.
+            }
+        };
+        lockOrientation();
+    }, []);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;

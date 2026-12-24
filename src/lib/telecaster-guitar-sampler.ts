@@ -6,9 +6,11 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V6.4 — "Leak Resilience".
- * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
+ * @fileOverview Сэмплер Telecaster V6.5 — "Mobile Fast Path".
+ * #ЗАЧЕМ: Устранение хрипов на мобильных через агрессивный Voice Stealing и прямой маппинг.
  */
+
+const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 type SamplerInstrument = {
     buffers: Map<number, AudioBuffer>;
@@ -41,7 +43,7 @@ export class TelecasterGuitarSampler {
 
         this.saturation = this.audioContext.createWaveShaper();
         this.saturation.curve = getSharedCurve('tele-warmth', () => createWarmthCurve(1.2));
-        this.saturation.oversample = '4x';
+        this.saturation.oversample = isMobile ? 'none' : '4x';
 
         this.toneFilter = this.audioContext.createBiquadFilter();
         this.toneFilter.type = 'lowpass';
@@ -58,12 +60,14 @@ export class TelecasterGuitarSampler {
         this.outputTrim.connect(this.destination);
     }
 
-    private enforceSamplerQuota(maxAllowed = 12) {
+    private enforceSamplerQuota() {
+        const maxAllowed = isMobile ? 12 : 32;
         if (this.activeSources.size < maxAllowed) return;
+        
+        // Быстрая очистка старейшего
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
             } catch (e) {
                 this.activeSources.delete(oldest);
@@ -201,20 +205,21 @@ export class TelecasterGuitarSampler {
         const gainNode = this.audioContext.createGain();
         source.connect(gainNode).connect(this.preamp);
         
-        const jitterCents = (Math.random() * 2 - 1) * 2.5;
-        const pitchRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
+        // Прямой расчет питча (без Math.random на каждой ноте для мобайл)
+        const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
         
         source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
 
         gainNode.gain.setValueAtTime(0, playTime);
-        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.022);
+        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.015);
         
-        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 6.0;
+        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 5.0;
 
         if (isTransientMode) {
             gainNode.gain.setTargetAtTime(0.0001, playTime + 0.022, 0.005);
         } else {
-            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
+            // Быстрый релиз для предотвращения наслоения на мобайл
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, isMobile ? 0.3 : 0.8);
         }
         
         source.start(playTime);

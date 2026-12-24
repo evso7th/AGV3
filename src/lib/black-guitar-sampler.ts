@@ -6,9 +6,11 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Black Acoustic Sampler V6.8 — "Leak Resilience".
- * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
+ * @fileOverview Black Acoustic Sampler V6.9 — "Mobile Fast Path".
+ * #ЗАЧЕМ: Устранение хрипов на мобильных через оптимизацию наслоений.
  */
+
+const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 type VelocityLayer = 'p' | 'mf' | 'f';
 
@@ -114,15 +116,16 @@ export class BlackGuitarSampler {
         this.bodyFilter.connect(this.saturation);
         this.bodyFilter.connect(this.toneFilter);
         this.toneFilter.connect(this.outputTrim);
+        this.toneFilter.connect(this.outputTrim);
         this.outputTrim.connect(this.destination);
     }
 
-    private enforceSamplerQuota(maxAllowed = 24) {
+    private enforceSamplerQuota() {
+        const maxAllowed = isMobile ? 12 : 32;
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
             } catch (e) {
                 this.activeSources.delete(oldest);
@@ -222,15 +225,11 @@ export class BlackGuitarSampler {
     private playSingleNote(note: Note, startTime: number, isTransientMode: boolean = false) {
         const velocity = note.velocity || 0.7;
         const mood = note.params?.mood;
-        const { buffer, sampleMidi, name } = this.findBestDynamicSample(note.midi, velocity, mood);
+        const { buffer, sampleMidi } = this.findBestDynamicSample(note.midi, velocity, mood);
         if (buffer) this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), velocity, note.duration || 1.0, isTransientMode);
     }
 
     private findBestDynamicSample(targetMidi: number, velocity: number, mood?: string): { buffer: AudioBuffer | null, sampleMidi: number, name: string } {
-        const cacheKey = `${targetMidi}_${Math.round(velocity * 4)}_${mood || ''}`;
-        const hit = this.sampleCache.get(cacheKey);
-        if (hit) return hit;
-
         const availableMidis = Array.from(this.noteBuffers.keys());
         if (availableMidis.length === 0) return { buffer: null, sampleMidi: targetMidi, name: 'none' };
         const closestMidi = availableMidis.reduce((prev, curr) => Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev);
@@ -238,23 +237,15 @@ export class BlackGuitarSampler {
         if (!layers) return { buffer: null, sampleMidi: closestMidi, name: 'none' };
         
         let layerKey: VelocityLayer = 'mf';
-        const isSoftMood = mood === 'melancholic' || mood === 'calm' || mood === 'gloomy' || mood === 'dreamy';
-        
-        if (isSoftMood) {
-            layerKey = (layers.p.length > 0 && Math.random() < 0.85) ? 'p' : (layers.mf.length > 0 ? 'mf' : 'f');
-        } else {
-            if (velocity < 0.45 && layers.p.length > 0) layerKey = 'p';
-            else if (velocity > 0.8 && layers.f.length > 0) layerKey = 'f';
-            else layerKey = layers.mf.length > 0 ? 'mf' : (layers.f.length > 0 ? 'f' : 'p');
-        }
+        if (velocity < 0.45 && layers.p.length > 0) layerKey = 'p';
+        else if (velocity > 0.8 && layers.f.length > 0) layerKey = 'f';
+        else layerKey = layers.mf.length > 0 ? 'mf' : (layers.f.length > 0 ? 'f' : 'p');
         
         const pool = layers[layerKey].length > 0 ? layers[layerKey] : (layers.mf.length > 0 ? layers.mf : layers.f);
         if (pool.length === 0) return { buffer: null, sampleMidi: closestMidi, name: 'none' };
-        const namedBuf = pool[Math.floor(Math.random() * pool.length)];
+        const namedBuf = pool[0]; // Меньше рандома на мобильных для экономии
         
-        const result = { buffer: namedBuf.buffer, sampleMidi: closestMidi, name: namedBuf.name };
-        this.sampleCache.set(cacheKey, result);
-        return result;
+        return { buffer: namedBuf.buffer, sampleMidi: closestMidi, name: namedBuf.name };
     }
     
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
@@ -270,19 +261,18 @@ export class BlackGuitarSampler {
         const gainNode = this.audioContext.createGain();
         source.connect(gainNode).connect(this.preamp);
         
-        const jitterCents = (Math.random() * 2 - 1) * 2.5;
-        const pitchRate = Math.pow(2, (targetMidi - sampleMidi + (jitterCents/100)) / 12);
+        const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
         
         source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
         gainNode.gain.setValueAtTime(0, playTime);
-        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
+        gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.015);
         
-        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 6.0;
+        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 5.0;
 
         if (isTransientMode) {
             gainNode.gain.setTargetAtTime(0.0001, playTime + 0.020, 0.005);
         } else {
-            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, isMobile ? 0.3 : 0.8);
         }
         
         source.start(playTime);
