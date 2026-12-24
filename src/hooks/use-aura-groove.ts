@@ -1,7 +1,7 @@
 
 /**
- * @fileOverview Music Control Hook V41.0 — "Generation Sovereignty".
- * #ЗАЧЕМ: Реализация возможности отключения генерации в отдельных каналах.
+ * @fileOverview Music Control Hook V41.1 — "Golden Standard Debug".
+ * #ЗАЧЕМ: Исправление ReferenceError в saveMixerPreset.
  */
 'use client';
 
@@ -330,7 +330,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
         return next;
     });
     setActiveMixerPresetId(newPreset.id);
-    localStorage.setItem(ACTIVE_MIXER_ID_KEY, id);
+    localStorage.setItem(ACTIVE_MIXER_ID_KEY, newPreset.id);
     toast({ title: "Mixer Preset Saved" });
   }, [instrumentSettings, textureSettings, drumSettings, calibrationGains.master, toast]);
 
@@ -519,7 +519,6 @@ export const useAuraGroove = (): AuraGrooveProps => {
     }
   }, [isInitialized, bpm, score, genre, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, mood, introBars, selectedCompositionIds, currentSeed, updateSettings, route, activeRouteIndex]);
 
-  // #ЗАЧЕМ: Автоматическая синхронизация всех параметров громкости при изменениях.
   useEffect(() => {
     if (isInitialized) {
         applyCurrentMixToEngine();
