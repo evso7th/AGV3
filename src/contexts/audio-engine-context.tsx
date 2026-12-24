@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V105.1 — "Exclusive Isolation & 2s Buffer".
- * #ЗАЧЕМ: ПЛАН №17.23. Физическое отключение динамиков при работе моста для исключения двойной нагрузки.
+ * @fileOverview Audio Engine Context V105.2 — "AGME Activation".
+ * #ЗАЧЕМ: ПЛАН №17.25. Активация мобильной фабрики и усиленный Lookahead.
  */
 'use client';
 
@@ -28,7 +28,8 @@ import {
     setGlobalVoiceLimit, 
     globalAllNotesOff, 
     collectExpiredVoices,
-    globalPurge
+    globalPurge,
+    setMobileMode
 } from '@/lib/instrument-factory';
 import type { FractalEvent } from '@/types/fractal';
 import { collection, getDocs, query } from 'firebase/firestore';
@@ -429,6 +430,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             }
         };
 
+        // #ЗАЧЕМ: ПЛАН №17.25. Активация мобильной фабрики.
+        if (isMobile) {
+            setMobileMode(true);
+        }
+
         setGlobalVoiceLimit(voiceLimitRef.current);
         masterGainNodeRef.current = context.createGain(); 
         samplersMasterGainRef.current = context.createGain(); 
@@ -463,8 +469,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
         masterHPF.connect(masterLimiter);
         
-        // #ЗАЧЕМ: ПЛАН №17.23. Прямое подключение к динамикам. 
-        // По умолчанию подключено. При активации моста будет вызван disconnect().
         masterLimiter.connect(speakerGainNodeRef.current); 
         speakerGainNodeRef.current.connect(context.destination);
         
@@ -486,7 +490,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         foundryDrumMachineRef.current = new DrumMachine(context, foundryDrumsGainNodeRef.current!);
         blackGuitarSamplerRef.current = new BlackGuitarSampler(context, gainNodesRef.current.melody);
         telecasterSamplerRef.current = new TelecasterGuitarSampler(context, gainNodesRef.current.melody);
-        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody);
+        darkTelecasterSamplerRef.current = new TelecasterGuitarSampler(context, gainNodesRef.current.melody);
         iCs80SamplerRef.current = new CS80GuitarSampler(context, gainNodesRef.current.melody);
         accompanimentManagerV2Ref.current = new AccompanimentSynthManagerV2(context, gainNodesRef.current.accompaniment, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!);
         melodyManagerV2Ref.current = new MelodySynthManagerV2(context, gainNodesRef.current.melody, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!, darkTelecasterSamplerRef.current!, iCs80SamplerRef.current!, 'melody');
@@ -525,7 +529,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // #ЗАЧЕМ: ПЛАН №17.22. Увеличение Lookahead для мобильных до 2.0с.
+                // #ЗАЧЕМ: ПЛАН №17.25. Бронированный Lookahead 2.0с для мобильных.
                 const lookahead = isMobile ? 2.0 : (isBackground ? 1.0 : 0.45); 
                 const minTolerance = isMobile ? 0.5 : (isBackground ? 0.25 : 0.10);
 
@@ -580,7 +584,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               masterGainNodeRef.current.gain.setTargetAtTime(calibrationGainsRef.current.master, context.currentTime, 0.05); 
           }
           
-          // #ЗАЧЕМ: ПЛАН №17.23. Если мост активен, физически отключаем динамики.
           if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) {
               triggerStreamPulse();
               try {
@@ -612,7 +615,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
           if (broadcastEngineRef.current?.isActive()) {
               broadcastEngineRef.current.stop();
-              // #ЗАЧЕМ: Возвращаем соединение с динамиками.
               try {
                   masterLimiterRef.current?.connect(speakerGainNodeRef.current!);
               } catch(e) {}
@@ -627,14 +629,12 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           const now = audioContextRef.current.currentTime;
           if (isBroadcastActive) {
               broadcastEngineRef.current.stop();
-              // Восстанавливаем физическую связь
               try {
                   masterLimiterRef.current?.connect(speakerGainNodeRef.current!);
               } catch(e) {}
               setIsBroadcastActive(false);
           } else {
               triggerStreamPulse();
-              // Разрываем физическую связь
               try {
                   masterLimiterRef.current?.disconnect(speakerGainNodeRef.current!);
               } catch(e) {}
@@ -757,3 +757,4 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
 };
+

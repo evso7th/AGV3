@@ -1,17 +1,18 @@
 /**
- * @fileOverview Instrument Factory V34.1 — "Smart Stealing Protocol".
- * #ЗАЧЕМ: ПЛАН №17.23. Voice Stealing больше не удаляет ноты, запланированные на будущее.
+ * @fileOverview Instrument Factory V34.2 — "Implementation Bridge".
+ * #ЗАЧЕМ: ПЛАН №17.25. Позволяет динамически подменять фабрику для мобильных устройств.
  */
 
 import { dbToGain } from './guitar-loudness';
 import { MIXER_SETTINGS } from './mixer-settings';
+import { buildMobileInstrument } from './mobile-instrument-factory';
 
 // ───── TYPES ─────
 
-type ParamLink = { src: AudioNode; param: AudioParam };
-type NodeLink = { src: AudioNode; dest: AudioNode };
+export type ParamLink = { src: AudioNode; param: AudioParam };
+export type NodeLink = { src: AudioNode; dest: AudioNode };
 
-type VoiceRecord = {
+export type VoiceRecord = {
   nodes: AudioNode[];
   paramLinks: ParamLink[];
   nodeLinks: NodeLink[];
@@ -25,6 +26,21 @@ type VoiceRecord = {
   hardStopTime?: number;
   hardKilled?: boolean;
 };
+
+export interface InstrumentAPI {
+  connect: (dest?: AudioNode) => void;
+  disconnect: () => void;
+  noteOn: (midi: number, when?: number, velocity?: number, duration?: number, params?: any) => void;
+  allNotesOff: () => void;
+  setPreset: (p: any) => void;
+  setVolume: (level: number) => void;
+  dispose: () => void;
+  readonly preset: any;
+}
+
+// ───── GLOBAL IMPLEMENTATION SWITCH ─────
+let useMobileMode = false;
+export const setMobileMode = (val: boolean) => { useMobileMode = val; };
 
 // ───── GLOBAL STATE & LIMITS ─────
 
@@ -225,10 +241,6 @@ export const collectExpiredVoices = (audioCtxTime: number) => {
   }
 };
 
-/**
- * #ЗАЧЕМ: ПЛАН №17.23. Улучшенный Voice Stealing.
- * КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО удалять ноты, которые еще не начали звучать (из-за высокого lookahead).
- */
 export const enforceVoiceLimit = (ctx: AudioContext) => {
   const currentCount = globalActiveVoices.size;
   if (currentCount <= globalVoiceLimit) return;
@@ -237,7 +249,6 @@ export const enforceVoiceLimit = (ctx: AudioContext) => {
   const killable: VoiceRecord[] = [];
   
   for (const v of globalActiveVoices) {
-      // ПЛАН №17.23: Рассматриваем для удаления только ноты, которые УЖЕ звучат.
       if (!v.disposed && v.voiceState.startTime <= now) {
           killable.push(v);
       }
@@ -470,20 +481,14 @@ const getCachedWave = (ctx: AudioContext, key: string, build: () => PeriodicWave
 const waveCache = new WeakMap<AudioContext, Map<string, PeriodicWave>>();
 const HPF_BY_TYPE: Record<string, number> = { bass: 35, guitar: 95, organ: 140, synth: 150 };
 
-export interface InstrumentAPI {
-  connect: (dest?: AudioNode) => void;
-  disconnect: () => void;
-  noteOn: (midi: number, when?: number, velocity?: number, duration?: number, params?: any) => void;
-  allNotesOff: () => void;
-  setPreset: (p: any) => void;
-  setVolume: (level: number) => void;
-  dispose: () => void;
-  readonly preset: any;
-}
+export async function buildMultiInstrument(ctx: AudioContext, config: { type?: string, preset?: any, output?: AudioNode, role?: string | null, seed?: number } = {}): Promise<InstrumentAPI> {
+  // #ЗАЧЕМ: Динамическая подмена реализации.
+  if (useMobileMode) {
+      return buildMobileInstrument(ctx, config);
+  }
 
-export async function buildMultiInstrument(ctx: AudioContext, {
-  type = 'synth', preset = {} as any, output = ctx.destination, role = null, seed 
-}: { type?: string, preset?: any, output?: AudioNode, role?: string | null, seed?: number } = {}): Promise<InstrumentAPI> {
+  const { type = 'synth', preset = {} as any, output = ctx.destination, role = null, seed } = config;
+  
   const instSeed = isFinite(seed as number) ? hash32(seed as number, instrumentCounter++) : (Math.random() * 4294967296) >>> 0;
   const instrumentId = `inst_${instSeed.toString(36)}`;
   let noteCounter = 0;
