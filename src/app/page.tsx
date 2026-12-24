@@ -1,6 +1,6 @@
 /**
- * @fileOverview Welcome Page V4.9 — "PWA Disabled Edition".
- * #ЗАЧЕМ: ПЛАН — Обновление описания (удаление упоминания PWA).
+ * @fileOverview Welcome Page V17.17 — "Golden Standard".
+ * #ЗАЧЕМ: ПЛАН — Фиксация эталонной версии 17.17.
  */
 'use client';
 
@@ -77,7 +77,7 @@ export default function Home() {
             <CardDescription className="text-sm leading-relaxed pt-2">
               <span className="text-white">{t('welcome_desc_main')}</span><br />
               <span className="text-primary font-bold bg-transparent">{t('welcome_desc_orchestra')}</span><br />
-              <span className="text-white opacity-60 text-[10px]">v 1.7.17 Golden Standard</span>
+              <span className="text-white opacity-60 text-[10px]">v 17.17 Golden Standard</span>
             </CardDescription>
           </div>
         </CardHeader>

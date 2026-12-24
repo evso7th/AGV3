@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V7.2.6 — "Cleanup Edition".
+ * @fileOverview DNA Auditor V17.17 — "Golden Standard".
  * #ЗАЧЕМ: Полное удаление SpectrumAnalyzer и Activity индикаторов.
  */
 
@@ -749,7 +749,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 7.2.5</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 17.17</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => toast({ title: "Operation Restricted" })} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Sync Registry</Button>
