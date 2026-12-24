@@ -1,6 +1,6 @@
 /**
- * @fileOverview Reggae Brain V42.4 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
+ * @fileOverview Reggae Brain V42.5 — "Fix Import Error".
+ * #ЗАЧЕМ: Исправление опечатки в импорте функции retrogradePhrase.
  */
 
 import type {
@@ -25,7 +25,7 @@ import {
     TICKS_PER_BAR,
     TICK_TO_BEAT,
     invertPhrase,
-    retrygradePhrase as retrogradePhrase,
+    retrogradePhrase,
     applyRhythmicJitter
 } from './music-theory';
 import { DRUM_KITS } from './assets/drum-kits';

@@ -1,6 +1,6 @@
 /**
- * @fileOverview Trance Brain V39.3 — "Orchestra Diet Protocol v2".
- * #ЗАЧЕМ: Реализация ПЛАНА №2.99. Deep Gating & Ultra Sieve.
+ * @fileOverview Trance Brain V39.4 — "Typo Repair".
+ * #ЗАЧЕМ: Исправление опечатки legato в генераторе транса.
  */
 
 import type {
@@ -262,7 +262,7 @@ export class TranceBrain {
   private renderTranceLead(chord: GhostChord, epoch: number): FractalEvent[] {
     const root = chord.rootNote + 12; const scale = [0, 3, 7, 10];
     return [0, 3, 6, 9].map(t => ({
-      type: 'melody', note: this.wrapMelody(root + scale[t % 4]), time: t * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legate' as Phrasing
+      type: 'melody', note: this.wrapMelody(root + scale[t % 4]), time: t * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
     }));
   }
 
