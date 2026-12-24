@@ -157,7 +157,7 @@ export class FractalMusicEngine {
     this.navigator = new BlueprintNavigator(this.blueprint, this.config.seed, this.config.genre, this.config.mood, this.config.introBars, this.suiteDNA.soloPlanMap);
 
     const axioms = this.config.cloudAxioms || [];
-    const anchor = this.activeAnchorId;
+    const anchor = this.config.activeAnchorId;
     const useH = this.config.useHeritage;
     const axiomHistory = this.config.sessionAxiomHistory || [];
     const selectedIds = this.config.selectedCompositionIds;
@@ -187,7 +187,7 @@ export class FractalMusicEngine {
         this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     } else {
         this.ambientBrain = new AmbientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
-        this.this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
+        this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     }
 
     this.config.tempo = this.suiteDNA.baseTempo;

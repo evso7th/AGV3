@@ -1,6 +1,9 @@
+
 /**
- * @fileOverview Ambient Brain V135.1 — "Unity Gain Standard".
- * #ЗАЧЕМ: Нормализация весов нот на уровне генерации.
+ * @fileOverview Ambient Brain V135.2 — "Orchestra Diet Protocol".
+ * #ЗАЧЕМ: Реализация ПЛАНА №2.99.
+ * - Accompaniment Sieve (0.5) для не-золотых долей.
+ * - Pad Mono Strategy (0.7) для экономии CPU.
  */
 import type {
     FractalEvent,
@@ -192,7 +195,7 @@ export class AmbientBrain {
 
         let accompEvents: FractalEvent[] = [];
         if (this.random.next() <= 0.65) {
-            const useMono = this.random.next() < 0.7; 
+            const useMono = this.random.next() < 0.7; // #ЗАЧЕМ: ПЛАН №2.99. Mono Pad Strategy.
 
             this.currentAccompAxioms.forEach(ax => {
                 const role = ax.role.toLowerCase();
@@ -287,6 +290,7 @@ export class AmbientBrain {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
+            // #ЗАЧЕМ: ПЛАН №2.99. Accompaniment Sieve.
             if (isAccomp && !isGolden && Math.random() < 0.5) return null;
 
             return {
