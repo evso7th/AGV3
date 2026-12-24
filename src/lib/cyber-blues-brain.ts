@@ -459,6 +459,8 @@ export class CyberBluesBrain {
       }
     }
 
+    events.push(...this.renderAtmosphericEvents(epoch, tension));
+
     events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
     return {
       events, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
@@ -595,29 +597,13 @@ export class CyberBluesBrain {
     return barNotes.map((n) => {
       const relativeTick = n.t - barOffset;
       const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
-      let weight = 0.85;
-      let durationScale = 1.0;
+      let weight = useNarrativeFilter ? (isGolden ? 0.95 : 0.3) : (isGolden ? 0.95 : 0.75);
+      let durationScale = useNarrativeFilter ? (isGolden ? 2.0 : 0.4) : (isGolden ? 1.5 : 1.0);
       // #ЗАЧЕМ: Приоритет бендам и дабл-стопам — визитная карточка рок-блюза.
       let tech: Technique = 'pick';
       if (n.tech === 'bn' || n.tech === 'vb') tech = 'bn';
       else if (n.tech === 'ds') tech = 'ds';
       else if (n.tech === 'sl') tech = 'sl';
-
-      if (useNarrativeFilter) {
-        if (isGolden) {
-          weight = 1.0;
-          durationScale = 2.5;  // Долгие, воющие ноты
-          tech = 'bn';          // Принудительный бенд на пике фразы
-        } else {
-          weight = 0.35;
-          durationScale = 0.5;
-          tech = 'pick';
-        }
-      } else {
-        weight = isGolden ? 1.0 : 0.75;
-        durationScale = isGolden ? 2.0 : 1.0;
-        if (isGolden) tech = 'bn';
-      }
 
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
       return {
@@ -754,6 +740,45 @@ export class CyberBluesBrain {
       technique: 'hit',
       chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '')
     }];
+  }
+
+  private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
+    const events: FractalEvent[] = [];
+    // #ЗАЧЕМ: ПЛАН №4401. Добавление атмосферных слоев в рок-блюз.
+    if (this.random.next() < 0.25) { // 25% шанс на SFX
+        events.push({
+            type: 'sfx' as any,
+            note: 60,
+            time: this.random.next() * 3,
+            duration: 4.0,
+            weight: 0.8,
+            technique: 'hit' as Technique,
+            dynamics: 'p',
+            phrasing: 'legato',
+            params: { 
+                rules: { 
+                    categories: [
+                        { name: 'laser', weight: 0.4 }, 
+                        { name: 'voice', weight: 0.1 },
+                        { name: 'bongo', weight: 0.5 }
+                    ] 
+                } 
+            }
+        });
+    }
+    if (this.random.next() < 0.35) { // 35% шанс на Sparkles
+        events.push({
+            type: 'sparkles' as any,
+            note: 60,
+            time: this.random.next() * 3.5,
+            duration: 4.0,
+            weight: 0.7,
+            technique: 'hit' as Technique,
+            dynamics: 'p',
+            phrasing: 'legato'
+        });
+    }
+    return events;
   }
 
   private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }

@@ -1,6 +1,6 @@
 /**
- * @fileOverview Fractal Music Engine V50.12 — "Total Safety Standard".
- * #ЗАЧЕМ: Устранение критических ошибок инициализации и перегрузки.
+ * @fileOverview Fractal Music Engine V50.13 — "Atmospheric Freedom Protocol".
+ * #ЗАЧЕМ: Снятие запрета на SFX и Sparkles для Cyber Blues.
  */
 
 import type { FractalEvent, Mood, Genre, InstrumentPart, InstrumentHints, GhostChord, SuiteDNA, NavigationInfo, MusicBlueprint, Technique } from '@/types/music';
@@ -186,7 +186,6 @@ export class FractalMusicEngine {
         this.foundryBrain = new DarkFoundryBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.foundryBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     } else {
-        // #ЗАЧЕМ: ПЛАН №17.20. Исправлена опечатка инициализации.
         this.ambientBrain = new AmbientBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     }
@@ -260,6 +259,7 @@ export class FractalMusicEngine {
     const activeLayers = navInfo.currentPart.layers || {};
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
     
+    // #ЗАЧЕМ: ПЛАН №4403. Cyber Blues теперь разрешен для атмосферы.
     const isProhibitedGenre = ['blues', 'reggae'].includes(this.config.genre);
 
     Object.keys(activeLayers).forEach(layer => {
@@ -347,7 +347,6 @@ export class FractalMusicEngine {
 
     this.lastEvents = result ? [...result.events] : [];
     
-    // #ЗАЧЕМ: ПЛАН №17.20. Защита от перегрузки полифонии.
     if (this.lastEvents.length > 25) {
         const priorityOrder = ['bass', 'drums', 'melody'];
         this.lastEvents = this.lastEvents.filter(e => {

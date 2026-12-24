@@ -292,13 +292,14 @@ export class DarkFoundryBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.rng.chance(40)) {
+        // #ЗАЧЕМ: ПЛАН №4402. Повышение вероятностей для Foundry.
+        if (this.rng.chance(55)) { // Повышено с 40
             events.push({
                 type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
-                params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
+                params: { rules: { categories: [{ name: 'laser', weight: 0.8 }, { name: 'voice', weight: 0.2 }] } }
             });
         }
-        if (this.rng.chance(70)) {
+        if (this.rng.chance(85)) { // Повышено с 70
             events.push({
                 type: 'sparkles' as any, note: 60, time: this.rng.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
             });
