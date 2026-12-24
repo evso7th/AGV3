@@ -27,8 +27,8 @@ export const MIXER_SETTINGS = {
    * Определяет "вес" инструмента в пространстве.
    */
   roleBalance: {
-    bass: 0.70,        
-    melody: 0.60,      
+    bass: 0.60,        
+    melody: 0.30,      
     accompaniment: 0.60,
     drums: 1.00,       
     sparkles: 0.35,
@@ -44,8 +44,8 @@ export const MIXER_SETTINGS = {
   genreBalance: {
     default: {
       bass: 0.5,
-      melody: 0.5,
-      accompaniment: 0.5,
+      melody: 0.25,
+      accompaniment: 0.35,
       drums: 0.5,
       sparkles: 0.3,
       sfx: 0.2,
@@ -74,13 +74,13 @@ export const MIXER_SETTINGS = {
     },
     blues: {
       bass: 0.5,
-      melody: 0.5,
+      melody: 0.1,
       accompaniment: 0.4,
       drums: 0.3,
       sparkles: 0.01,
       sfx: 0.01,
       harmony: 0.3,
-      pianoAccompaniment: 0.4,
+      pianoAccompaniment: 0.15,
     },
     cyber_blues: {
       bass: 0.25,

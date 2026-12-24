@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V33.0 — "Leak-Proof Standard".
- * #ЗАЧЕМ: Устранение накопления паразитарных узлов и гарантированная очистка памяти.
+ * @fileOverview Instrument Factory V34.0 — "Mobile Stability Standard".
+ * #ЗАЧЕМ: Устранение заиканий на мобильных устройствах через оптимизацию GC и алгоритма Voice Stealing.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -36,6 +36,9 @@ const MAX_MELODY_VOICES = 32;
 const STEAL_FADE_SEC = 0.25; 
 const TEXT_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
+
+// #ЗАЧЕМ: Кэшируем тип устройства для исключения тяжелых расчетов в цикле воспроизведения.
+const isMobileDevice = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 
@@ -114,38 +117,30 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
 
 // ───── PURGE & CLEANUP ─────
 
-/**
- * #ЗАЧЕМ: ПЛАН №4005. Глубокая очистка всех связей узла.
- */
 export const hardKill = (v: VoiceRecord) => {
   if (!v || v.hardKilled) return;
   v.hardKilled = true;
   
-  // 0. Remove from tracking sets first
   globalActiveVoices.delete(v);
   fadingVoices.delete(v);
 
-  // 1. Break parameter links (Targeted disconnect for shared buses)
   if (v.paramLinks) {
-    for (const link of v.paramLinks) { 
-        try { 
-            if (link.src && link.param) link.src.disconnect(link.param); 
-        } catch (e) {} 
+    for (let i = 0; i < v.paramLinks.length; i++) {
+        const link = v.paramLinks[i];
+        try { if (link.src && link.param) link.src.disconnect(link.param); } catch (e) {} 
     }
   }
   
-  // 2. Break node links
   if (v.nodeLinks) {
-    for (const link of v.nodeLinks) { 
-        try { 
-            if (link.src && link.dest) link.src.disconnect(link.dest); 
-        } catch (e) {} 
+    for (let i = 0; i < v.nodeLinks.length; i++) {
+        const link = v.nodeLinks[i];
+        try { if (link.src && link.dest) link.src.disconnect(link.dest); } catch (e) {} 
     }
   }
   
-  // 3. Stop and disconnect local nodes
   if (v.nodes) {
-    for (const n of v.nodes) {
+    for (let i = 0; i < v.nodes.length; i++) {
+      const n = v.nodes[i];
       try {
         if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) {
           n.onended = null;
@@ -156,7 +151,6 @@ export const hardKill = (v: VoiceRecord) => {
     }
   }
   
-  // 4. Complete nullification for GC
   v.nodes = []; v.paramLinks = []; v.nodeLinks = [];
   v.voiceState = null as any; 
   v.instrumentId = '';
@@ -206,7 +200,8 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
   }
 
   if (voiceRecord.nodes) {
-    for (const n of voiceRecord.nodes) {
+    for (let i = 0; i < voiceRecord.nodes.length; i++) {
+      const n = voiceRecord.nodes[i];
       if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
         try { n.onended = null; n.stop(stopAt + 0.005); } catch(e) {}
       }
@@ -217,25 +212,48 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  // Use copies for safe iteration while deleting
   const fading = Array.from(fadingVoices);
-  for (const v of fading) {
+  for (let i = 0; i < fading.length; i++) {
+      const v = fading[i];
       if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
   }
   
   const active = Array.from(globalActiveVoices);
-  for (const voice of active) {
+  for (let i = 0; i < active.length; i++) {
+      const voice = active[i];
       const isExpired = isFinite(voice.expirationTime) ? voice.expirationTime <= audioCtxTime : true;
       if (isExpired || voice.disposed) deepCleanup(voice, true);
   }
 };
 
+/**
+ * #ЗАЧЕМ: ПЛАН №17.21. Оптимизированный Voice Stealing.
+ * Убирает тяжелую сортировку, если мы значительно ниже лимита.
+ */
 export const enforceVoiceLimit = () => {
-  if (globalActiveVoices.size <= globalVoiceLimit) return;
-  const allLive = Array.from(globalActiveVoices).filter(v => !v.disposed);
+  const currentCount = globalActiveVoices.size;
+  if (currentCount <= globalVoiceLimit) return;
+
+  // #ЗАЧЕМ: Использование нативных циклов вместо Array.from().filter().sort() для снижения GC.
+  const allLive: VoiceRecord[] = [];
+  for (const v of globalActiveVoices) {
+      if (!v.disposed) allLive.push(v);
+  }
+
+  if (isMobileDevice) {
+      // FAST PATH FOR MOBILE: Просто убиваем самые старые голоса без сложной сортировки.
+      allLive.sort((a, b) => (a.voiceState?.startTime ?? 0) - (b.voiceState?.startTime ?? 0));
+      const toKill = currentCount - globalVoiceLimit;
+      for (let i = 0; i < toKill; i++) deepCleanup(allLive[i]);
+      return;
+  }
   
-  const melodies = allLive.filter(v => v.role === 'melody');
-  const others = allLive.filter(v => v.role !== 'melody');
+  const melodies: VoiceRecord[] = [];
+  const others: VoiceRecord[] = [];
+  for (let i = 0; i < allLive.length; i++) {
+      if (allLive[i].role === 'melody') melodies.push(allLive[i]);
+      else others.push(allLive[i]);
+  }
   
   if (melodies.length > MAX_MELODY_VOICES) {
     const toKill = melodies.length - MAX_MELODY_VOICES;
@@ -310,7 +328,8 @@ const createIndependentVoice = (
   const noteOffTime = now + Math.max(activeDur, attackTime + 0.002);
   const releaseStart = Math.max(noteOffTime, now + attackTime + 0.002);
 
-  const capTable = globalActiveVoices.size > 80 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
+  const isLowCapacity = globalVoiceLimit <= 64;
+  const capTable = isLowCapacity ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
   const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, capTable[type] ?? 4.0) : releaseTime;
   const expirationTime = releaseStart + releaseTau * 5 + 0.1;
 
@@ -361,7 +380,7 @@ const createIndependentVoice = (
   let chainHead: AudioNode = voiceGain;
   const driveAmount = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
   
-  if (p.drive?.boost) {
+  if (p.drive?.boost && !isLowCapacity) {
       const booster = ctx.createBiquadFilter();
       booster.type = 'peaking';
       booster.frequency.value = 800;
@@ -489,8 +508,12 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   const killOwn = (immediate: boolean) => {
     const active = Array.from(globalActiveVoices);
     const fading = Array.from(fadingVoices);
-    for (const v of active) if (v.instrumentId === instrumentId) deepCleanup(v, immediate);
-    for (const v of fading) if (v.instrumentId === instrumentId) hardKill(v);
+    for (let i = 0; i < active.length; i++) {
+        if (active[i].instrumentId === instrumentId) deepCleanup(active[i], immediate);
+    }
+    for (let i = 0; i < fading.length; i++) {
+        if (fading[i].instrumentId === instrumentId) hardKill(fading[i]);
+    }
   };
 
   return {
@@ -510,21 +533,19 @@ export async function buildMultiInstrument(ctx: AudioContext, {
         destroyed = true; 
         killOwn(true); 
         try { 
-            [instrumentGain, hpf, mudCut, panner].forEach(n => {
-                if (n) {
-                    try { n.disconnect(); } catch(e) {}
-                }
-            }); 
+            if (instrumentGain) instrumentGain.disconnect();
+            if (hpf) hpf.disconnect();
+            if (mudCut) mudCut.disconnect();
+            if (panner) panner.disconnect();
         } catch (e) {} 
         currentOut = null as any; 
     },
     disconnect: () => { 
         try { 
-            [instrumentGain, hpf, mudCut, panner].forEach(n => {
-                if (n) {
-                    try { n.disconnect(); } catch(e) {}
-                }
-            }); 
+            if (instrumentGain) instrumentGain.disconnect();
+            if (hpf) hpf.disconnect();
+            if (mudCut) mudCut.disconnect();
+            if (panner) panner.disconnect();
         } catch (e) {} 
     },
     connect: (dest) => { if (destroyed || !dest) return; currentOut = dest; try { panner.connect(dest); } catch (e) {} }

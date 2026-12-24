@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V103.0 — "Absolute Stop Protocol".
- * #ЗАЧЕМ: Гарантированное прекращение всех аудио-потоков при паузе.
+ * @fileOverview Audio Engine Context V104.0 — "Mobile Resilience Update".
+ * #ЗАЧЕМ: Радикальная стабилизация воспроизведения на мобильных устройствах.
  */
 'use client';
 
@@ -38,6 +38,9 @@ import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
 
 const VOICE_LIMIT_KEY = 'AuraGroove_VoiceLimit';
+
+// #ЗАЧЕМ: Определение мобильного устройства для выбора стратегии тайминга.
+const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 interface AudioEngineContextType {
   isInitialized: boolean;
@@ -174,13 +177,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     calibrationGainsRef.current = calibrationGains;
   }, [calibrationGains]);
 
-  /**
-   * #ЗАЧЕМ: ПЛАН №4005. Глубокое подавление всех звуков.
-   */
   const stopAllSounds = useCallback(() => {
     globalAllNotesOff();
     
-    // Explicitly call stop on all possible managers
     const managers = [
         melodyManagerV2Ref.current, 
         bassManagerV2Ref.current, 
@@ -197,7 +196,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         iCs80SamplerRef.current
     ];
 
-    for (const manager of managers) {
+    for (let i = 0; i < managers.length; i++) {
+        const manager = managers[i];
         try {
             if (manager && (manager as any).stop) (manager as any).stop();
             if (manager && (manager as any).allNotesOff) (manager as any).allNotesOff();
@@ -331,7 +331,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
     };
 
-    for (const event of events) {
+    for (let i = 0; i < events.length; i++) {
+        const event = events[i];
         const et = Array.isArray(event.type) ? event.type[0] : event.type;
         if (String(et).toLowerCase().includes('kick')) {
             const beatDuration = 60 / tempo;
@@ -351,7 +352,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         pianoAccompanimentManagerRef.current.setInstrumentType(instrumentHints?.pianoAccompaniment === 'piano' ? 'acoustic' : 'rhodes'); 
         pianoAccompanimentManagerRef.current.schedule(events, barStartTime, tempo, barCount); 
     }
-    if (sparklePlayerRef.current) events.filter(e => e.type === 'sparkles').forEach(s => sparklePlayerRef.current!.playRandomSparkle(barStartTime + (s.time * (60/tempo)))); 
+    if (sparklePlayerRef.current) {
+        for (let i = 0; i < events.length; i++) {
+            if (events[i].type === 'sparkles') sparklePlayerRef.current.playRandomSparkle(barStartTime + (events[i].time * (60/tempo))); 
+        }
+    }
     if (sfxSynthManagerRef.current) sfxSynthManagerRef.current.trigger(events, barStartTime, tempo);
   }, []);
 
@@ -516,8 +521,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                const lookahead = isBackground ? 1.0 : 0.45; 
-                const minTolerance = isBackground ? 0.25 : 0.10;
+                // #ЗАЧЕМ: ПЛАН №17.21. Увеличение Lookahead для мобильных до 1.2с для предотвращения заиканий.
+                const lookahead = isMobile ? 1.2 : (isBackground ? 1.0 : 0.45); 
+                const minTolerance = isMobile ? 0.4 : (isBackground ? 0.25 : 0.10);
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
                 collectExpiredVoices(now);
@@ -526,11 +532,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             } else if (type === 'SUITE_TRANSITION') { 
                 const isDeep = e.data.payload?.isDeepClean;
                 stopAllSounds(); 
-                
-                if (isDeep) {
-                    globalPurge(); 
-                }
-                
+                if (isDeep) globalPurge(); 
                 triggerVinyl(); 
                 nextBarTimeRef.current = 0; 
                 window.dispatchEvent(new CustomEvent('AG_SUITE_TRANSITION'));
@@ -663,7 +665,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const val = parseInt(savedLimit);
         if (isFinite(val)) finalLimit = val;
     } else {
-        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
         finalLimit = isMobile ? 64 : 256;
     }
     setVoiceLimitState(finalLimit);
@@ -673,7 +674,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (isPlaying && isInitialized) {
-        const interval = setInterval(() => { if (audioContextRef.current) collectExpiredVoices(audioContextRef.current.currentTime); }, 100);
+        // #ЗАЧЕМ: ПЛАН №17.21. Реже запускаем чистку на мобильных для экономии Main Thread.
+        const interval = setInterval(() => { if (audioContextRef.current) collectExpiredVoices(audioContextRef.current.currentTime); }, isMobile ? 250 : 100);
         return () => clearInterval(interval);
     }
   }, [isPlaying, isInitialized]);
