@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V32.0 — "Unity Resilience Standard".
- * #ЗАЧЕМ: Устранение цифрового запирания микса и защита от невалидных данных.
+ * @fileOverview Instrument Factory V33.0 — "Leak-Proof Standard".
+ * #ЗАЧЕМ: Устранение накопления паразитарных узлов и гарантированная очистка памяти.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -114,25 +114,36 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
 
 // ───── PURGE & CLEANUP ─────
 
+/**
+ * #ЗАЧЕМ: ПЛАН №4005. Глубокая очистка всех связей узла.
+ */
 export const hardKill = (v: VoiceRecord) => {
   if (!v || v.hardKilled) return;
   v.hardKilled = true;
   
-  // 1. Break all parameter links
+  // 0. Remove from tracking sets first
+  globalActiveVoices.delete(v);
+  fadingVoices.delete(v);
+
+  // 1. Break parameter links (Targeted disconnect for shared buses)
   if (v.paramLinks) {
     for (const link of v.paramLinks) { 
-        try { link.src.disconnect(link.param); } catch (e) {} 
+        try { 
+            if (link.src && link.param) link.src.disconnect(link.param); 
+        } catch (e) {} 
     }
   }
   
-  // 2. Break all node links
+  // 2. Break node links
   if (v.nodeLinks) {
     for (const link of v.nodeLinks) { 
-        try { link.src.disconnect(link.dest); } catch (e) {} 
+        try { 
+            if (link.src && link.dest) link.src.disconnect(link.dest); 
+        } catch (e) {} 
     }
   }
   
-  // 3. Stop and disconnect all nodes
+  // 3. Stop and disconnect local nodes
   if (v.nodes) {
     for (const n of v.nodes) {
       try {
@@ -145,13 +156,12 @@ export const hardKill = (v: VoiceRecord) => {
     }
   }
   
+  // 4. Complete nullification for GC
   v.nodes = []; v.paramLinks = []; v.nodeLinks = [];
   v.voiceState = null as any; 
   v.instrumentId = '';
+  v.ctx = null as any;
   v.disposed = true;
-  
-  fadingVoices.delete(v); 
-  globalActiveVoices.delete(v);
 };
 
 export const setGlobalVoiceLimit = (limit: number) => {
@@ -159,8 +169,10 @@ export const setGlobalVoiceLimit = (limit: number) => {
 };
 
 export const globalAllNotesOff = () => {
-  for (const v of globalActiveVoices) hardKill(v);
-  for (const v of fadingVoices) hardKill(v);
+  const active = Array.from(globalActiveVoices);
+  const fading = Array.from(fadingVoices);
+  for (const v of active) hardKill(v);
+  for (const v of fading) hardKill(v);
 };
 
 export const globalPurge = () => {
@@ -188,7 +200,6 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
     const cur = gain.gain.value;
     gain.gain.cancelScheduledValues(t);
     gain.gain.setValueAtTime(cur, t);
-    // #ЗАЧЕМ: Линейный спад до нуля безопаснее экспоненциального при риске NaN.
     gain.gain.linearRampToValueAtTime(0, stopAt);
   } catch (e) { 
     hardKill(voiceRecord); return; 
@@ -206,11 +217,14 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  for (const v of fadingVoices) {
+  // Use copies for safe iteration while deleting
+  const fading = Array.from(fadingVoices);
+  for (const v of fading) {
       if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
   }
-  for (const voice of globalActiveVoices) {
-      // #ЗАЧЕМ: Очистка "зависших" голосов (NaN expiration)
+  
+  const active = Array.from(globalActiveVoices);
+  for (const voice of active) {
       const isExpired = isFinite(voice.expirationTime) ? voice.expirationTime <= audioCtxTime : true;
       if (isExpired || voice.disposed) deepCleanup(voice, true);
   }
@@ -258,7 +272,6 @@ const resolveQ = (p: any): number => {
 const createIndependentVoice = (
   ctx: AudioContext, type: string, preset: any, output: AudioNode, midi: number, when: number, velocity: number, duration: number, instrumentId: string, sharedDelayNode: AudioNode | null = null, eventParams: any = null, tempo: number = 72, role: string | null = null, extras?: { rand?: () => number; vibBus?: AudioNode; lfoBus?: AudioNode } 
 ) => {
-  // #ЗАЧЕМ: ПЛАН №4001. Тотальная защита от невалидных параметров.
   if (!isFinite(midi) || isNaN(midi)) return null;
   if (!isFinite(when) || !isFinite(duration) || !isFinite(velocity)) return null;
 
@@ -302,7 +315,6 @@ const createIndependentVoice = (
   const expirationTime = releaseStart + releaseTau * 5 + 0.1;
 
   const roleMult = (MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0;
-  // #ЗАЧЕМ: Снижение базового уровня для Headroom.
   const level = clamp(velocity * 0.25 * roleMult, 0, 1.5);
 
   const voiceGain = ctx.createGain();
@@ -475,8 +487,10 @@ export async function buildMultiInstrument(ctx: AudioContext, {
   applyTone(currentPreset);
 
   const killOwn = (immediate: boolean) => {
-    for (const v of globalActiveVoices) if (v.instrumentId === instrumentId) deepCleanup(v, immediate);
-    for (const v of fadingVoices) if (v.instrumentId === instrumentId) hardKill(v);
+    const active = Array.from(globalActiveVoices);
+    const fading = Array.from(fadingVoices);
+    for (const v of active) if (v.instrumentId === instrumentId) deepCleanup(v, immediate);
+    for (const v of fading) if (v.instrumentId === instrumentId) hardKill(v);
   };
 
   return {
@@ -492,8 +506,27 @@ export async function buildMultiInstrument(ctx: AudioContext, {
     allNotesOff: () => killOwn(false),
     setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
     setVolume: (v) => { if (destroyed) return; instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02); },
-    dispose: () => { destroyed = true; killOwn(true); try { [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); } catch (e) {} currentOut = null as any; },
-    disconnect: () => { try { [instrumentGain, hpf, mudCut, panner].forEach(n => n?.disconnect()); } catch (e) {} },
+    dispose: () => { 
+        destroyed = true; 
+        killOwn(true); 
+        try { 
+            [instrumentGain, hpf, mudCut, panner].forEach(n => {
+                if (n) {
+                    try { n.disconnect(); } catch(e) {}
+                }
+            }); 
+        } catch (e) {} 
+        currentOut = null as any; 
+    },
+    disconnect: () => { 
+        try { 
+            [instrumentGain, hpf, mudCut, panner].forEach(n => {
+                if (n) {
+                    try { n.disconnect(); } catch(e) {}
+                }
+            }); 
+        } catch (e) {} 
+    },
     connect: (dest) => { if (destroyed || !dest) return; currentOut = dest; try { panner.connect(dest); } catch (e) {} }
   };
 }

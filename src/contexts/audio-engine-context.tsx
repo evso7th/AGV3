@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V102.0 — "Headroom & Performance Standard".
- * #ЗАЧЕМ: Устранение запирания микса через нормализацию преампов.
+ * @fileOverview Audio Engine Context V103.0 — "Absolute Stop Protocol".
+ * #ЗАЧЕМ: Гарантированное прекращение всех аудио-потоков при паузе.
  */
 'use client';
 
@@ -174,27 +174,38 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     calibrationGainsRef.current = calibrationGains;
   }, [calibrationGains]);
 
+  /**
+   * #ЗАЧЕМ: ПЛАН №4005. Глубокое подавление всех звуков.
+   */
   const stopAllSounds = useCallback(() => {
     globalAllNotesOff();
+    
+    // Explicitly call stop on all possible managers
     const managers = [
-        melodyManagerV2Ref, 
-        bassManagerV2Ref, 
-        accompanimentManagerV2Ref, 
-        harmonyManagerRef, 
-        pianoAccompanimentManagerRef,
-        sfxSynthManagerRef
+        melodyManagerV2Ref.current, 
+        bassManagerV2Ref.current, 
+        accompanimentManagerV2Ref.current, 
+        harmonyManagerRef.current, 
+        pianoAccompanimentManagerRef.current,
+        sfxSynthManagerRef.current,
+        sparklePlayerRef.current,
+        drumMachineRef.current,
+        foundryDrumMachineRef.current,
+        blackGuitarSamplerRef.current,
+        telecasterSamplerRef.current,
+        darkTelecasterSamplerRef.current,
+        iCs80SamplerRef.current
     ];
-    managers.forEach(r => r.current?.allNotesOff());
-    drumMachineRef.current?.stop(); 
-    foundryDrumMachineRef.current?.stop();
-    sparklePlayerRef.current?.stopAll(); 
-    const samplers = [
-        blackGuitarSamplerRef, 
-        telecasterSamplerRef, 
-        darkTelecasterSamplerRef, 
-        iCs80SamplerRef
-    ];
-    samplers.forEach(r => r.current?.stopAll());
+
+    for (const manager of managers) {
+        try {
+            if (manager && (manager as any).stop) (manager as any).stop();
+            if (manager && (manager as any).allNotesOff) (manager as any).allNotesOff();
+            if (manager && (manager as any).stopAll) (manager as any).stopAll();
+        } catch (e) {}
+    }
+
+    globalPurge(); 
   }, []);
 
   const triggerVinyl = useCallback(() => {
@@ -505,7 +516,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // #ЗАЧЕМ: ПЛАН №17.20. Оптимизация задержки старта.
                 const lookahead = isBackground ? 1.0 : 0.45; 
                 const minTolerance = isBackground ? 0.25 : 0.10;
 
@@ -578,10 +588,10 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
           if (masterGainNodeRef.current) {
               masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime);
-              // #ЗАЧЕМ: Мгновенное глушение при паузе.
               masterGainNodeRef.current.gain.setValueAtTime(0, context.currentTime); 
           }
-          workerRef.current.postMessage({ command: 'stop' }); stopAllSounds(); 
+          workerRef.current.postMessage({ command: 'stop' }); 
+          stopAllSounds(); 
 
           if (broadcastEngineRef.current?.isActive()) {
               broadcastEngineRef.current.stop();
@@ -686,7 +696,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   const contextValue = useMemo(() => ({
       isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, isPreviewPlaying, isPreviewLooping, backgroundLoadInProgress, backgroundLoadComplete, availableCompositions, initialize,
-      analyser: null, voiceLimit, setVoiceLimit: setVoiceLimitWithSave, currentBar, totalBars, currentTrackName, tension,
+      voiceLimit, setVoiceLimit: setVoiceLimitWithSave, currentBar, totalBars, currentTrackName, tension,
       dnaSourcePreference, setDnaSourcePreference,
       setIsPlaying: handleTogglePlay,
       updateSettings: (s: any) => { 
