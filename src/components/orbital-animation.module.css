@@ -1,6 +1,6 @@
 /**
- * @fileOverview Orbital Animation Styles V10.5 — "Maximum Glow".
- * #ЗАЧЕМ: ПЛАН №2515. Усиление эффекта свечения и добавление блюра для линий орбит.
+ * @fileOverview Orbital Animation V10.6 — "Mobile Smoothness".
+ * #ЗАЧЕМ: Устранение GPU-заиканий через отключение тяжелых размытий на мобильных.
  */
 
 .view {
@@ -39,12 +39,17 @@
   border-radius: 100%;
   box-sizing: border-box;
   
-  /* #ЗАЧЕМ: Линии теперь тоже светятся и слегка размыты */
   border: 2px solid hsla(var(--aura-hue), var(--aura-sat), var(--aura-light), 0.3);
   filter: blur(2px);
   box-shadow: 0 0 15px hsla(var(--aura-hue), var(--aura-sat), var(--aura-light), 0.1);
   
   will-change: transform;
+}
+
+/* На мобильных удаляем блюр с линий орбит */
+.view[data-mobile="true"] .circle {
+  filter: none;
+  box-shadow: none;
 }
 
 .circle::before,
@@ -57,18 +62,25 @@
   right: 0;
   bottom: 0;
   margin: auto;
-  width: 8%; /* Слегка увеличили размер частиц */
+  width: 8%;
   height: 8%;
   border-radius: 100%;
   background: var(--orbital-color);
   box-sizing: border-box;
   
-  /* #ЗАЧЕМ: Ультра-свечение */
   filter: blur(var(--orbital-glow, 20px));
   box-shadow: 0 0 calc(var(--orbital-glow) * 3) var(--orbital-color);
   
   will-change: transform;
-  opacity: 0.9; /* Больше плотности */
+  opacity: 0.9;
+}
+
+/* #ЗАЧЕМ: Снижение радиуса свечения частиц на мобильных. */
+.view[data-mobile="true"] .circle::before,
+.view[data-mobile="true"] .circle::after {
+  filter: blur(10px);
+  box-shadow: 0 0 15px var(--orbital-color);
+  opacity: 0.7;
 }
 
 .circle::before {

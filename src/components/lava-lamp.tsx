@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import styles from './lava-lamp.module.css';
 import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/hooks/use-mobile';
 import type { Genre } from '@/types/music';
 
 interface LavaLampProps {
@@ -47,6 +48,7 @@ const GENRE_PALETTES: Record<string, any> = {
 
 export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
   const interRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
   
   useEffect(() => {
     let curX = 0;
@@ -90,7 +92,6 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
     '--color-interactive': palette.interactive,
     '--circle-size': '80%',
     '--blending': 'hard-light',
-    // #ЗАЧЕМ: ПЛАН №2201. Замедление анимации в 2 раза (множители удвоены) для более вязкого эффекта.
     '--speed-v': `${(beatDuration * 16) / speedMult}s`,
     '--speed-c1': `${(beatDuration * 24) / speedMult}s`,
     '--speed-c2': `${(beatDuration * 32) / speedMult}s`,
@@ -99,7 +100,11 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
   } as React.CSSProperties;
 
   return (
-    <div className={cn(styles.gradientBg, className)} style={dynamicStyles}>
+    <div 
+        className={cn(styles.gradientBg, className)} 
+        style={dynamicStyles}
+        data-mobile={isMobile}
+    >
       <svg className={styles.svgFilters} xmlns="http://www.w3.org/2000/svg">
         <defs>
           <filter id="goo">
