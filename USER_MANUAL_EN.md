@@ -1,7 +1,7 @@
 
 # AuraGroove User Manual
 
-**Document Version: 1.0.7 (Golden Standard)**
+**Document Version: 1.7.22 (Golden Standard)**
 
 ## 1. Welcome to AuraGroove!
 
@@ -44,4 +44,4 @@ Build your own sequence of genres and moods.
 You can contact the developer by email at evso7th@gmail.com. Please include "AuraGroove" in the subject line.
 
 ---
-*Last updated: 2026-06-25. Status: Golden Standard.*
+*Last updated: 2026-06-25. Status: Golden Standard 1.7.22.*

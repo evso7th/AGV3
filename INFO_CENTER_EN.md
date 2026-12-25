@@ -1,7 +1,7 @@
 
 # AuraGroove Info Center
 
-**Application Version: 1.0.7 (Golden Standard)**
+**Application Version: 1.7.22 (Golden Standard)**
 
 ## 1. About AuraGroove
 
@@ -33,4 +33,4 @@ We adhere to a **zero data collection** policy.
 You can contact the developer by email at [evso7th@gmail.com](mailto:evso7th@gmail.com). Please include **AuraGroove** in the subject line.
 
 ---
-*Specification Status: v1.0.7 (Golden Standard). Approved.*
+*Specification Status: v1.7.22 (Golden Standard). Approved.*

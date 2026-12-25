@@ -1,7 +1,7 @@
-# Спецификация кодовой базы: AuraGroove (Revision V17.17 — Golden Standard)
+# Спецификация кодовой базы: AuraGroove (Revision 1.7.22 — Golden Standard)
 
-**Версия документа:** 17.17.0 (Release 17.17)
-**Дата обновления:** 2026-11-15
+**Версия документа:** 1.7.22 (Release)
+**Дата обновления:** 2026-12-22
 
 ## 1. Обзор высокого уровня
 
@@ -18,7 +18,7 @@
 6. **Cyber Blues**: Тяжелый гаражный рок на блюзовом фундаменте.
 
 ## 2. Логика композиции: The Golden Grid & Sovereign Melody
-В версии 17.17 зафиксированы протоколы абсолютной стабильности:
+В версии 1.7.22 зафиксированы протоколы абсолютной стабильности:
 - **«Суверенная Мелодия» (Soft Stealing)**: Принудительное 100мс экспоненциальное затухание для любых вытесняемых голосов. Полное отсутствие щелчков (clicks) и резких пауз.
 - **«Золотая Сеть» (Hard Filter)**: В высокоплотных жанрах ноты, не попадающие на сильные четверти, физически отфильтровываются, если плотность превышает порог.
 - **«Вельветовый Стандарт»**: Принудительное ограничение мелодии 4-й октавой (MIDI 71) для обеспечения теплого и плотного звучания.
@@ -33,11 +33,11 @@
 - **Visual Throttle**: Все анимации и анализатор спектра ограничены частотой 30 FPS для экономии ресурсов Main Thread.
 
 ## 4. Технологический стек
-- **Тайминг**: Native Web Audio API (Lookahead Expansion Protocol 1.8s in background).
+- **Тайминг**: Native Web Audio API (Lookahead Expansion Protocol 2.0s on Mobile).
 - **Синтез**: Native Web Audio API (V2 Engine).
 - **Сэмплирование**: Custom Hybrid Samplers (Black Acoustic, Telecaster, CS80, Yamaha Chords).
 - **База данных**: Firebase Firestore (Heritage Axioms + Masterpieces).
 - **Offline**: Masterforge Vault (IndexedDB + App Code Warm-up).
 
 ---
-*Статус спецификации: Revision V17.17 — Golden Standard. Утверждено. FIXED.*
+*Статус спецификации: Revision 1.7.22 — Golden Standard. Утверждено. FIXED.*
