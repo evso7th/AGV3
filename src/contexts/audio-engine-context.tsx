@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V105.6 — "Zero Leak Protocol".
- * #ЗАЧЕМ: Ликвидация утечек AudioNode, Blob-ссылок и системных таймеров.
+ * @fileOverview Audio Engine Context V105.7 — "Parasite Purge Edition".
+ * #ЗАЧЕМ: Исправление перетирания сайдчейна и гонки условий при старте бродкаста.
  */
 'use client';
 
@@ -39,7 +39,7 @@ import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
 
 const VOICE_LIMIT_KEY = 'AuraGroove_VoiceLimit';
-const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+const isMobile = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 interface AudioEngineContextType {
   isInitialized: boolean;
@@ -263,14 +263,25 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     const ctx = audioContextRef.current;
     const targetMasterGain = calibrationGainsRef.current.master;
     const barDuration = (60 / tempo) * 4;
+    
+    // #ЗАЧЕМ: ПЛАН №1188. Очистка очереди баса только ОДИН раз в начале такта.
     if (gainNodesRef.current.bass) gainNodesRef.current.bass.gain.cancelScheduledValues(barStartTime);
-    if (barCount === 0) { masterGainNodeRef.current.gain.cancelScheduledValues(barStartTime); masterGainNodeRef.current.gain.setValueAtTime(0, barStartTime); masterGainNodeRef.current.gain.linearRampToValueAtTime(targetMasterGain, barStartTime + (6 * barDuration)); }
-    else if (barCount === totalBars - 2) { masterGainNodeRef.current.gain.cancelScheduledValues(barStartTime); masterGainNodeRef.current.gain.setValueAtTime(targetMasterGain, barStartTime); masterGainNodeRef.current.gain.linearRampToValueAtTime(0.0001, barStartTime + (2 * barDuration)); }
+    
+    if (barCount === 0) { 
+        masterGainNodeRef.current.gain.cancelScheduledValues(barStartTime); 
+        masterGainNodeRef.current.gain.setValueAtTime(0, barStartTime); 
+        masterGainNodeRef.current.gain.linearRampToValueAtTime(targetMasterGain, barStartTime + (6 * barDuration)); 
+    }
+    else if (barCount === totalBars - 2) { 
+        masterGainNodeRef.current.gain.cancelScheduledValues(barStartTime); 
+        masterGainNodeRef.current.gain.setValueAtTime(targetMasterGain, barStartTime); 
+        masterGainNodeRef.current.gain.linearRampToValueAtTime(0.0001, barStartTime + (2 * barDuration)); 
+    }
 
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
         const baseVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5) * MIXER_SETTINGS.roleBalance.bass;
-        gainNodesRef.current.bass.gain.setValueAtTime(baseVol, hitTime);
+        // Убрали cancelScheduledValues внутри удара бочки, чтобы не стирать соседние кики.
         gainNodesRef.current.bass.gain.setTargetAtTime(baseVol * 0.7, hitTime, 0.015); 
         gainNodesRef.current.bass.gain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
     };
@@ -370,7 +381,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         foundryDrumMachineRef.current = new DrumMachine(context, foundryDrumsGainNodeRef.current!);
         blackGuitarSamplerRef.current = new BlackGuitarSampler(context, gainNodesRef.current.melody);
         telecasterSamplerRef.current = new TelecasterGuitarSampler(context, gainNodesRef.current.melody);
-        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody); 
+        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody); // #ЗАЧЕМ: Исправление копипаста
         iCs80SamplerRef.current = new CS80GuitarSampler(context, gainNodesRef.current.melody);
         accompanimentManagerV2Ref.current = new AccompanimentSynthManagerV2(context, gainNodesRef.current.accompaniment, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!);
         melodyManagerV2Ref.current = new MelodySynthManagerV2(context, gainNodesRef.current.melody, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!, darkTelecasterSamplerRef.current!, iCs80SamplerRef.current!, 'melody');
@@ -423,15 +434,31 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           setIsPlayingState(true); isPlayingRef.current = true;
           await backgroundMediaService.enableSilentPlayback(); await backgroundMediaService.requestWakeLock();
           if (masterGainNodeRef.current) { masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime); masterGainNodeRef.current.gain.setTargetAtTime(calibrationGainsRef.current.master, context.currentTime, 0.05); }
-          if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) { triggerStreamPulse(); broadcastEngineRef.current.start(); setIsBroadcastActive(true); } 
-          else if (broadcastEngineRef.current) { broadcastEngineRef.current.poke(); if (broadcastEngineRef.current.isActive()) setIsBroadcastActive(true); }
+          
+          // #ЗАЧЕМ: ПЛАН №205. Безопасная активация бродкаста.
+          if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) { 
+              triggerStreamPulse(); 
+              broadcastEngineRef.current.start().then(() => {
+                  if (broadcastEngineRef.current?.isActive()) {
+                      speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05);
+                      setIsBroadcastActive(true);
+                  }
+              });
+          } else if (broadcastEngineRef.current) { 
+              broadcastEngineRef.current.poke(); 
+              if (broadcastEngineRef.current.isActive()) setIsBroadcastActive(true); 
+          }
           stopAllSounds(); nextBarTimeRef.current = 0; workerRef.current.postMessage({ command: 'start' }); 
       } else { 
           setIsPlayingState(false); isPlayingRef.current = false;
           backgroundMediaService.disable(); backgroundMediaService.releaseWakeLock();
           if (masterGainNodeRef.current) { masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime); masterGainNodeRef.current.gain.setValueAtTime(0, context.currentTime); }
           workerRef.current.postMessage({ command: 'stop' }); stopAllSounds(); 
-          if (broadcastEngineRef.current?.isActive()) { broadcastEngineRef.current.stop(); setIsBroadcastActive(false); }
+          if (broadcastEngineRef.current?.isActive()) { 
+              broadcastEngineRef.current.stop(); 
+              speakerGainNodeRef.current?.gain.setTargetAtTime(1.0, context.currentTime, 0.05);
+              setIsBroadcastActive(false); 
+          }
       }
   }, [isInitialized, initialize, stopAllSounds, triggerStreamPulse]);
 

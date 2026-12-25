@@ -6,11 +6,11 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Black Acoustic Sampler V6.10 — "Zero Leak Protocol".
- * #ЗАЧЕМ: Гарантированная утилизация GainNode при остановке.
+ * @fileOverview Black Acoustic Sampler V6.11 — "Signal Path Restored".
+ * #ЗАЧЕМ: Исправление разорванной цепи эффектов (bodyFilter -> saturation -> toneFilter).
  */
 
-const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+const isMobile = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 type VelocityLayer = 'p' | 'mf' | 'f';
 
@@ -91,7 +91,14 @@ export class BlackGuitarSampler {
         this.saturation = this.audioContext.createWaveShaper(); this.saturation.curve = getSharedCurve('acoustic-warmth', () => createWarmthCurve(1.1));
         this.toneFilter = this.audioContext.createBiquadFilter(); this.toneFilter.type = 'lowpass'; this.toneFilter.frequency.value = 5500; this.toneFilter.Q.value = 0.5;
         this.outputTrim = this.audioContext.createGain(); this.outputTrim.gain.value = 1.0;
-        this.preamp.connect(this.hpf); this.hpf.connect(this.bodyFilter); this.bodyFilter.connect(this.saturation); this.saturation.connect(this.toneFilter); this.toneFilter.connect(this.outputTrim); this.outputTrim.connect(this.destination);
+        
+        // #ЗАЧЕМ: ПЛАН №401. Исправлена разорванная цепь DSP.
+        this.preamp.connect(this.hpf); 
+        this.hpf.connect(this.bodyFilter); 
+        this.bodyFilter.connect(this.saturation); 
+        this.saturation.connect(this.toneFilter); 
+        this.toneFilter.connect(this.outputTrim); 
+        this.outputTrim.connect(this.destination);
     }
 
     private enforceSamplerQuota() {

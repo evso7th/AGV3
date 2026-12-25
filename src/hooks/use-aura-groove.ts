@@ -1,7 +1,6 @@
-
 /**
- * @fileOverview Music Control Hook V41.1 — "Golden Standard Debug".
- * #ЗАЧЕМ: Исправление ReferenceError в saveMixerPreset.
+ * @fileOverview Music Control Hook V41.2 — "Message Storm Guard".
+ * #ЗАЧЕМ: Исключение лишних сообщений воркеру при неизменном UI-стейзе.
  */
 'use client';
 
@@ -503,9 +502,11 @@ export const useAuraGroove = (): AuraGrooveProps => {
     }
   }, []);
 
+  // #ЗАЧЕМ: ПЛАН №221. Защита от шторма updateSettings.
+  const prevSettingsRef = useRef<string>("");
   useEffect(() => {
     if (isInitialized) {
-        updateSettings({
+        const payload = {
           bpm, score, genre, instrumentSettings,
           drumSettings: { ...drumSettings, enabled: drumSettings.pattern !== 'none' && drumSettings.enabled },
           textureSettings: {
@@ -515,7 +516,13 @@ export const useAuraGroove = (): AuraGrooveProps => {
           density, composerControlsInstruments, useHeritage, mood, introBars, 
           selectedCompositionIds, seed: currentSeed,
           route, activeRouteIndex
-        });
+        };
+        
+        const payloadStr = JSON.stringify(payload);
+        if (payloadStr !== prevSettingsRef.current) {
+            updateSettings(payload);
+            prevSettingsRef.current = payloadStr;
+        }
     }
   }, [isInitialized, bpm, score, genre, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, mood, introBars, selectedCompositionIds, currentSeed, updateSettings, route, activeRouteIndex]);
 

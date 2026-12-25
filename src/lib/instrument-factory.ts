@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V34.3 — "Zero Leak Protocol".
- * #ЗАЧЕМ: Оптимизация GC через устранение аллокаций Array.from в планировщике.
+ * @fileOverview Instrument Factory V34.4 — "iPadOS & DSP Unity".
+ * #ЗАЧЕМ: Исправление детектирования iPadOS и предотвращение per-voice DSP шторма.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -53,7 +53,10 @@ const STEAL_FADE_SEC = 0.25;
 const TEXT_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
-const isMobileDevice = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+// #ЗАЧЕМ: Исправленное детектирование iPadOS Safari.
+const isMobileDevice = typeof navigator !== 'undefined' && 
+    (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || 
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 
@@ -128,7 +131,6 @@ export const hardKill = (v: VoiceRecord) => {
 export const setGlobalVoiceLimit = (limit: number) => { if (isFinite(limit) && limit > 0) globalVoiceLimit = limit; };
 
 export const globalAllNotesOff = () => {
-  // Use for...of to avoid temporary array allocation
   for (const v of globalActiveVoices) hardKill(v);
   for (const v of fadingVoices) hardKill(v);
 };
@@ -156,7 +158,6 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  // Optimization: use for...of directly on Set to avoid Array.from() allocation
   for (const v of fadingVoices) if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
   for (const voice of globalActiveVoices) if ((isFinite(voice.expirationTime) ? voice.expirationTime <= audioCtxTime : true) || voice.disposed) deepCleanup(voice, true);
 };
@@ -247,8 +248,13 @@ const createIndependentVoice = (
   }
   if (extras?.vibBus) { const vg = ctx.createGain(); vg.gain.value = p.vibrato?.depthCents || 0; extras.vibBus.connect(vg); for (const o of oscs) vg.connect(o.detune); nodes.push(vg); nodeLinks.push({ src: extras.vibBus, dest: vg }); }
   let chainHead: AudioNode = voiceGain; const da = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
-  if (p.drive?.boost && globalVoiceLimit > 64) { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = 800; b.Q.value = 1.4; b.gain.value = 8; chainHead.connect(b); chainHead = b; nodes.push(b); }
-  if (da > 0.01) { const s = ctx.createWaveShaper(); s.curve = getDriveCurve(p.drive?.type || 'soft', da); s.oversample = (p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x'; chainHead.connect(s); chainHead = s; nodes.push(s); }
+  
+  // #ЗАЧЕМ: Пропуск тяжелого per-voice DSP в мобильном режиме.
+  if (!useMobileMode) {
+      if (p.drive?.boost && globalVoiceLimit > 64) { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = 800; b.Q.value = 1.4; b.gain.value = 8; chainHead.connect(b); chainHead = b; nodes.push(b); }
+      if (da > 0.01) { const s = ctx.createWaveShaper(); s.curve = getDriveCurve(p.drive?.type || 'soft', da); s.oversample = (p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x'; chainHead.connect(s); chainHead = s; nodes.push(s); }
+  }
+
   const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = resolveQ(p); let fc = resolveBaseCutoff(p) * Math.pow(2, (midi - 60) * 0.5 / 12);
   if (p.drive?.cabCap) fc = Math.min(fc, p.drive.cabCap); filter.frequency.value = clamp(fc, 60, 16000);
   if (extras?.lfoBus) { extras.lfoBus.connect(filter.frequency); paramLinks.push({ src: extras.lfoBus, param: filter.frequency }); }

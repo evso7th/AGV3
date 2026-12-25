@@ -1,6 +1,6 @@
 /**
- * @file AuraGroove Music Worker V9.3 — "Hotfix 1.7.21".
- * #ЗАЧЕМ: Предотвращение лишних вызовов updateConfig для экономии CPU.
+ * @file AuraGroove Music Worker V9.4 — "Drift Compensation".
+ * #ЗАЧЕМ: Устранение "тянущегося" ритма через компенсацию времени выполнения tick().
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -42,6 +42,7 @@ const Scheduler = {
     awaitingDirective: false,
     awaitingSince: 0,
     bpmLocked: false,
+    nextExpectedTime: 0, // #ЗАЧЕМ: Для компенсации дрейфа
 
     settings: {
         bpm: 75,
@@ -180,9 +181,18 @@ const Scheduler = {
         
         const run = () => {
             if (!this.isRunning) return;
-            const nextDelay = this.tick();
-            this.loopId = setTimeout(run, nextDelay);
+            const now = Date.now();
+            const delay = this.tick();
+            
+            // #ЗАЧЕМ: Компенсация дрейфа. Планируем строго по времени.
+            this.nextExpectedTime += delay;
+            const drift = now + delay - this.nextExpectedTime;
+            const nextTimeout = Math.max(0, delay - drift);
+            
+            this.loopId = setTimeout(run, nextTimeout);
         };
+        
+        this.nextExpectedTime = Date.now();
         run();
     },
 
@@ -305,8 +315,6 @@ const Scheduler = {
                     }
                 });
                 
-                // #ЗАЧЕМ: Оптимизация Hotfix 1.7.21. 
-                // Обновляем конфиг двигателя только если история РЕАЛЬНО изменилась.
                 if (historyChanged) {
                     fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
                 }
