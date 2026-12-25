@@ -2,8 +2,8 @@ import type { FractalEvent, Mood, Genre } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview SFX Manager V4.3 — "Zero Leak Protocol".
- * #ЗАЧЕМ: Гарантированная утилизация GainNode при остановке.
+ * @fileOverview SFX Manager V4.2 — "Leak Resilience".
+ * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
  */
 
 const REAL_SFX_FILES: Record<string, string[]> = {
@@ -42,6 +42,7 @@ export class SfxSynthManager {
     private isFullyInitialized = false;
     private buffers: Map<string, AudioBuffer[]> = new Map();
     private activeSources: Set<AudioBufferSourceNode> = new Set();
+    private activeCleanups: Map<AudioBufferSourceNode, () => void> = new Map();
     private preamp: GainNode;
     private hpf: BiquadFilterNode;
 
@@ -62,23 +63,31 @@ export class SfxSynthManager {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) {}
+            try { 
+                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
+                oldest.stop(); 
+            } catch (e) {}
+            this.activeSources.delete(oldest);
         }
     }
 
     public async init(limitPerCategory: number = -1): Promise<void> {
         if (this.isFullyInitialized) return;
+        
         const categories = Object.keys(REAL_SFX_FILES);
         for (const category of categories) {
             const urls = REAL_SFX_FILES[category];
             const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
+            
             if (!this.buffers.has(category)) this.buffers.set(category, []);
             const categoryBuffers = this.buffers.get(category)!;
+
             const promises = targetUrls.map((url: string) => this.loadSample(url).then(buffer => {
                 if(buffer) categoryBuffers.push(buffer);
             }));
             await Promise.all(promises);
         }
+        
         this.isReady = true;
         if (limitPerCategory === -1) this.isFullyInitialized = true;
     }
@@ -98,6 +107,7 @@ export class SfxSynthManager {
         events.forEach(event => {
             const types = Array.isArray(event.type) ? event.type : [event.type];
             if (!types.includes('sfx')) return;
+            
             const p = event.params || {};
             const category = p.category || this.getCategoryForContext(p.mood, p.genre, p.rules);
             this.triggerManual(category, barStartTime + (event.time * (60 / tempo)), event.weight);
@@ -107,37 +117,50 @@ export class SfxSynthManager {
     public triggerManual(category: string, time: number, velocity: number = 1.0): void {
         if (!this.isReady) return;
         let pool = this.buffers.get(category);
+        
         if (!pool || pool.length === 0) {
-            for (const [name, p] of this.buffers.entries()) { if (p.length > 0) { pool = p; break; } }
+            for (const [name, p] of this.buffers.entries()) {
+                if (p.length > 0) {
+                    pool = p;
+                    break;
+                }
+            }
         }
-        if (pool && pool.length > 0) this.playSample(pool, time, velocity);
+
+        if (pool && pool.length > 0) {
+            this.playSample(pool, time, velocity);
+        }
     }
     
     private playSample(pool: AudioBuffer[], time: number, velocity: number = 1.0) {
         const now = this.context.currentTime;
         const playTime = Math.max(time, now + 0.005);
+        
         if (!isFinite(playTime)) return;
         this.enforceSamplerQuota();
 
         const buffer = pool[Math.floor(Math.random() * pool.length)];
         const source = this.context.createBufferSource();
         source.buffer = buffer;
+        
         const gainNode = this.context.createGain();
         gainNode.gain.value = velocity;
+        
         source.connect(gainNode).connect(this.preamp);
         
         source.start(playTime);
         source.stop(playTime + buffer.duration + 0.1);
 
-        this.activeSources.add(source);
-        source.onended = () => {
+        const cleanup = () => {
             this.activeSources.delete(source);
+            this.activeCleanups.delete(source);
             source.onended = null;
-            try { 
-                source.disconnect(); 
-                gainNode.disconnect();
-            } catch(e) {} 
+            try { source.disconnect(); } catch (e) {}
+            try { gainNode.disconnect(); } catch (e) {}
         };
+        this.activeSources.add(source);
+        this.activeCleanups.set(source, cleanup);
+        source.onended = cleanup;
     }
 
     private getCategoryForContext(mood?: Mood, genre?: Genre, rules?: any): string {
@@ -156,21 +179,25 @@ export class SfxSynthManager {
                 }
             }
         }
+        
         const g = String(genre).toLowerCase();
         if (g === 'reggae') return Math.random() < 0.7 ? 'bongo' : 'voice';
         if (g === 'foundry' || g === 'psybient') return Math.random() < 0.6 ? 'laser' : 'voice';
+        
         return Math.random() < 0.5 ? 'voice' : 'laser';
     }
     
     public allNotesOff() {
-       const sources = Array.from(this.activeSources);
-       this.activeSources.clear();
-       sources.forEach(source => { 
-           try { 
-               if (source.onended) (source.onended as any)();
-               source.stop(); 
-           } catch(e) {} 
-       });
+        const entries = Array.from(this.activeCleanups.entries());
+        this.activeCleanups.clear();
+        this.activeSources.clear();
+        entries.forEach(([source, cleanup]) => {
+            try {
+                source.onended = null;
+                source.stop();
+            } catch (e) {}
+            cleanup();
+        });
     }
 
     public dispose() {

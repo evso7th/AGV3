@@ -1,6 +1,7 @@
 /**
- * @file AuraGroove Music Worker V9.5 — "Type Integrity".
- * #ЗАЧЕМ: Исправление ошибок типизации WorkerSettings (пропущено поле enabled).
+ * @file AuraGroove Music Worker V9.2 — "Wakeup Resilience Edition".
+ * #ЗАЧЕМ: Исправление зависания на втором треке.
+ * #ЧТО: Мгновенное прерывание паузы обслуживания при получении новых настроек от UI.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -42,7 +43,6 @@ const Scheduler = {
     awaitingDirective: false,
     awaitingSince: 0,
     bpmLocked: false,
-    nextExpectedTime: 0, // #ЗАЧЕМ: Для компенсации дрейфа
 
     settings: {
         bpm: 75,
@@ -50,11 +50,11 @@ const Scheduler = {
         genre: 'ambient' as Genre,
         drumSettings: { pattern: 'composer', enabled: true, kickVolume: 1.0, volume: 0.5 },
         instrumentSettings: { 
-            bass: { name: "bass_jazz_warm", volume: 0.5, technique: 'walking' as any, enabled: true },
-            melody: { name: "blackAcoustic", volume: 0.5, enabled: true },
-            accompaniment: { name: "organ_soft_jazz", volume: 0.5, enabled: true },
-            harmony: { name: "violin", volume: 0.5, enabled: true },
-            pianoAccompaniment: { name: "piano", volume: 0.5, enabled: true }
+            bass: { name: "bass_jazz_warm", volume: 0.5, technique: 'walking' as any },
+            melody: { name: "blackAcoustic", volume: 0.5 },
+            accompaniment: { name: "organ_soft_jazz", volume: 0.5 },
+            harmony: { name: "violin", volume: 0.5 },
+            pianoAccompaniment: { name: "piano", volume: 0.5 }
         },
         textureSettings: {
             sparkles: { enabled: true, volume: 0.5 },
@@ -163,7 +163,7 @@ const Scheduler = {
             isImprovising: isImprovising
         };
 
-        fractalMusicEngine = new FractalMusicEngine(finalSettings as any, blueprint);
+        fractalMusicEngine = new FractalMusicEngine(finalSettings, blueprint);
         fractalMusicEngine.initialize(true); 
         
         const inheritedBpm = fractalMusicEngine.config.tempo;
@@ -181,18 +181,9 @@ const Scheduler = {
         
         const run = () => {
             if (!this.isRunning) return;
-            const now = Date.now();
-            const delay = this.tick();
-            
-            // #ЗАЧЕМ: Компенсация дрейфа. Планируем строго по времени.
-            this.nextExpectedTime += delay;
-            const drift = now + delay - this.nextExpectedTime;
-            const nextTimeout = Math.max(0, delay - drift);
-            
-            this.loopId = setTimeout(run, nextTimeout);
+            const nextDelay = this.tick();
+            this.loopId = setTimeout(run, nextDelay);
         };
-        
-        this.nextExpectedTime = Date.now();
         run();
     },
 
@@ -246,6 +237,8 @@ const Scheduler = {
 
            this.initializeEngine(this.settings, seedChanged || genreOrMoodChanged || forceReset);
            
+           // #ЗАЧЕМ: Если мы ждали команды, а она пришла извне (смена трека в UI), 
+           // нужно немедленно запустить цикл заново, не дожидаясь окончания таймаута перехода.
            if (this.isRunning) {
                this.nextLoop();
            }
@@ -304,20 +297,15 @@ const Scheduler = {
             let payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
             
             if (payload.activeAxioms) {
-                let historyChanged = false;
                 Object.values(payload.activeAxioms).forEach((id: any) => {
                     if (typeof id === 'string' && id !== 'none' && id.length > 5) {
                         if (!this.sessionAxiomHistory.includes(id)) {
                             this.sessionAxiomHistory.push(id);
                             if (this.sessionAxiomHistory.length > 500) this.sessionAxiomHistory.shift();
-                            historyChanged = true;
                         }
                     }
                 });
-                
-                if (historyChanged) {
-                    fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
-                }
+                fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
             }
 
             const foundChord = fractalMusicEngine.suiteDNA?.harmonyTrack.find(chord => this.barCount >= chord.bar && this.barCount < chord.bar + chord.durationBars);

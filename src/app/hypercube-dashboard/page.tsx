@@ -49,7 +49,8 @@ import {
   PieChart as PieChartIcon,
   ListFilter,
   ArrowUpDown,
-  CopyX
+  CopyX,
+  Activity
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -490,6 +491,37 @@ function AuditorContent() {
       const next = new Set<string>();
       shownIds.forEach(id => { if (!selectedTrackGroups.has(id)) next.add(id); });
       setSelectedTrackGroups(next);
+  };
+
+  const handleWipeSelected = () => {
+      if (selectedTrackGroups.size === 0) return;
+      const trackCount = selectedTrackGroups.size;
+      setConfirmAction({
+          title: `WIPE SELECTED (${trackCount} tracks)`,
+          desc: `CRITICAL: Permanently delete all axioms associated with the ${trackCount} selected tracks?`,
+          action: async () => {
+              setIsProcessing(true);
+              try {
+                  const selectedAxioms = groupedAxioms
+                      .filter(([compId]) => selectedTrackGroups.has(compId))
+                      .flatMap(([, licks]) => licks);
+                  const CHUNK_SIZE = 450;
+                  for (let i = 0; i < selectedAxioms.length; i += CHUNK_SIZE) {
+                      const chunk = selectedAxioms.slice(i, i + CHUNK_SIZE);
+                      const batch = writeBatch(db);
+                      chunk.forEach(ax => batch.delete(doc(db, 'heritage_axioms', ax.id)));
+                      await batch.commit();
+                  }
+                  setSelectedTrackGroups(new Set());
+                  toast({ title: "Selective Purge Complete", description: `Wiped ${selectedAxioms.length} axioms from ${trackCount} tracks.` });
+              } catch (e) {
+                  toast({ variant: "destructive", title: "Batch Purge Failed" });
+              } finally {
+                  setIsProcessing(false);
+              }
+          }
+      });
+      setConfirmOpen(true);
   };
 
   const getSortedLicks = (licks: any[]) => {

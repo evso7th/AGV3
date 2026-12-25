@@ -65,7 +65,7 @@ export function saveMasterpiece(db: Firestore, data: {
 
 /**
  * #ЗАЧЕМ: Сохранение системного документа в облако.
- * #ЧТО: ПЛАН №789. Исправлена передача docRef в setDoc.
+ * #ЧТО: Использует имя файла как ID для обеспечения возможности обновления (Overwrite).
  */
 export function saveProjectDocument(db: Firestore, data: {
     filename: string;
@@ -110,7 +110,7 @@ function generateAxiomUid(compositionId: string, role: string): string {
 /**
  * #ЗАЧЕМ: Трансляция оцифрованного наследия в Гиперкуб AuraGroove.
  */
-export function saveHeritageAxiom(db: Firestore, data: any) {
+export function saveHeritageAxiom(db: Firestore, data: any, index: number = 0) {
     if (!db) return;
     
     try {

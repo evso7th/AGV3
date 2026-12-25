@@ -1,7 +1,7 @@
+
 /**
- * @fileOverview Music Control Hook V41.7 — "Safe Start & Pause Integrity".
- * #ЗАЧЕМ: Обязательная синхронизация очереди при холодном старте без сброса паузы.
- * #ЧТО: Изоляция гидратации в useEffect и разделение логики Start/Resume.
+ * @fileOverview Music Control Hook V41.1 — "Golden Standard Debug".
+ * #ЗАЧЕМ: Исправление ReferenceError в saveMixerPreset.
  */
 'use client';
 
@@ -481,56 +481,31 @@ export const useAuraGroove = (): AuraGrooveProps => {
     }
 
     const savedMixes = localStorage.getItem(MIXER_PRESETS_KEY);
-    let mixerList = [];
     if (savedMixes) {
-        try { 
-            mixerList = JSON.parse(savedMixes);
-            setUserMixerPresets(mixerList); 
-        } catch(e) {}
+        try { setUserMixerPresets(JSON.parse(savedMixes)); } catch(e) {}
     }
     
     const activeMixerId = localStorage.getItem(ACTIVE_MIXER_ID_KEY);
     if (activeMixerId) {
-        const combined = [...factoryMixerPresets, ...mixerList];
-        const target = combined.find(p => p.id === activeMixerId);
-        if (target && target.values) {
-            const v = target.values;
-            if (v.master !== undefined) setCalibrationGain('master', v.master);
-            if (v.bass !== undefined) setInstrumentSettings(p => ({...p, bass: {...p.bass, volume: v.bass}}));
-            if (v.melody !== undefined) setInstrumentSettings(p => ({...p, melody: {...p.melody, volume: v.melody}}));
-            if (v.accompaniment !== undefined) setInstrumentSettings(p => ({...p, accompaniment: {...p.accompaniment, volume: v.accompaniment}}));
-            if (v.pianoAccompaniment !== undefined) setInstrumentSettings(p => ({...p, pianoAccompaniment: {...p.pianoAccompaniment, volume: v.pianoAccompaniment}}));
-            if (v.harmony !== undefined) setInstrumentSettings(p => ({...p, harmony: {...p.harmony, volume: v.harmony}}));
-            if (v.sparkles !== undefined) setTextureSettings(p => ({...p, sparkles: {...p.sparkles, volume: v.sparkles}}));
-            if (v.sfx !== undefined) setTextureSettings(p => ({...p, sfx: {...p.sfx, volume: v.sfx}}));
-            if (v.drums !== undefined) setDrumSettings(p => ({...p, volume: v.drums}));
-            setActiveMixerPresetId(activeMixerId);
-        }
+        loadMixerPreset(activeMixerId);
     }
 
     const savedEqs = localStorage.getItem(EQ_PRESETS_KEY);
-    let eqList = [];
     if (savedEqs) {
         try {
-            eqList = JSON.parse(savedEqs);
-            setEqPresets(eqList);
+            const list = JSON.parse(savedEqs);
+            setEqPresets(list);
             const activeId = localStorage.getItem(ACTIVE_EQ_ID_KEY);
             if (activeId) {
-                const target = eqList.find((p: any) => p.id === activeId);
-                if (target && Array.isArray(target.values)) {
-                    setEqSettings(target.values);
-                    setActiveEqPresetId(activeId);
-                }
+                loadEqPreset(activeId);
             }
         } catch(e) {}
     }
-  }, []); // Пустой массив для предотвращения Maximum update depth exceeded
+  }, []);
 
-  // #ЗАЧЕМ: ПЛАН №221. Защита от шторма updateSettings.
-  const prevSettingsRef = useRef<string>("");
   useEffect(() => {
     if (isInitialized) {
-        const payload = {
+        updateSettings({
           bpm, score, genre, instrumentSettings,
           drumSettings: { ...drumSettings, enabled: drumSettings.pattern !== 'none' && drumSettings.enabled },
           textureSettings: {
@@ -540,13 +515,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
           density, composerControlsInstruments, useHeritage, mood, introBars, 
           selectedCompositionIds, seed: currentSeed,
           route, activeRouteIndex
-        };
-        
-        const payloadStr = JSON.stringify(payload);
-        if (payloadStr !== prevSettingsRef.current) {
-            updateSettings(payload);
-            prevSettingsRef.current = payloadStr;
-        }
+        });
     }
   }, [isInitialized, bpm, score, genre, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, mood, introBars, selectedCompositionIds, currentSeed, updateSettings, route, activeRouteIndex]);
 
@@ -673,37 +642,41 @@ export const useAuraGroove = (): AuraGrooveProps => {
     if (!isInitialized) {
         const success = await initialize();
         if (success) {
-            // Cold start - determine where to start from the route
-            let startG: Genre = genre;
-            let startM: Mood = mood;
-            
+            let targetG = genre;
             if (route.length > 0) {
-                const first = route.find(it => it.id === activeRouteItemId) || route[0];
-                if (first.genre !== 'random') startG = first.genre as Genre;
-                if (first.mood !== 'random') startM = first.mood as Mood;
-                
-                setActiveRouteItemId(first.id);
-                setGenreState(startG);
-                setMoodState(startM);
+                const active = route.find(it => it.id === activeRouteItemId) || route[0];
+                if (active.genre !== 'random') targetG = active.genre as Genre;
+                if (!activeRouteItemId) {
+                    setActiveRouteItemId(active.id);
+                    setMoodState(active.mood as Mood);
+                }
             }
-
-            // Sync settings to worker before starting to avoid default ambient
-            updateSettings({ 
-                genre: startG, 
-                mood: startM, 
-                route, 
-                activeRouteIndex: route.findIndex(it => it.id === activeRouteItemId) || 0 
-            });
-
-            applyGenreMix(startG);
-            applyGenreEq(startG);
+            
+            applyGenreMix(targetG);
+            applyGenreEq(targetG);
             
             eqSettings.forEach((v, i) => setEQGain(i, v));
             sessionStartTimeRef.current = Date.now();
             setIsPlaying(true);
         }
     } else { 
-        // Pause/Resume toggle - preserves current bar and state
+        if (!isPlaying) {
+            let targetG = genre;
+            const active = route.find(it => it.id === activeRouteItemId) || route[0];
+            if (active && active.genre !== 'random') targetG = active.genre as Genre;
+            
+            applyGenreMix(targetG);
+            applyGenreEq(targetG);
+            
+            if (route.length > 0 && !activeRouteItemId) {
+                const first = route[0];
+                const g = first.genre === 'random' ? genre : (first.genre as Genre);
+                const m = first.mood === 'random' ? mood : (first.mood as Mood);
+                setGenreState(g); setMoodState(m); setActiveRouteItemId(first.id);
+                updateSettings({ genre: g, mood: m, route, activeRouteIndex: 0 });
+            }
+            sessionStartTimeRef.current = Date.now();
+        }
         setIsPlaying(!isPlaying); 
     }
   }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, eqSettings, setEQGain, genre, mood, updateSettings, applyGenreMix, applyGenreEq]);
@@ -859,17 +832,17 @@ export const useAuraGroove = (): AuraGrooveProps => {
     savedRoutes, isShuffle, setShuffle, isRepeat, setRepeat, activeRouteIndex, showAdvancedUI, setShowAdvancedUI,
     currentBar, totalBars, currentTrackName, tension,
     eqPresets, activeEqPresetId, saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, setEqPresetGenre,
-    mixerPresets, activeMixerPresetId, saveMixerPreset, updateActiveMixerPreset, loadMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem,
+    mixerPresets, activeMixerPresetId, saveMixerPreset, updateActiveMixerPreset, loadMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
     useMelodyV2, language, toggleLanguage, t
   }), [
       isInitializing, isPlaying, isRegenerating, isRecording, isAlbumMode, isBroadcastActive, availableCompositions, refreshCloudAxioms, engineSyncDna,
-      handlePlayPause, stopRecording, startRecording, handleStartAlbumMode, toggleBroadcast, isInitialized, db, currentSeed, mood, genre, density, bpm, instrumentSettings,
+      handlePlayPause, isRecording, stopRecording, startRecording, handleStartAlbumMode, toggleBroadcast, isInitialized, db, currentSeed, mood, genre, density, bpm, instrumentSettings,
       setInstrument, handleVolumeChange, textureSettings, score, setScore, composerControlsInstruments, 
       setComposerControlsInstruments, useHeritage, setUseHeritage, setIsPlaying, stopAllSounds, handleGoHome, eqSettings, handleEqChange,
       calibrationGains, setCalibrationGain, timerSettings, introBars, voiceLimit, setVoiceLimit, route, activeRouteIndex, isRepeat,
       savedRoutes, isShuffle, activeRouteItemId, loadRoute, clearRoute, currentBar, totalBars, currentTrackName, tension, eqPresets, activeEqPresetId, 
       saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, mixerPresets, activeMixerPresetId, saveMixerPreset,
       updateActiveMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
-      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, applyCurrentMixToEngine, handleToggleLayer
+      useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, setEngineTextureSettings, applyCurrentMixToEngine, handleToggleLayer
   ]);
 };

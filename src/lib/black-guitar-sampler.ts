@@ -6,11 +6,11 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Black Acoustic Sampler V6.11 — "Signal Path Restored".
- * #ЗАЧЕМ: Исправление разорванной цепи эффектов (bodyFilter -> saturation -> toneFilter).
+ * @fileOverview Black Acoustic Sampler V6.9 — "Mobile Fast Path".
+ * #ЗАЧЕМ: Устранение хрипов на мобильных через оптимизацию наслоений.
  */
 
-const isMobile = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 type VelocityLayer = 'p' | 'mf' | 'f';
 
@@ -74,30 +74,44 @@ export class BlackGuitarSampler {
     public isInitialized = false;
     private isFullyInitialized = false;
     private isLoading = false;
+
     private preamp: GainNode;
     private hpf: BiquadFilterNode;
     private bodyFilter: BiquadFilterNode;
-    private saturation: WaveShaperNode;
     private toneFilter: BiquadFilterNode;
     private outputTrim: GainNode;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
+    private activeCleanups: Map<AudioBufferSourceNode, () => void> = new Map();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.destination = destination;
-        this.preamp = this.audioContext.createGain(); this.preamp.gain.value = 0.1;
-        this.hpf = this.audioContext.createBiquadFilter(); this.hpf.type = 'highpass'; this.hpf.frequency.value = 150;
-        this.bodyFilter = this.audioContext.createBiquadFilter(); this.bodyFilter.type = 'peaking'; this.bodyFilter.frequency.value = 220; this.bodyFilter.Q.value = 1.2; this.bodyFilter.gain.value = 1.0; 
-        this.saturation = this.audioContext.createWaveShaper(); this.saturation.curve = getSharedCurve('acoustic-warmth', () => createWarmthCurve(1.1));
-        this.toneFilter = this.audioContext.createBiquadFilter(); this.toneFilter.type = 'lowpass'; this.toneFilter.frequency.value = 5500; this.toneFilter.Q.value = 0.5;
-        this.outputTrim = this.audioContext.createGain(); this.outputTrim.gain.value = 1.0;
-        
-        // #ЗАЧЕМ: ПЛАН №401. Исправлена разорванная цепь DSP.
-        this.preamp.connect(this.hpf); 
-        this.hpf.connect(this.bodyFilter); 
-        this.bodyFilter.connect(this.saturation); 
-        this.saturation.connect(this.toneFilter); 
-        this.toneFilter.connect(this.outputTrim); 
+
+        this.preamp = this.audioContext.createGain();
+        this.preamp.gain.value = 0.1;
+
+        this.hpf = this.audioContext.createBiquadFilter();
+        this.hpf.type = 'highpass';
+        this.hpf.frequency.value = 150;
+
+        this.bodyFilter = this.audioContext.createBiquadFilter();
+        this.bodyFilter.type = 'peaking';
+        this.bodyFilter.frequency.value = 220;
+        this.bodyFilter.Q.value = 1.2;
+        this.bodyFilter.gain.value = 1.0; 
+
+        this.toneFilter = this.audioContext.createBiquadFilter();
+        this.toneFilter.type = 'lowpass';
+        this.toneFilter.frequency.value = 5500;
+        this.toneFilter.Q.value = 0.5;
+
+        this.outputTrim = this.audioContext.createGain();
+        this.outputTrim.gain.value = 1.0;
+
+        this.preamp.connect(this.hpf);
+        this.hpf.connect(this.bodyFilter);
+        this.bodyFilter.connect(this.toneFilter);
+        this.toneFilter.connect(this.outputTrim);
         this.outputTrim.connect(this.destination);
     }
 
@@ -105,49 +119,81 @@ export class BlackGuitarSampler {
         const maxAllowed = isMobile ? 12 : 32;
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
-        if (oldest) { try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); } }
+        if (oldest) {
+            try { 
+                oldest.stop(); 
+            } catch (e) {
+                this.activeSources.delete(oldest);
+            }
+        }
     }
 
-    public setOutputTrim(db: number) { if (isFinite(db)) this.outputTrim.gain.setTargetAtTime(dbToGain(db), this.audioContext.currentTime, 0.02); }
-    public setPreampGain(gain: number) { if (isFinite(gain)) this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02); }
+    public setOutputTrim(db: number) {
+        if (isFinite(db)) this.outputTrim.gain.setTargetAtTime(dbToGain(db), this.audioContext.currentTime, 0.02);
+    }
+
+    public setPreampGain(gain: number) {
+        if (isFinite(gain)) this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
+    }
 
     async init(minimal = false): Promise<boolean> {
         if (this.isFullyInitialized) return true;
         if (minimal && this.isInitialized) return true;
         this.isLoading = true;
+
         try {
             const loadSample = async (url: string) => {
                 const arrayBuffer = await vault.fetch(url);
                 if (!arrayBuffer) return null;
                 return await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
             };
+
             const loadPromises: Promise<void>[] = [];
+
             BLACK_GUITAR_MANIFEST.notes.forEach(noteDef => {
-                if (!this.noteBuffers.has(noteDef.m)) this.noteBuffers.set(noteDef.m, { p: [], mf: [], f: [] });
+                if (!this.noteBuffers.has(noteDef.m)) {
+                    this.noteBuffers.set(noteDef.m, { p: [], mf: [], f: [] });
+                }
                 const noteInfo = this.noteBuffers.get(noteDef.m)!;
+
                 (['p', 'mf', 'f'] as VelocityLayer[]).forEach(layer => {
                     if (minimal && layer !== 'mf') return;
+
                     const rrIndices = (noteDef.layers as any)[layer] as number[];
                     const targetIndices = minimal ? (rrIndices.length > 0 ? [rrIndices[0]] : []) : rrIndices;
+                    
                     targetIndices.forEach(rrIndex => {
                         const fileName = `twang_${noteDef.key}_${layer}_rr${rrIndex}.ogg`;
                         const url = `/assets/acoustic_guitar_samples/black/ord/${fileName}`;
+                        
                         if (noteInfo[layer].some(b => b.name === fileName)) return;
-                        loadPromises.push(loadSample(url).then(buf => { if (buf) noteInfo[layer].push({ buffer: buf, name: fileName }); }));
+
+                        loadPromises.push(loadSample(url).then(buf => {
+                            if (buf) noteInfo[layer].push({ buffer: buf, name: fileName });
+                        }));
                     });
                 });
             });
+
             await Promise.all(loadPromises);
-            this.isInitialized = true; if (!minimal) this.isFullyInitialized = true; this.isLoading = false;
+            this.isInitialized = true;
+            if (!minimal) this.isFullyInitialized = true;
+            this.isLoading = false;
             return true;
-        } catch (error) { this.isLoading = false; return false; }
+        } catch (error) {
+            this.isLoading = false;
+            return false;
+        }
     }
     
     public schedule(notes: Note[], time: number, tempo: number = 120, isTransientMode: boolean = false) {
         if (!this.isInitialized) return;
         notes.forEach(note => {
-            if (!isTransientMode && note.technique && (note.technique.startsWith('F_') || note.technique.startsWith('S_'))) this.playPattern(note, time, tempo);
-            else this.playSingleNote(note, time, isTransientMode);
+            if (!isTransientMode && note.technique && (note.technique.startsWith('F_') || note.technique.startsWith('S_'))) {
+                this.playPattern(note, time, tempo);
+            } else {
+                this.playSingleNote(note, time, isTransientMode);
+            }
         });
     }
 
@@ -173,7 +219,8 @@ export class BlackGuitarSampler {
 
     private playSingleNote(note: Note, startTime: number, isTransientMode: boolean = false) {
         const velocity = note.velocity || 0.7;
-        const { buffer, sampleMidi } = this.findBestDynamicSample(note.midi, velocity, note.params?.mood);
+        const mood = note.params?.mood;
+        const { buffer, sampleMidi } = this.findBestDynamicSample(note.midi, velocity, mood);
         if (buffer) this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), velocity, note.duration || 1.0, isTransientMode);
     }
 
@@ -183,44 +230,74 @@ export class BlackGuitarSampler {
         const closestMidi = availableMidis.reduce((prev, curr) => Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev);
         const layers = this.noteBuffers.get(closestMidi);
         if (!layers) return { buffer: null, sampleMidi: closestMidi, name: 'none' };
-        let layerKey: VelocityLayer = velocity < 0.45 && layers.p.length > 0 ? 'p' : (velocity > 0.8 && layers.f.length > 0 ? 'f' : 'mf');
+        
+        let layerKey: VelocityLayer = 'mf';
+        if (velocity < 0.45 && layers.p.length > 0) layerKey = 'p';
+        else if (velocity > 0.8 && layers.f.length > 0) layerKey = 'f';
+        else layerKey = layers.mf.length > 0 ? 'mf' : (layers.f.length > 0 ? 'f' : 'p');
+        
         const pool = layers[layerKey].length > 0 ? layers[layerKey] : (layers.mf.length > 0 ? layers.mf : layers.f);
         if (pool.length === 0) return { buffer: null, sampleMidi: closestMidi, name: 'none' };
-        const namedBuf = pool[0];
+        const namedBuf = pool[0]; // Меньше рандома на мобильных для экономии
+        
         return { buffer: namedBuf.buffer, sampleMidi: closestMidi, name: namedBuf.name };
     }
     
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
-        const playTime = Math.max(startTime, this.audioContext.currentTime + 0.005);
+
+        const now = this.audioContext.currentTime;
+        const playTime = Math.max(startTime, now + 0.005);
+
         this.enforceSamplerQuota();
+
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const gainNode = this.audioContext.createGain();
         source.connect(gainNode).connect(this.preamp);
+        
         const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
+        
         source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
         gainNode.gain.setValueAtTime(0, playTime);
         gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.015);
-        if (isTransientMode) gainNode.gain.setTargetAtTime(0.0001, playTime + 0.020, 0.005);
-        else gainNode.gain.setTargetAtTime(0.0001, playTime + duration, isMobile ? 0.3 : 0.8);
+        
+        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 5.0;
+
+        if (isTransientMode) {
+            gainNode.gain.setTargetAtTime(0.0001, playTime + 0.020, 0.005);
+        } else {
+            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, isMobile ? 0.3 : 0.8);
+        }
+        
         source.start(playTime);
-        source.stop(isTransientMode ? playTime + 0.05 : playTime + 5.0);
-        this.activeSources.add(source);
-        source.onended = () => { 
-            this.activeSources.delete(source); 
+        source.stop(stopTime);
+
+        const cleanup = () => {
+            this.activeSources.delete(source);
+            this.activeCleanups.delete(source);
             source.onended = null;
-            try { source.disconnect(); gainNode.disconnect(); } catch(e) {} 
+            try { source.disconnect(); } catch (e) {}
+            try { gainNode.disconnect(); } catch (e) {}
         };
+        this.activeSources.add(source);
+        this.activeCleanups.set(source, cleanup);
+        source.onended = cleanup;
     }
 
     public stopAll() {
-        const sources = Array.from(this.activeSources);
+        const entries = Array.from(this.activeCleanups.entries());
+        this.activeCleanups.clear();
         this.activeSources.clear();
-        sources.forEach(source => { 
-            try { if (source.onended) (source.onended as any)(); source.stop(); } catch(e) {} 
+        entries.forEach(([source, cleanup]) => {
+            try {
+                source.onended = null;
+                source.stop();
+            } catch (e) {}
+            cleanup();
         });
+        this.sampleCache.clear();
     }
 
-    public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.bodyFilter.disconnect(); this.saturation.disconnect(); this.toneFilter.disconnect(); this.outputTrim.disconnect(); }
+    public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.bodyFilter.disconnect(); this.toneFilter.disconnect(); this.outputTrim.disconnect(); }
 }

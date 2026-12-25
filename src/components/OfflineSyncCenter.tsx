@@ -1,7 +1,6 @@
 /**
- * @fileOverview Offline Sync Center V2.3 — "Heap-Safe Checks".
- * #ЗАЧЕМ: Использование vault.has() вместо vault.get() для экономии памяти.
- * #ЧТО: Исправлен счетчик прогресса (учитываются только успешные загрузки).
+ * @fileOverview Offline Sync Center V2.2 — "Batch Acceleration".
+ * #ЗАЧЕМ: ПЛАН №3805. Пакетная загрузка сэмплов для ускорения синхронизации.
  */
 'use client';
 
@@ -41,13 +40,14 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 const SYNC_SCHEDULED_KEY = 'AG_OfflineSync_Scheduled';
-const BATCH_SIZE = 10; 
+const BATCH_SIZE = 10; // Количество параллельных запросов
 
 export function OfflineSyncCenter() {
   const [isOpen, setIsOpen] = useState(false);
   const [totalFiles, setTotalFiles] = useState(0);
   const [cachedCount, setCachedCount] = useState(0);
   
+  // DNA State
   const [axiomsCount, setAxiomsCount] = useState(0);
   const [masterpiecesCount, setMasterpiecesCount] = useState(0);
   const [lastDnaSync, setLastDnaSync] = useState<number | null>(null);
@@ -111,7 +111,7 @@ export function OfflineSyncCenter() {
 
       setTotalFiles(manifest.length);
       
-      // #ЗАЧЕМ: Heap-Safe existence check. Используем .has() вместо .get()
+      // #ЗАЧЕМ: Пакетная загрузка.
       const toFetch = [];
       for (const url of manifest) {
         const exists = await vault.has(url);
@@ -121,10 +121,8 @@ export function OfflineSyncCenter() {
       for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
         const chunk = toFetch.slice(i, i + BATCH_SIZE);
         const results = await Promise.all(chunk.map(url => vault.fetch(url).catch(() => null)));
-        
-        // Считаем только те, что реально загрузились
-        const successCountInChunk = results.filter(r => r !== null).length;
-        setCachedCount(prev => prev + successCountInChunk);
+        const okCount = results.filter(Boolean).length;
+        setCachedCount(prev => prev + okCount);
       }
       
       await refreshStats();

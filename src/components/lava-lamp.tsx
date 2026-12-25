@@ -3,8 +3,8 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import styles from './lava-lamp.module.css';
 import { cn } from '@/lib/utils';
-import { useIsMobile } from '@/hooks/use-mobile';
 import type { Genre } from '@/types/music';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 interface LavaLampProps {
   genre: Genre;
@@ -51,10 +51,13 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
   const isMobile = useIsMobile();
   
   useEffect(() => {
+    if (isMobile) return;
+
     let curX = 0;
     let curY = 0;
     let tgX = 0;
     let tgY = 0;
+    let rafId = 0;
 
     const move = () => {
       curX += (tgX - curX) / 20;
@@ -62,7 +65,7 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
       if (interRef.current) {
         interRef.current.style.transform = `translate(${Math.round(curX)}px, ${Math.round(curY)}px)`;
       }
-      requestAnimationFrame(move);
+      rafId = requestAnimationFrame(move);
     };
 
     const handleMouseMove = (event: MouseEvent) => {
@@ -71,10 +74,13 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
     };
 
     window.addEventListener('mousemove', handleMouseMove);
-    move();
+    rafId = requestAnimationFrame(move);
 
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      cancelAnimationFrame(rafId);
+    };
+  }, [isMobile]);
 
   const palette = useMemo(() => GENRE_PALETTES[genre] || GENRE_PALETTES.ambient, [genre]);
   
@@ -92,6 +98,7 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
     '--color-interactive': palette.interactive,
     '--circle-size': '80%',
     '--blending': 'hard-light',
+    // #ЗАЧЕМ: ПЛАН №2201. Замедление анимации в 2 раза (множители удвоены) для более вязкого эффекта.
     '--speed-v': `${(beatDuration * 16) / speedMult}s`,
     '--speed-c1': `${(beatDuration * 24) / speedMult}s`,
     '--speed-c2': `${(beatDuration * 32) / speedMult}s`,
@@ -100,27 +107,25 @@ export function LavaLamp({ genre, tension, tempo, className }: LavaLampProps) {
   } as React.CSSProperties;
 
   return (
-    <div 
-        className={cn(styles.gradientBg, className)} 
-        style={dynamicStyles}
-        data-mobile={isMobile}
-    >
-      <svg className={styles.svgFilters} xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="goo">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur" />
-            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -8" result="goo" />
-            <feBlend in="SourceGraphic" in2="goo" />
-          </filter>
-        </defs>
-      </svg>
+    <div className={cn(styles.gradientBg, className)} style={dynamicStyles} data-mobile={isMobile}>
+      {!isMobile && (
+        <svg className={styles.svgFilters} xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="goo">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur" />
+              <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -8" result="goo" />
+              <feBlend in="SourceGraphic" in2="goo" />
+            </filter>
+          </defs>
+        </svg>
+      )}
       <div className={styles.gradientsContainer}>
         <div className={cn(styles.blob, styles.g1)}></div>
         <div className={cn(styles.blob, styles.g2)}></div>
         <div className={cn(styles.blob, styles.g3)}></div>
         <div className={cn(styles.blob, styles.g4)}></div>
         <div className={cn(styles.blob, styles.g5)}></div>
-        <div ref={interRef} className={styles.interactive}></div>
+        {!isMobile && <div ref={interRef} className={styles.interactive}></div>}
       </div>
     </div>
   );

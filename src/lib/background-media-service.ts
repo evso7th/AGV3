@@ -3,8 +3,42 @@
  * #ЗАЧЕМ: Предотвращение блокировки автовоспроизведения при переходах.
  */
 
+export function createSilentWavBuffer(durationSec: number = 1, sampleRate: number = 44100): ArrayBuffer {
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const byteRate = sampleRate * blockAlign;
+  const numSamples = Math.max(1, Math.round(sampleRate * durationSec));
+  const dataSize = numSamples * blockAlign;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeAscii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) {
+      view.setUint8(offset + i, text.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM fmt chunk size
+  view.setUint16(20, 1, true);  // Linear PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  return buffer;
+}
+
 export class BackgroundAudioService {
   private silentAudio: HTMLAudioElement | null = null;
+  private silentAudioUrl: string | null = null;
   private wakeLock: any = null;
 
   /**
@@ -21,10 +55,12 @@ export class BackgroundAudioService {
         return;
     }
 
-    // 1-секундный бесшумный WAV в Base64
-    const silentWavBase64 = 'data:audio/wav;base64,UklGRjIAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    // Валидный 1-секундный бесшумный WAV (44.1 кГц, 16-бит, моно PCM)
+    const wavBuffer = createSilentWavBuffer(1, 44100);
+    const wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
+    this.silentAudioUrl = URL.createObjectURL(wavBlob);
 
-    const audio = new Audio(silentWavBase64);
+    const audio = new Audio(this.silentAudioUrl);
     audio.loop = true;
     audio.volume = 0.01; 
     this.silentAudio = audio;
@@ -77,7 +113,14 @@ export class BackgroundAudioService {
    */
   public terminate(): void {
       this.disable();
-      this.silentAudio = null;
+      if (this.silentAudio) {
+        this.silentAudio.src = '';
+        this.silentAudio = null;
+      }
+      if (this.silentAudioUrl) {
+        URL.revokeObjectURL(this.silentAudioUrl);
+        this.silentAudioUrl = null;
+      }
       if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
           const actions: MediaSessionAction[] = ['play', 'pause', 'stop', 'nexttrack', 'previoustrack'];
           actions.forEach(action => {

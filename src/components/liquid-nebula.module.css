@@ -1,7 +1,6 @@
 /**
- * @fileOverview Liquid Nebula CSS V8.2 — "GPU Relief Protocol".
- * #ЗАЧЕМ: Устранение фризов интерфейса на мобильных устройствах.
- * #ЧТО: Внедрение облегченных режимов для [data-mobile="true"].
+ * @fileOverview Liquid Nebula CSS V8.1 — "Full Screen Layout".
+ * #ЗАЧЕМ: Исправление размеров. Теперь скейлер занимает 100% родительского окна.
  */
 
 .container {
@@ -52,12 +51,6 @@
   will-change: transform;
 }
 
-/* #ЗАЧЕМ: ПЛАН №4001. Облегчение рендеринга на мобильных. */
-.container[data-mobile="true"] .soft {
-  filter: blur(25px);
-  inset: 0; /* Уменьшаем площадь растеризации */
-}
-
 @keyframes global-rotate {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
@@ -69,11 +62,6 @@
   overflow: visible;
   animation: swirl 52s ease-in-out infinite alternate, hueflow 47s ease-in-out infinite;
   will-change: transform;
-}
-
-/* На мобильных отключаем hueflow (попиксельный цветовой сдвиг) */
-.container[data-mobile="true"] .fluid {
-  animation: swirl 52s ease-in-out infinite alternate;
 }
 
 @keyframes swirl {
@@ -98,11 +86,6 @@
   transition: background-color 3s ease-in-out;
   will-change: transform, background-color;
   opacity: 0.35;
-}
-
-.container[data-mobile="true"] .blob {
-  filter: blur(15px);
-  opacity: 0.2; /* Делаем пятна прозрачнее для компенсации малого блюра */
 }
 
 /* COLORS: REFERENCE */
@@ -198,3 +181,20 @@
 
 @keyframes spinA { to { transform: rotate(1turn); } }
 @keyframes swayA { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+
+.container[data-mobile="true"] .soft {
+  filter: blur(28px);
+}
+
+.container[data-mobile="true"] .fluid {
+  animation: swirl 52s ease-in-out infinite alternate;
+}
+
+.container[data-mobile="true"] .blob {
+  filter: blur(16px);
+  will-change: transform;
+}
+
+.container[data-mobile="true"] .rays {
+  display: none;
+}

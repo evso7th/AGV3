@@ -2,7 +2,7 @@ import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Сэмплер флейты V4.10 — "Timing Resiliency".
+ * #ЗАЧЕМ: Сэмплер флейты V4.9 — "Timing Resiliency".
  * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 
@@ -24,6 +24,7 @@ export class FluteSamplerPlayer {
     private preamp: GainNode;
     private hpf: BiquadFilterNode;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
+    private activeCleanups: Map<AudioBufferSourceNode, () => void> = new Map();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
@@ -44,7 +45,8 @@ export class FluteSamplerPlayer {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+            try { oldest.stop(); } catch (e) {}
+            this.activeCleanups.get(oldest)?.();
         }
     }
 
@@ -78,6 +80,7 @@ export class FluteSamplerPlayer {
                 return samples.map(async (sample) => {
                     try {
                         const arrayBuffer = await vault.fetch(sample.file);
+                        if (!arrayBuffer) return;
                         const audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
                         loadedBuffers.get(midi)!.push({ velocity: sample.velocity, buffer: audioBuffer });
                     } catch (error) {}
@@ -138,19 +141,23 @@ export class FluteSamplerPlayer {
             const stopTime = playTime + 6.0;
             gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.9);
 
-            source.start(playTime);
-            source.stop(stopTime);
+            let cleaned = false;
+            const cleanup = () => {
+                if (cleaned) return;
+                cleaned = true;
+                this.activeSources.delete(source);
+                this.activeCleanups.delete(source);
+                source.onended = null;
+                try { source.disconnect(); } catch (e) {}
+                try { gainNode.disconnect(); } catch (e) {}
+            };
 
             this.activeSources.add(source);
+            this.activeCleanups.set(source, cleanup);
+            source.onended = cleanup;
 
-            source.onended = () => {
-                this.activeSources.delete(source);
-                source.onended = null;
-                try { 
-                    source.disconnect();
-                    gainNode.disconnect(); 
-                } catch(e) {}
-            };
+            source.start(playTime);
+            source.stop(stopTime);
         });
     }
 
@@ -195,15 +202,18 @@ export class FluteSamplerPlayer {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => {
-            try { 
-                source.onended = null;
-                source.stop(); 
-                source.disconnect(); 
-            } catch(e) {}
+        Array.from(this.activeSources).forEach(source => {
+            try { source.stop(); } catch (e) {}
+            this.activeCleanups.get(source)?.();
         });
         this.activeSources.clear();
+        this.activeCleanups.clear();
     }
 
-    public dispose() { this.stopAll(); this.hpf.disconnect(); this.outputNode.disconnect(); }
+    public dispose() {
+        this.stopAll();
+        try { this.preamp.disconnect(); } catch (e) {}
+        try { this.hpf.disconnect(); } catch (e) {}
+        try { this.outputNode.disconnect(); } catch (e) {}
+    }
 }

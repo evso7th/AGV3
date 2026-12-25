@@ -14,6 +14,11 @@ type SamplerInstrument = {
     buffers: Map<number, AudioBuffer>;
 };
 
+const isMobile = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+);
+
 export class DarkTelecasterSampler {
     private audioContext: AudioContext;
     private destination: AudioNode;
@@ -30,6 +35,7 @@ export class DarkTelecasterSampler {
     private delayMix: GainNode;
     private outputTrim: GainNode;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
+    private activeCleanups: Map<AudioBufferSourceNode, () => void> = new Map();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
@@ -44,7 +50,7 @@ export class DarkTelecasterSampler {
 
         this.overdrive = this.audioContext.createWaveShaper();
         this.overdrive.curve = getSharedCurve('overdrive-042', () => createOverdriveCurve(0.42));
-        this.overdrive.oversample = '4x';
+        this.overdrive.oversample = isMobile ? 'none' : '4x';
 
         this.toneFilter = this.audioContext.createBiquadFilter();
         this.toneFilter.type = 'lowpass';
@@ -234,17 +240,16 @@ export class DarkTelecasterSampler {
         source.start(playTime);
         source.stop(stopTime);
 
-        this.activeSources.add(source);
-        source.onended = () => {
+        const cleanup = () => {
             this.activeSources.delete(source);
+            this.activeCleanups.delete(source);
             source.onended = null;
-            try { 
-                source.disconnect();
-                gainNode.disconnect(); 
-            } catch(e) {
-                this.activeSources.delete(source);
-            }
+            try { source.disconnect(); } catch (e) {}
+            try { gainNode.disconnect(); } catch (e) {}
         };
+        this.activeSources.add(source);
+        this.activeCleanups.set(source, cleanup);
+        source.onended = cleanup;
     }
 
     private findBestSample(instrument: SamplerInstrument, targetMidi: number): { buffer: AudioBuffer | null, midi: number } {
@@ -266,14 +271,16 @@ export class DarkTelecasterSampler {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { 
-            try { 
-                source.onended = null;
-                source.stop(); 
-                source.disconnect(); 
-            } catch(e) {} 
-        });
+        const entries = Array.from(this.activeCleanups.entries());
+        this.activeCleanups.clear();
         this.activeSources.clear();
+        entries.forEach(([source, cleanup]) => {
+            try {
+                source.onended = null;
+                source.stop();
+            } catch (e) {}
+            cleanup();
+        });
     }
 
     public dispose() {

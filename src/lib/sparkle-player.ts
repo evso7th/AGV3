@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V3.10 — "Zero Leak Protocol".
- * #ЗАЧЕМ: Гарантированная утилизация GainNode при остановке.
+ * @fileOverview Sparkle Player V3.7 — "Reference Fix".
+ * #ЗАЧЕМ: Устранение TypeError (this.context is undefined).
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -33,6 +33,42 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/799354__cvltiv8r__ambient-drone-wq-hj-meh-o-u-u-io-by-cvltiv8r_(1).ogg',
         '/assets/music/sparkles/381234__waveplaysfx__synth-seq-filtered-atmospheric-pluck-loop.ogg',
         '/assets/music/sparkles/516496__gregorquendel__ambience-musical-space-guitar_(1).ogg',
+        '/assets/music/sparkles/ambient/freesound_community-medieval_village_atmosphere-79282.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-lost-stars-27849.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-shape-55250.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-a-chase-in-metropolis-77472.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-force-field-14688.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-stream-river-water-up-close-6061.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-space-woosh-72214.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-forest-swamp-6751.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-void-ripples-35291.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-spaceship-cruising-ufo-7176.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-bragernesasen-18874.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-gentle-ocean-waves-birdsong-and-gull-7109.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-ambiance_brook_calm-20028.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-wind-2-6196.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-strange-sound-35799.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-021382_ambient-spacewav-69144.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-backyard-nature-14737.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-small-fountain-7073.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-sci-fi-heartbeat-56403.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-garden-sunny-day-54490.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-rain-light-6704.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-a-place-in-space-72508.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-plasma-engine-fx-33559.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-tawny-owl-and-robin-early-night-63426.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-space-bang-session-mixdown-1-71746.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-droplets-in-a-cave-6785.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-strange-worlds-02-16-bit-48000khz-77412.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-floating-space-ship-22284.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-leaves-rustling-14633.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-space-predator-68092.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-badlands-wind-slow-open-barren-landscape-near-stream-alberta-100315-18027.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-ambiance1-33706.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-morning-breeze-and-birds-35105.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-sea-and-seagull-wave-5932.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-waves-14877.mp3',
+        '/assets/music/sparkles/ambient/freesound_community-spaced-35369.mp3',
         '/assets/music/sparkles/546067__waveplaysfx__sfx-hit-edm-hit-001.ogg',
         '/assets/music/sparkles/256442__adeathy__ambience_03_lightgrey_(1).ogg',
         '/assets/music/sparkles/413584__sergeyionov__cr-atmospheric-alarm_(1).ogg',
@@ -43,7 +79,7 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/413585__sergeyionov__cr-ambient-chord_(1).ogg',
         '/assets/music/sparkles/513187__eliwynnmusic__ambient-1_(1).ogg',
         '/assets/music/sparkles/799307__cvltiv8r__ambient-drone-304583405683058-by-cvltiv8r_(1).ogg',
-        '/assets/music/sparkles/400830__waveplaysfx__synth-seq-cute-sine-tone-pluck-sequence-e5-c4.ogg',
+        //'/assets/music/sparkles/400830__waveplaysfx__synth-seq-filtered-atmospheric-pluck-loop.ogg',
         '/assets/music/sparkles/528399__deleted_user_6725533__microfreak-pad-19_(1).ogg',
         '/assets/music/sparkles/529138__waveplaysfx__ambient-loop-deep-ambient-pulses-3-added-drums.ogg',
         '/assets/music/sparkles/528392__deleted_user_6725533__microfreak-pad-8_(1).ogg',
@@ -63,7 +99,7 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/528396__deleted_user_6725533__microfreak-pad-21_(1).ogg',
         '/assets/music/sparkles/515723__waveplaysfx__sfx-ambience-silent-hill-style-background.ogg',
         '/assets/music/sparkles/516479__gregorquendel__deep-space-ambience_(2).ogg',
-        '/assets/music/sparkles/861358__quRegisterdup__vespa-driveby-tunnel_(1).ogg',
+        '/assets/music/sparkles/861358__qubodup__vespa-driveby-tunnel_(1).ogg',
         '/assets/music/sparkles/516496__gregorquendel__ambience-musical-space-guitar_(2).ogg',
         '/assets/music/sparkles/528388__deleted_user_6725533__microfreak-pad-14_(1).ogg',
         '/assets/music/sparkles/516493__gregorquendel__ambience-musical-cosmic-shift-02_(1).ogg',
@@ -126,13 +162,17 @@ export class SparklePlayer {
     private gainNode: GainNode;
     private hpf: BiquadFilterNode;
     private preamp: GainNode;
-    private categoryBuffers: Map<string, AudioBuffer[]> = new Map();
+    private bufferCache: Map<string, AudioBuffer> = new Map();
+    private inFlight: Map<string, Promise<AudioBuffer | null>> = new Map();
+    private maxCachedBuffers: number;
     public isInitialized = false;
-    private isFullyInitialized = false;
+    private initPromise: Promise<void> | null = null;
     private activeSources: Set<AudioBufferSourceNode> = new Set();
+    private activeCleanups: Map<AudioBufferSourceNode, () => void> = new Map();
 
-    constructor(audioContext: AudioContext, destination: AudioNode) {
+    constructor(audioContext: AudioContext, destination: AudioNode, maxCachedBuffers: number = 12) {
         this.audioContext = audioContext;
+        this.maxCachedBuffers = Math.max(1, maxCachedBuffers);
         this.gainNode = this.audioContext.createGain();
         
         this.preamp = this.audioContext.createGain();
@@ -151,60 +191,122 @@ export class SparklePlayer {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) {}
+            try { 
+                oldest.stop(); 
+            } catch (e) {}
         }
     }
 
-    async init(limitPerCategory: number = -1) {
-        if (this.isFullyInitialized) return;
-        const categories = Object.keys(REAL_SPARKLE_FILES);
-        const loadTasks: Promise<void>[] = [];
+    private getFromCache(url: string): AudioBuffer | undefined {
+        const cached = this.bufferCache.get(url);
+        if (!cached) return undefined;
+        // Refresh LRU order
+        this.bufferCache.delete(url);
+        this.bufferCache.set(url, cached);
+        return cached;
+    }
 
-        for (const cat of categories) {
-            if (!this.categoryBuffers.has(cat)) this.categoryBuffers.set(cat, []);
-            const bufferTarget = this.categoryBuffers.get(cat)!;
-            const urls = REAL_SPARKLE_FILES[cat];
-            const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
-
-            targetUrls.forEach((url: string) => {
-                loadTasks.push(this.loadSample(url).then(buf => {
-                    if (buf) bufferTarget.push(buf);
-                }));
-            });
+    private putInCache(url: string, buffer: AudioBuffer) {
+        if (this.bufferCache.has(url)) {
+            this.bufferCache.delete(url);
         }
+        this.bufferCache.set(url, buffer);
+        while (this.bufferCache.size > this.maxCachedBuffers) {
+            const oldestKey = this.bufferCache.keys().next().value;
+            if (oldestKey === undefined) break;
+            this.bufferCache.delete(oldestKey);
+        }
+    }
 
-        await Promise.all(loadTasks);
-        this.isInitialized = true;
-        if (limitPerCategory === -1) this.isFullyInitialized = true;
+    async init(limitPerCategory: number = 4) {
+        if (this.isInitialized) return;
+        if (this.initPromise) return this.initPromise;
+
+        const requestedLimit = limitPerCategory > 0 ? limitPerCategory : this.maxCachedBuffers;
+        const effectiveLimit = Math.min(requestedLimit, this.maxCachedBuffers);
+
+        this.initPromise = (async () => {
+            const categories = Object.keys(REAL_SPARKLE_FILES);
+            const loadTasks: Promise<AudioBuffer | null>[] = [];
+
+            for (const cat of categories) {
+                const urls = REAL_SPARKLE_FILES[cat];
+                // Shuffle a copy so each session prewarms a varied tiny subset instead of always the same first files
+                const pool = [...urls];
+                for (let i = pool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+                const targetUrls = pool.slice(0, effectiveLimit);
+                targetUrls.forEach((url: string) => {
+                    loadTasks.push(this.loadSample(url));
+                });
+            }
+
+            await Promise.all(loadTasks);
+            this.isInitialized = true;
+            this.initPromise = null;
+        })();
+
+        return this.initPromise;
     }
     
-    private async loadSample(url: string): Promise<AudioBuffer | null> {
-        try {
-            const arrayBuffer = await vault.fetch(url);
-            if (!arrayBuffer) return null;
-            return await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
-        } catch (error) {
-            return null;
-        }
+    private loadSample(url: string): Promise<AudioBuffer | null> {
+        const cached = this.getFromCache(url);
+        if (cached) return Promise.resolve(cached);
+
+        const existing = this.inFlight.get(url);
+        if (existing) return existing;
+
+        const task = (async () => {
+            try {
+                const arrayBuffer = await vault.fetch(url);
+                if (!arrayBuffer) return null;
+                const decoded = await this.audioContext.decodeAudioData(arrayBuffer);
+                this.putInCache(url, decoded);
+                return decoded;
+            } catch (error) {
+                return null;
+            } finally {
+                this.inFlight.delete(url);
+            }
+        })();
+
+        this.inFlight.set(url, task);
+        return task;
     }
 
     public playRandomSparkle(time: number, genre?: Genre, mood?: Mood, category?: string) {
         if (!this.isInitialized || !this.audioContext) return;
-        let targetPool: AudioBuffer[] = [];
-        if (category && this.categoryBuffers.has(category)) targetPool = this.categoryBuffers.get(category)!; 
-        if (targetPool.length === 0) targetPool = this.categoryBuffers.get('all') || [];
-        if (targetPool.length === 0) return;
+
+        const urls = (category && REAL_SPARKLE_FILES[category]?.length)
+            ? REAL_SPARKLE_FILES[category]
+            : (REAL_SPARKLE_FILES['all'] || []);
+
+        if (urls.length === 0) return;
+
+        const chosenUrl = urls[Math.floor(Math.random() * urls.length)];
+        let buffer = this.getFromCache(chosenUrl);
+
+        if (!buffer) {
+            // Lazy-load the requested track in the background so future hits rotate through the full library
+            void this.loadSample(chosenUrl);
+            const cachedBuffers = Array.from(this.bufferCache.values());
+            if (cachedBuffers.length === 0) return;
+            buffer = cachedBuffers[Math.floor(Math.random() * cachedBuffers.length)];
+        }
         
         const now = this.audioContext.currentTime;
         const playTime = Math.max(time, now + 0.005);
+        
         if (!isFinite(playTime)) return;
         this.enforceSamplerQuota();
         
-        const buffer = targetPool[Math.floor(Math.random() * targetPool.length)];
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const voiceGain = this.audioContext.createGain();
         source.connect(voiceGain).connect(this.preamp);
+        
         const duration = Math.min(buffer.duration, 5.0);
 
         voiceGain.gain.setValueAtTime(0, playTime);
@@ -214,15 +316,16 @@ export class SparklePlayer {
         source.start(playTime);
         source.stop(playTime + duration + 1.0);
 
-        this.activeSources.add(source);
-        source.onended = () => {
+        const cleanup = () => {
             this.activeSources.delete(source);
+            this.activeCleanups.delete(source);
             source.onended = null;
-            try { 
-                source.disconnect();
-                voiceGain.disconnect();
-            } catch(e) {}
+            try { source.disconnect(); } catch (e) {}
+            try { voiceGain.disconnect(); } catch (e) {}
         };
+        this.activeSources.add(source);
+        this.activeCleanups.set(source, cleanup);
+        source.onended = cleanup;
     }
     
     public setVolume(volume: number) {
@@ -232,18 +335,22 @@ export class SparklePlayer {
     }
     
     public stopAll() {
-        const sources = Array.from(this.activeSources);
+        const entries = Array.from(this.activeCleanups.entries());
+        this.activeCleanups.clear();
         this.activeSources.clear();
-        sources.forEach(source => { 
-            try { 
-                if (source.onended) (source.onended as any)();
-                source.stop(); 
-            } catch(e) {} 
+        entries.forEach(([source, cleanup]) => {
+            try {
+                source.onended = null;
+                source.stop();
+            } catch (e) {}
+            cleanup();
         });
     }
 
     public dispose() { 
         this.stopAll(); 
+        this.bufferCache.clear();
+        this.inFlight.clear();
         this.gainNode.disconnect(); 
         this.hpf.disconnect();
         this.preamp.disconnect();

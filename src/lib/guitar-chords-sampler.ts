@@ -5,7 +5,7 @@ import { vault } from './audio-cache';
 const CHORD_SAMPLE_MAP = ACOUSTIC_GUITAR_CHORD_SAMPLES;
 
 /**
- * @fileOverview Сэмплер аккордов V5.2 — "Timing Resiliency".
+ * @fileOverview Сэмплер аккордов V5.1 — "Timing Resiliency".
  * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 export class GuitarChordsSampler {
@@ -19,6 +19,7 @@ export class GuitarChordsSampler {
     private preamp: GainNode;
     private hpf: BiquadFilterNode; 
     private activeSources: Set<AudioBufferSourceNode> = new Set();
+    private activeCleanups: Map<AudioBufferSourceNode, () => void> = new Map();
     private readonly MAX_CACHED_CHORDS = 24; 
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
@@ -35,6 +36,15 @@ export class GuitarChordsSampler {
         this.preamp.connect(this.hpf);
         this.hpf.connect(this.output);
         this.output.connect(destination);
+    }
+
+    private enforceSamplerQuota(maxAllowed = 12) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { oldest.stop(); } catch (e) {}
+            this.activeCleanups.get(oldest)?.();
+        }
     }
 
     public setPreampGain(gain: number) {
@@ -91,6 +101,7 @@ export class GuitarChordsSampler {
             if (!matchedName) return;
             const buffers = this.samples.get(matchedName);
             if (buffers && buffers.length > 0) {
+                this.enforceSamplerQuota(12);
                 const buffer = buffers[Math.floor(Math.random() * buffers.length)];
                 const source = this.audioContext.createBufferSource();
                 source.buffer = buffer;
@@ -99,11 +110,27 @@ export class GuitarChordsSampler {
                 
                 source.connect(noteGain).connect(this.preamp);
                 
+                // #ЗАЧЕМ: Защита от RangeError.
                 const now = this.audioContext.currentTime;
                 const playTime = Math.max(startTime + note.time, now + 0.005);
 
                 noteGain.gain.setValueAtTime(0, playTime);
                 noteGain.gain.linearRampToValueAtTime(velocity, playTime + 0.01);
+
+                let cleaned = false;
+                const cleanup = () => {
+                    if (cleaned) return;
+                    cleaned = true;
+                    this.activeSources.delete(source);
+                    this.activeCleanups.delete(source);
+                    source.onended = null;
+                    try { source.disconnect(); } catch (e) {}
+                    try { noteGain.disconnect(); } catch (e) {}
+                };
+
+                this.activeSources.add(source);
+                this.activeCleanups.set(source, cleanup);
+                source.onended = cleanup;
 
                 source.start(playTime);
                 
@@ -113,17 +140,6 @@ export class GuitarChordsSampler {
                 noteGain.gain.setTargetAtTime(0.0001, playTime + (note.duration || 1.0), 1.2);
                 
                 source.stop(stopTime);
-
-                this.activeSources.add(source);
-                source.onended = () => {
-                    this.activeSources.delete(source);
-                    try { 
-                        source.onended = null;
-                        source.stop(); 
-                    } catch(e) {}
-                    source.disconnect();
-                    noteGain.disconnect();
-                };
             }
         });
     }
@@ -144,14 +160,16 @@ export class GuitarChordsSampler {
     }
 
     public setVolume(volume: number) {
-        if (isFinite(volume)) {
-            this.output.gain.setTargetAtTime(volume, this.audioContext.currentTime, 0.02);
-        }
+        this.output.gain.setTargetAtTime(volume, this.audioContext.currentTime, 0.02);
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { try { source.onended = null; source.stop(); } catch(e) {} source.disconnect(); });
+        Array.from(this.activeSources).forEach(source => {
+            try { source.stop(); } catch (e) {}
+            this.activeCleanups.get(source)?.();
+        });
         this.activeSources.clear();
+        this.activeCleanups.clear();
     }
 
     public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.output.disconnect(); }

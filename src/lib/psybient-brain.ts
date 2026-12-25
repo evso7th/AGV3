@@ -218,7 +218,6 @@ export class PsybientBrain {
         if (hints.drums) events.push(...this.renderVariedTranceBeat(epoch, tension));
 
         const totalTrackBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
-        const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
         let accompEvents: FractalEvent[] = [];
@@ -233,7 +232,7 @@ export class PsybientBrain {
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
                 if (target && (hints as any)[target]) {
-                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, ensembleAnchor, mosaicBar);
+                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
                     
                     if (useMono && layer.length > 1) {
                         const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
