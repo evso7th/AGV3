@@ -2,7 +2,7 @@ import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Сэмплер флейты V4.9 — "Timing Resiliency".
+ * #ЗАЧЕМ: Сэмплер флейты V4.10 — "Timing Resiliency".
  * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 

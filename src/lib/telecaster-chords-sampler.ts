@@ -4,8 +4,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Telecaster Chords Sampler V3.6 — "Eternal Tail Protocol".
- * #ЗАЧЕМ: Устранение глотания хвостов (ПЛАН №3700).
+ * @fileOverview Telecaster Chords Sampler V3.7 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение RangeError и глотания хвостов (ПЛАН №3700).
  */
 export class TelecasterChordsSampler {
     private audioContext: AudioContext;
@@ -98,18 +98,16 @@ export class TelecasterChordsSampler {
                 source.connect(noteGain);
                 noteGain.connect(this.preamp);
                 
-                const t0 = startTime + note.time;
+                const now = this.audioContext.currentTime;
+                const t0 = Math.max(startTime + note.time, now + 0.005);
                 
                 noteGain.gain.setValueAtTime(0, t0);
                 noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
                 
-                // #ЗАЧЕМ: ПЛАН №3700. Увеличение времени затухания.
                 const CAP = 12.0;
                 const stopTime = t0 + CAP;
                 
                 source.start(t0);
-                
-                // Мягкий спад (tau 1.0)
                 noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.0);
                 source.stop(stopTime);
 

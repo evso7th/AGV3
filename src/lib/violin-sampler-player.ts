@@ -2,7 +2,7 @@ import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Сэмплер скрипки V5.0 — "Timing Resiliency".
+ * #ЗАЧЕМ: Сэмплер скрипки V5.1 — "Timing Resiliency".
  * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 

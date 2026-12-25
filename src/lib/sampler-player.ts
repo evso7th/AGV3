@@ -7,8 +7,8 @@ type SamplerInstrument = {
 };
 
 /**
- * #ЗАЧЕМ: Универсальный сэмплер V4.9 — "Leak Resilience".
- * #CHTO: Устранение утечки GainNode (PLAN №3901).
+ * #ЗАЧЕМ: Универсальный сэмплер V4.10 — "Timing Resiliency".
+ * #CHTO: Устранение утечки GainNode (PLAN №3901) и RangeError.
  */
 export class SamplerPlayer {
     private audioContext: AudioContext;
@@ -42,7 +42,6 @@ export class SamplerPlayer {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в schedule.
                 oldest.stop(); 
             } catch (e) { this.activeSources.delete(oldest); }
         }

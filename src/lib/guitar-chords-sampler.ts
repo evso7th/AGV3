@@ -5,7 +5,7 @@ import { vault } from './audio-cache';
 const CHORD_SAMPLE_MAP = ACOUSTIC_GUITAR_CHORD_SAMPLES;
 
 /**
- * @fileOverview Сэмплер аккордов V5.1 — "Timing Resiliency".
+ * @fileOverview Сэмплер аккордов V5.2 — "Timing Resiliency".
  * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 export class GuitarChordsSampler {
@@ -99,7 +99,6 @@ export class GuitarChordsSampler {
                 
                 source.connect(noteGain).connect(this.preamp);
                 
-                // #ЗАЧЕМ: Защита от RangeError.
                 const now = this.audioContext.currentTime;
                 const playTime = Math.max(startTime + note.time, now + 0.005);
 
@@ -145,7 +144,9 @@ export class GuitarChordsSampler {
     }
 
     public setVolume(volume: number) {
-        this.output.gain.setTargetAtTime(volume, this.audioContext.currentTime, 0.02);
+        if (isFinite(volume)) {
+            this.output.gain.setTargetAtTime(volume, this.audioContext.currentTime, 0.02);
+        }
     }
 
     public stopAll() {

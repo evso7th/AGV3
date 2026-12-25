@@ -137,7 +137,10 @@ export class HarmonySynthManager {
             }
             if (this.synth) {
                 notes.forEach(note => {
-                    this.synth.noteOn(note.midi, barStartTime + note.time, note.velocity, note.duration);
+                    const noteOnTime = barStartTime + note.time;
+                    if (noteOnTime >= this.audioContext.currentTime) {
+                        this.synth.noteOn(note.midi, noteOnTime, note.velocity, note.duration);
+                    }
                 });
             }
         }

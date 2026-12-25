@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V3.7 — "Reference Fix".
- * #ЗАЧЕМ: Устранение TypeError (this.context is undefined).
+ * @fileOverview Sparkle Player V3.8 — "Timing Resiliency".
+ * #ЗАЧЕМ: Устранение TypeError и RangeError.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -79,7 +79,6 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/413585__sergeyionov__cr-ambient-chord_(1).ogg',
         '/assets/music/sparkles/513187__eliwynnmusic__ambient-1_(1).ogg',
         '/assets/music/sparkles/799307__cvltiv8r__ambient-drone-304583405683058-by-cvltiv8r_(1).ogg',
-        //'/assets/music/sparkles/400830__waveplaysfx__synth-seq-filtered-atmospheric-pluck-loop.ogg',
         '/assets/music/sparkles/528399__deleted_user_6725533__microfreak-pad-19_(1).ogg',
         '/assets/music/sparkles/529138__waveplaysfx__ambient-loop-deep-ambient-pulses-3-added-drums.ogg',
         '/assets/music/sparkles/528392__deleted_user_6725533__microfreak-pad-8_(1).ogg',
@@ -232,9 +231,6 @@ export class SparklePlayer {
         if (!this.isInitialized || !this.audioContext) return;
 
         let targetPool: AudioBuffer[] = [];
-        const m = String(mood || 'neutral').toLowerCase();
-        const g = String(genre || 'ambient').toLowerCase();
-        
         if (category && this.categoryBuffers.has(category)) {
             targetPool = this.categoryBuffers.get(category)!;
         } 

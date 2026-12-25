@@ -4,7 +4,7 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha Chords Sampler V1.8 — "Timing Resiliency".
+ * @fileOverview Yamaha Chords Sampler V1.9 — "Timing Resiliency".
  * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
  */
 export class YamahaChordsSampler {
@@ -104,19 +104,17 @@ export class YamahaChordsSampler {
                 source.connect(noteGain);
                 noteGain.connect(this.preamp);
                 
-                // #ЗАЧЕМ: Защита от RangeError.
                 const now = this.audioContext.currentTime;
-                const playTime = Math.max(startTime + note.time, now + 0.005);
+                const t0 = Math.max(startTime + note.time, now + 0.005);
                 
-                noteGain.gain.setValueAtTime(0, playTime);
-                noteGain.gain.linearRampToValueAtTime(velocity, playTime + 0.01);
+                noteGain.gain.setValueAtTime(0, t0);
+                noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
                 
                 const CAP = 12.0;
-                const stopTime = playTime + CAP;
+                const stopTime = t0 + CAP;
                 
-                source.start(playTime);
-                
-                noteGain.gain.setTargetAtTime(0.0001, playTime + (note.duration || 1.0), 1.0);
+                source.start(t0);
+                noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.0);
                 source.stop(stopTime);
 
                 this.activeSources.add(source);
@@ -153,7 +151,7 @@ export class YamahaChordsSampler {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => {
+        this.activeSources.forEach(source => { 
             try { 
                 source.onended = null;
                 source.stop(); 

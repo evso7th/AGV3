@@ -1,8 +1,9 @@
 import type { Note, Technique } from "@/types/music";
 import { ACOUSTIC_GUITAR_SOLO_SAMPLES, ACOUSTIC_GUITAR_SLIDE_SAMPLES, type GuitarTechniqueSamples } from "./samples";
+import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Соло-сэмплер акустики V4.8 — "Timing Resiliency".
+ * #ЗАЧЕМ: Соло-сэмплер акустики V4.9 — "Timing Resiliency".
  * #ЧТО: Устранение RangeError при планировании в прошлом.
  */
 export class AcousticGuitarSoloSampler {
@@ -13,6 +14,7 @@ export class AcousticGuitarSoloSampler {
     private preamp: GainNode;
     private isLoading = false;
     private slideBuffers: AudioBuffer[] = [];
+    private activeSources: Set<AudioBufferSourceNode> = new Set();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
@@ -31,15 +33,23 @@ export class AcousticGuitarSoloSampler {
         return this.loadInstrument('acousticGuitarSolo', ACOUSTIC_GUITAR_SOLO_SAMPLES, ACOUSTIC_GUITAR_SLIDE_SAMPLES);
     }
 
-    async loadInstrument(instrumentName: string, sampleMap: any, slideSamples: string[]): Promise<boolean> {
+    private enforceSamplerQuota(maxAllowed = 12) {
+        if (this.activeSources.size < maxAllowed) return;
+        const oldest = this.activeSources.values().next().value;
+        if (oldest) {
+            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+        }
+    }
+
+    async loadInstrument(instrumentName: string, sampleMap: Record<string, GuitarTechniqueSamples>, slideSamples: string[]): Promise<boolean> {
         if (this.isInitialized || this.isLoading) return true;
         this.isLoading = true;
         try {
             const loadedBuffers = new Map<number, any>();
             const loadSample = async (url: string) => {
-                const response = await fetch(url);
-                const arrayBuffer = await response.arrayBuffer();
-                return await this.audioContext.decodeAudioData(arrayBuffer);
+                const arrayBuffer = await vault.fetch(url);
+                if (!arrayBuffer) return null;
+                return await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
             };
             
             const notePromises = Object.entries(sampleMap).map(async ([noteStr, techniques]: [string, any]) => {
@@ -47,12 +57,16 @@ export class AcousticGuitarSoloSampler {
                 if (midi === null) return;
                 loadedBuffers.set(midi, {});
                 for (const [tech, url] of Object.entries(techniques)) {
-                    if (url) loadedBuffers.get(midi)[tech] = await loadSample(url as string);
+                    if (url) {
+                        const buf = await loadSample(url as string);
+                        if (buf) loadedBuffers.get(midi)[tech] = buf;
+                    }
                 }
             });
 
             const slidePromises = slideSamples.map(async (url) => {
-                this.slideBuffers.push(await loadSample(url));
+                const buf = await loadSample(url);
+                if (buf) this.slideBuffers.push(buf);
             });
 
             await Promise.all([...notePromises, ...slidePromises]);
@@ -70,14 +84,14 @@ export class AcousticGuitarSoloSampler {
         const instrument = this.instruments.get('acousticGuitarSolo');
         if (!this.isInitialized || !instrument) return;
 
-        notes.forEach((note, index) => {
-            const tech: Technique = (note as any).technique || 'pick';
-            const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi, tech);
+        notes.forEach((note) => {
+            const tech: string = (note as any).technique || 'pick';
+            const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi, tech as any);
             if (!buffer) return;
 
-            // #ЗАЧЕМ: Защита от RangeError.
             const now = this.audioContext.currentTime;
             const startTime = Math.max(time + note.time, now + 0.005);
+            this.enforceSamplerQuota();
             
             const source = this.audioContext.createBufferSource();
             source.buffer = buffer;
@@ -92,16 +106,28 @@ export class AcousticGuitarSoloSampler {
             gainNode.gain.setTargetAtTime(0.0001, startTime + 15.0, 0.8);
             
             source.start(startTime);
-            source.onended = () => { try { gainNode.disconnect(); } catch(e){} };
+            source.stop(startTime + 6.0);
+
+            this.activeSources.add(source);
+            source.onended = () => { 
+                this.activeSources.delete(source);
+                source.onended = null;
+                try { 
+                    source.disconnect();
+                    gainNode.disconnect(); 
+                } catch(e){} 
+            };
         });
     }
 
     private findBestSample(instrument: any, targetMidi: number, technique: Technique): { buffer: AudioBuffer | null, midi: number } {
         const availableMidiNotes = Array.from(instrument.buffers.keys()) as number[];
+        if (availableMidis.length === 0) return { buffer: null, midi: targetMidi };
         const closestMidi = availableMidiNotes.reduce((prev, curr) => 
             Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev
         );
         const techSamples = instrument.buffers.get(closestMidi);
+        if (!techSamples) return { buffer: null, midi: closestMidi };
         return { buffer: techSamples[technique] || techSamples.pluck || techSamples.pick, midi: closestMidi };
     }
 
@@ -112,6 +138,9 @@ export class AcousticGuitarSoloSampler {
         return 12 * (parseInt(match[3]) + 1) + noteMap[match[1].toUpperCase() + match[2]];
     }
 
-    public stopAll() {}
-    public dispose() { this.outputNode.disconnect(); }
+    public stopAll() {
+        this.activeSources.forEach(s => { try { s.onended = null; s.stop(); } catch(e) {} s.disconnect(); });
+        this.activeSources.clear();
+    }
+    public dispose() { this.stopAll(); this.outputNode.disconnect(); this.preamp.disconnect(); }
 }
