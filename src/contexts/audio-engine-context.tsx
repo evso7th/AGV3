@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V105.2 — "AGME Activation".
- * #ЗАЧЕМ: ПЛАН №17.25. Активация мобильной фабрики и усиленный Lookahead.
+ * @fileOverview Audio Engine Context V105.3 — "RAM Optimization".
+ * #ЗАЧЕМ: ПЛАН №17.22. Исправление опечатки DarkTelecaster и двойной загрузки RAM.
  */
 'use client';
 
@@ -144,7 +144,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const sfxSynthManagerRef = useRef<SfxSynthManager | null>(null);
   const blackGuitarSamplerRef = useRef<BlackGuitarSampler | null>(null);
   const telecasterSamplerRef = useRef<TelecasterGuitarSampler | null>(null);
-  const darkTelecasterSamplerRef = useRef<TelecasterGuitarSampler | null>(null);
+  const darkTelecasterSamplerRef = useRef<DarkTelecasterSampler | null>(null);
   const iCs80SamplerRef = useRef<CS80GuitarSampler | null>(null);
   
   const masterGainNodeRef = useRef<GainNode | null>(null);
@@ -430,7 +430,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             }
         };
 
-        // #ЗАЧЕМ: ПЛАН №17.25. Активация мобильной фабрики.
         if (isMobile) {
             setMobileMode(true);
         }
@@ -490,7 +489,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         foundryDrumMachineRef.current = new DrumMachine(context, foundryDrumsGainNodeRef.current!);
         blackGuitarSamplerRef.current = new BlackGuitarSampler(context, gainNodesRef.current.melody);
         telecasterSamplerRef.current = new TelecasterGuitarSampler(context, gainNodesRef.current.melody);
-        darkTelecasterSamplerRef.current = new TelecasterGuitarSampler(context, gainNodesRef.current.melody);
+        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody); // FIXED: Corrected class name from Telecaster to DarkTelecaster
         iCs80SamplerRef.current = new CS80GuitarSampler(context, gainNodesRef.current.melody);
         accompanimentManagerV2Ref.current = new AccompanimentSynthManagerV2(context, gainNodesRef.current.accompaniment, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!);
         melodyManagerV2Ref.current = new MelodySynthManagerV2(context, gainNodesRef.current.melody, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!, darkTelecasterSamplerRef.current!, iCs80SamplerRef.current!, 'melody');
@@ -529,7 +528,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // #ЗАЧЕМ: ПЛАН №17.25. Бронированный Lookahead 2.0с для мобильных.
                 const lookahead = isMobile ? 2.0 : (isBackground ? 1.0 : 0.45); 
                 const minTolerance = isMobile ? 0.5 : (isBackground ? 0.25 : 0.10);
 
@@ -757,4 +755,3 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
 };
-

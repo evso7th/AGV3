@@ -2,8 +2,8 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V7.9 — "Gain Normalization Standard".
- * #ЗАЧЕМ: Устранение цифрового запирания микса через снижение преампа.
+ * @fileOverview Drum Machine V8.0 — "RAM Resilience Protocol".
+ * #ЗАЧЕМ: Устранение двойной загрузки и декодирования сэмплов в RAM (PLAN №17.22).
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -110,6 +110,12 @@ const BLUES_KIT_CORE = [
     'drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'
 ];
 
+/** 
+ * #ЗАЧЕМ: Глобальный кэш декодированных аудио-буферов.
+ * Позволяет нескольким экземплярам DrumMachine (или разным сэмплерам) использовать одни и те же данные в RAM.
+ */
+const decodedBufferCache = new Map<string, AudioBuffer>();
+
 type Sampler = {
     buffers: Map<string, AudioBuffer>;
     activeSources: Set<AudioBufferSourceNode>;
@@ -124,13 +130,24 @@ function createSampler(audioContext: AudioContext, output: AudioNode): Sampler {
     const load = async (samples: Record<string, string>) => {
         const promises = Object.entries(samples).map(async ([note, url]) => {
             if (buffers.has(note)) return;
+
+            // 1. Проверяем глобальный кэш
+            if (decodedBufferCache.has(url)) {
+                buffers.set(note, decodedBufferCache.get(url)!);
+                return;
+            }
+
             try {
                 const arrayBuffer = await vault.fetch(url);
                 if (arrayBuffer) {
                     const audioBuffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
+                    // 2. Сохраняем в локальный и глобальный кэш
                     buffers.set(note, audioBuffer);
+                    decodedBufferCache.set(url, audioBuffer);
                 }
-            } catch (error) {}
+            } catch (error) {
+                console.warn(`[DrumMachine] Decode failed for ${url}`);
+            }
         });
         await Promise.all(promises);
     };
@@ -175,7 +192,6 @@ export class DrumMachine {
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.preamp = this.audioContext.createGain();
-        // #ЗАЧЕМ: Снижено с 1.9 для Headroom.
         this.preamp.gain.value = 0.8;
         this.preamp.connect(destination);
     }
