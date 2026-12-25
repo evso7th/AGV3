@@ -10,10 +10,11 @@ const withPWA = require('next-pwa')({
 const nextConfig = {
   output: 'export',
   typescript: {
-    ignoreBuildErrors: true,
+    // #ЗАЧЕМ: ПЛАН №789. Мы больше не игнорируем ошибки. Истина превыше всего.
+    ignoreBuildErrors: false,
   },
   eslint: {
-    ignoreDuringBuilds: true,
+    ignoreDuringBuilds: false,
   },
   images: {
     unoptimized: true,

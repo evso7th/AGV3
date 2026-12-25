@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V105.7 — "Parasite Purge Edition".
- * #ЗАЧЕМ: Исправление перетирания сайдчейна и гонки условий при старте бродкаста.
+ * @fileOverview Audio Engine Context V105.8 — "Type Sovereignty".
+ * #ЗАЧЕМ: Добавление analyser в AudioEngineContextType для исправления TS-ошибки.
  */
 'use client';
 
@@ -87,6 +87,7 @@ interface AudioEngineContextType {
   updatePreviewPreset: (preset: any) => void;
   togglePreviewLoop: () => void;
   applyFullMix: () => void;
+  analyser: AnalyserNode | null;
 }
 
 const AudioEngineContext = createContext<AudioEngineContextType | null>(null);
@@ -130,6 +131,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   
   const drumMachineRef = useRef<DrumMachine | null>(null);
   const foundryDrumMachineRef = useRef<DrumMachine | null>(null); 
@@ -264,7 +266,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     const targetMasterGain = calibrationGainsRef.current.master;
     const barDuration = (60 / tempo) * 4;
     
-    // #ЗАЧЕМ: ПЛАН №1188. Очистка очереди баса только ОДИН раз в начале такта.
     if (gainNodesRef.current.bass) gainNodesRef.current.bass.gain.cancelScheduledValues(barStartTime);
     
     if (barCount === 0) { 
@@ -281,7 +282,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
         const baseVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5) * MIXER_SETTINGS.roleBalance.bass;
-        // Убрали cancelScheduledValues внутри удара бочки, чтобы не стирать соседние кики.
         gainNodesRef.current.bass.gain.setTargetAtTime(baseVol * 0.7, hitTime, 0.015); 
         gainNodesRef.current.bass.gain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
     };
@@ -365,13 +365,20 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         if (isMobile) setMobileMode(true);
         setGlobalVoiceLimit(voiceLimitRef.current);
         masterGainNodeRef.current = context.createGain(); samplersMasterGainRef.current = context.createGain(); speakerGainNodeRef.current = context.createGain(); speakerGainNodeRef.current.gain.value = 1.0; 
+        
+        analyserRef.current = context.createAnalyser();
+        analyserRef.current.fftSize = 256;
+
         const masterHPF = context.createBiquadFilter(); masterHPF.type = 'highpass'; masterHPF.frequency.value = 35; masterHPF.Q.value = 0.707;
         const eqFrequencies = [60, 125, 250, 500, 1000, 2000, 4000];
         let lastNode: AudioNode = samplersMasterGainRef.current;
         eqFrequencies.forEach((freq, i) => { const filter = context.createBiquadFilter(); filter.type = (i === 0) ? 'lowshelf' : (i === eqFrequencies.length - 1 ? 'highshelf' : 'peaking'); filter.frequency.value = freq; filter.gain.value = 0; lastNode.connect(filter); lastNode = filter; eqNodesRef.current.push(filter); });
         lastNode.connect(masterGainNodeRef.current); masterGainNodeRef.current.connect(masterHPF);
         const masterLimiter = context.createDynamicsCompressor(); masterLimiter.threshold.value = -6; masterLimiter.knee.value = 0; masterLimiter.ratio.value = 20; masterLimiter.attack.value = 0.003; masterLimiter.release.value = 0.25;
-        masterLimiterRef.current = masterLimiter; masterHPF.connect(masterLimiter); masterLimiter.connect(speakerGainNodeRef.current); speakerGainNodeRef.current.connect(context.destination);
+        masterLimiterRef.current = masterLimiter; masterHPF.connect(masterLimiter); 
+        masterLimiter.connect(analyserRef.current);
+        analyserRef.current.connect(speakerGainNodeRef.current);
+        speakerGainNodeRef.current.connect(context.destination);
         const recDest = context.createMediaStreamDestination(); masterLimiter.connect(recDest); recDestRef.current = recDest;
         broadcastEngineRef.current = new BroadcastEngine(context, recDest.stream);
         foundryDrumsGainNodeRef.current = context.createGain(); foundryDrumsGainNodeRef.current.gain.value = 0.5 * 0.65 * 0.57; foundryDrumsGainNodeRef.current.connect(masterGainNodeRef.current!);
@@ -381,7 +388,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         foundryDrumMachineRef.current = new DrumMachine(context, foundryDrumsGainNodeRef.current!);
         blackGuitarSamplerRef.current = new BlackGuitarSampler(context, gainNodesRef.current.melody);
         telecasterSamplerRef.current = new TelecasterGuitarSampler(context, gainNodesRef.current.melody);
-        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody); // #ЗАЧЕМ: Исправление копипаста
+        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody);
         iCs80SamplerRef.current = new CS80GuitarSampler(context, gainNodesRef.current.melody);
         accompanimentManagerV2Ref.current = new AccompanimentSynthManagerV2(context, gainNodesRef.current.accompaniment, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!);
         melodyManagerV2Ref.current = new MelodySynthManagerV2(context, gainNodesRef.current.melody, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!, darkTelecasterSamplerRef.current!, iCs80SamplerRef.current!, 'melody');
@@ -435,7 +442,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           await backgroundMediaService.enableSilentPlayback(); await backgroundMediaService.requestWakeLock();
           if (masterGainNodeRef.current) { masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime); masterGainNodeRef.current.gain.setTargetAtTime(calibrationGainsRef.current.master, context.currentTime, 0.05); }
           
-          // #ЗАЧЕМ: ПЛАН №205. Безопасная активация бродкаста.
           if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) { 
               triggerStreamPulse(); 
               broadcastEngineRef.current.start().then(() => {
@@ -507,7 +513,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       triggerVinyl, playRawEvents: (ev: any, h: any, t: any) => { if(audioContextRef.current) scheduleEvents(ev, audioContextRef.current.currentTime + 0.1, t || 72, 0, 144, h); },
       stopAllSounds, startPreview: async (p: any, t: any, l: any) => { if (!isInitialized) await initialize(); setIsPreviewPlaying(true); const pi = await buildMultiInstrument(audioContextRef.current!, { type: t, preset: p, output: masterGainNodeRef.current! }); previewInstrumentRef.current = pi; const ss = () => { if (!previewInstrumentRef.current) return; const n = audioContextRef.current!.currentTime + 0.1; [{m:60,t:0,d:0.5},{m:64,t:0.5,d:0.5},{m:67,t:1,d:1},{m:72,t:2,d:2}].forEach(note => { pi.noteOn(note.m, n + note.t, 0.8, note.d); }); if (loopingRef.current) previewTimeoutRef.current = setTimeout(ss, 4000); else previewTimeoutRef.current = setTimeout(() => setIsPreviewPlaying(false), 4000); }; ss(); }, 
       stopPreview: () => { if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current); if (previewInstrumentRef.current) { previewInstrumentRef.current.allNotesOff(); previewInstrumentRef.current.dispose(); previewInstrumentRef.current = null; } setIsPreviewPlaying(false); }, 
-      updatePreviewPreset: (p: any) => { previewInstrumentRef.current?.setPreset(p); }, togglePreviewLoop: () => { loopingRef.current = !loopingRef.current; setIsPreviewLooping(loopingRef.current); }, applyFullMix 
+      updatePreviewPreset: (p: any) => { previewInstrumentRef.current?.setPreset(p); }, togglePreviewLoop: () => { loopingRef.current = !loopingRef.current; setIsPreviewLooping(loopingRef.current); }, applyFullMix,
+      analyser: analyserRef.current
   }), [isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, availableCompositions, initialize, voiceLimit, handleTogglePlay, refreshCloudAxioms, setVolumeCallback, calibrationGains, setCalibrationGain, triggerVinyl, stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents, dnaSourcePreference, isPreviewPlaying, isPreviewLooping, setEQGainCallback, applyFullMix, backgroundLoadInProgress, backgroundLoadComplete]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;

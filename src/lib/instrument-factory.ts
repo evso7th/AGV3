@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V34.4 — "iPadOS & DSP Unity".
- * #ЗАЧЕМ: Исправление детектирования iPadOS и предотвращение per-voice DSP шторма.
+ * @fileOverview Instrument Factory V34.5 — "Type Sovereignty".
+ * #ЗАЧЕМ: Добавление setPan и setParam в InstrumentAPI для исправления TS-ошибок.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -34,6 +34,8 @@ export interface InstrumentAPI {
   allNotesOff: () => void;
   setPreset: (p: any) => void;
   setVolume: (level: number) => void;
+  setPan?: (pan: number) => void;
+  setParam?: (name: string, value: any) => void;
   dispose: () => void;
   readonly preset: any;
 }
@@ -53,7 +55,6 @@ const STEAL_FADE_SEC = 0.25;
 const TEXT_SEED = 0x9E3779B9;
 let instrumentCounter = 0;
 
-// #ЗАЧЕМ: Исправленное детектирование iPadOS Safari.
 const isMobileDevice = typeof navigator !== 'undefined' && 
     (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || 
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
@@ -249,7 +250,6 @@ const createIndependentVoice = (
   if (extras?.vibBus) { const vg = ctx.createGain(); vg.gain.value = p.vibrato?.depthCents || 0; extras.vibBus.connect(vg); for (const o of oscs) vg.connect(o.detune); nodes.push(vg); nodeLinks.push({ src: extras.vibBus, dest: vg }); }
   let chainHead: AudioNode = voiceGain; const da = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
   
-  // #ЗАЧЕМ: Пропуск тяжелого per-voice DSP в мобильном режиме.
   if (!useMobileMode) {
       if (p.drive?.boost && globalVoiceLimit > 64) { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = 800; b.Q.value = 1.4; b.gain.value = 8; chainHead.connect(b); chainHead = b; nodes.push(b); }
       if (da > 0.01) { const s = ctx.createWaveShaper(); s.curve = getDriveCurve(p.drive?.type || 'soft', da); s.oversample = (p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x'; chainHead.connect(s); chainHead = s; nodes.push(s); }
@@ -304,8 +304,11 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
   return {
     get preset() { return currentPreset; },
     noteOn: (midi, when = ctx.currentTime, vel = 1.0, dur = 1.0, params = null) => { if (destroyed || !ctx || ctx.state === 'closed' || !isFinite(midi)) return; createIndependentVoice(ctx, type, currentPreset, instrumentGain, midi, when, vel, dur, instrumentId, params, normalizeRole(params?.role ?? role ?? null), { rand: mulberry32(hash32(instSeed, noteCounter++, midi, params?.tick ?? 0)) }); },
-    allNotesOff: () => killOwn(false), setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
+    allNotesOff: () => killOwn(false), 
+    setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
     setVolume: (v) => { if (destroyed) return; instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02); },
+    setPan: (p) => { if (destroyed) panner.pan.setTargetAtTime(clamp(p, -1, 1), ctx.currentTime, 0.05); },
+    setParam: (name, val) => { /* Generic param handling */ },
     dispose: () => { destroyed = true; killOwn(true); try { instrumentGain.disconnect(); hpf.disconnect(); mudCut.disconnect(); panner.disconnect(); } catch (e) {} currentOut = null as any; },
     disconnect: () => { try { instrumentGain.disconnect(); hpf.disconnect(); mudCut.disconnect(); panner.disconnect(); } catch (e) {} },
     connect: (dest) => { if (destroyed || !dest) return; currentOut = dest; try { panner.connect(dest); } catch (e) {} }

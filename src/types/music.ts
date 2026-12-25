@@ -1,4 +1,3 @@
-
 import type { 
     Mood as FractalMood, 
     InstrumentHints as FractalInstrumentHints, 
@@ -25,6 +24,11 @@ export type SuiteDNA = FractalSuiteDNA & {
 export type InstrumentPart = keyof FractalInstrumentHints;
 
 /**
+ * #ЗАЧЕМ: ПЛАН №789. Унификация типов для сэмплеров.
+ */
+export type Note = PlayableNote;
+
+/**
  * #ЗАЧЕМ: Декларативное сведение.
  */
 export type SoundMix = Partial<Record<InstrumentPart | 'drums' | 'sparkles' | 'sfx', number>>;
@@ -38,6 +42,7 @@ export type PlayableNote = {
     note?: string;
     params?: any;
     technique?: Technique;
+    chordName?: string; // Добавлено для совместимости с Harmony Manager
 };
 
 export type SamplerNote = {
@@ -185,15 +190,18 @@ export type WorkerSettings = {
   seed?: number;
   introBars: number;
   sessionLickHistory?: string[];
+  sessionAxiomHistory?: string[]; // Добавлено для корректной типизации
   playedTrackHistory?: string[]; 
   cloudAxioms?: any[]; 
   selectedCompositionIds?: string[];
   activeAnchorId?: string | null; 
+  activeAnchorRoot?: number | null; // Добавлено
   ancestor?: any;
   masterpieces?: any[]; 
   targetBpm?: number | null; // For morphing
   route?: RouteItem[];
   activeRouteIndex?: number;
+  isImprovising?: boolean; // Добавлено
 };
 
 export type TimerSettings = {
