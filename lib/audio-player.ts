@@ -1,4 +1,3 @@
-
 "use client";
 
 /**
@@ -86,7 +85,9 @@ export class AudioPlayer {
                 sampleRate
             );
 
-            audioBuffer.copyToChannel(chunk, 0);
+            // #ЗАЧЕМ: ПЛАН №4005. Фикс ошибки типизации Float32Array в CopyToChannel.
+            // Используем .set() на типизированном массиве канала для совместимости с SharedArrayBuffer.
+            audioBuffer.getChannelData(0).set(chunk);
 
             const source = this.audioContext.createBufferSource();
             source.buffer = audioBuffer;
