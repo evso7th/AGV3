@@ -1,11 +1,10 @@
-
 /**
- * #ЗАЧЕМ: Реализация "Direct Stream Bridge" V7.7 — "Mobile Resiliency".
- * #ЧТО: 1. Добавлены атрибуты playsinline для iOS.
- *       2. Улучшена логика активации через громкость.
- *       3. Добавлен метод poke() для ре-активации жестом.
+ * @fileOverview [ARCHIVED] Direct Stream Bridge V7.7.
+ * #ЗАЧЕМ: Технология перенаправления Web Audio в HTMLMediaElement.
+ * #СТАТУС: ЗАКОММЕНТИРОВАНО (Ревизия V17.40). Используется "Silent Anchor" вместо этого.
  */
 
+/*
 export class BroadcastEngine {
     private audioContext: AudioContext;
     private audioElement: HTMLAudioElement | null = null;
@@ -23,11 +22,9 @@ export class BroadcastEngine {
 
         console.log('%c[Broadcast] Activating Mobile-Resilient Stream Bridge', 'color: #4ade80; font-weight: bold;');
 
-        // 1. Создаем системный аудио-элемент
         this.audioElement = new Audio();
         this.audioElement.srcObject = this.stream;
         
-        // #ЗАЧЕМ: ПЛАН №203. Критично для мобильных браузеров.
         this.audioElement.setAttribute('playsinline', 'true');
         this.audioElement.setAttribute('webkit-playsinline', 'true');
         this.audioElement.style.display = 'none';
@@ -35,7 +32,6 @@ export class BroadcastEngine {
         this.audioElement.preload = 'auto';
         document.body.appendChild(this.audioElement);
         
-        // #ЗАЧЕМ: "Зацепка" для Media Session API.
         this.audioElement.volume = 0.01; 
         this.audioElement.autoplay = true;
 
@@ -48,10 +44,6 @@ export class BroadcastEngine {
         }
     }
 
-    /**
-     * #ЗАЧЕМ: Ре-активация потока через свежий жест пользователя.
-     * Используется при нажатии Play, если мост уже был "прогрет".
-     */
     public poke() {
         if (this.isRunning && this.audioElement) {
             this.audioElement.play().catch(() => {
@@ -80,3 +72,4 @@ export class BroadcastEngine {
         return this.isRunning;
     }
 }
+*/

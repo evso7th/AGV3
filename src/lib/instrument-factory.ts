@@ -1,11 +1,10 @@
 /**
- * @fileOverview Instrument Factory V34.5 — "Type Sovereignty".
- * #ЗАЧЕМ: Добавление setPan и setParam в InstrumentAPI для исправления TS-ошибок.
+ * @fileOverview Instrument Factory V17.40 — "Direct Core Integrity".
+ * #ЗАЧЕМ: Унификация синтеза. Мобильная фабрика упразднена в пользу V2 с лимитами.
  */
 
 import { dbToGain } from './guitar-loudness';
 import { MIXER_SETTINGS } from './mixer-settings';
-import { buildMobileInstrument } from './mobile-instrument-factory';
 
 // ───── TYPES ─────
 
@@ -40,10 +39,6 @@ export interface InstrumentAPI {
   readonly preset: any;
 }
 
-// ───── GLOBAL IMPLEMENTATION SWITCH ─────
-let useMobileMode = false;
-export const setMobileMode = (val: boolean) => { useMobileMode = val; };
-
 // ───── GLOBAL STATE & LIMITS ─────
 
 export const globalActiveVoices = new Set<VoiceRecord>();
@@ -51,8 +46,7 @@ export const fadingVoices = new Set<VoiceRecord>();
 let globalVoiceLimit = 128;
 const MAX_MELODY_VOICES = 32;
 
-const STEAL_FADE_SEC = 0.25; 
-const TEXT_SEED = 0x9E3779B9;
+const STEAL_FADE_SEC = 0.015; 
 let instrumentCounter = 0;
 
 const isMobileDevice = typeof navigator !== 'undefined' && 
@@ -105,7 +99,7 @@ const shapeAt = (type: string, x: number, k: number) => {
 
 const getDriveCurve = (type: string, amount: number): Float32Array => {
     const q = Math.round(amount * 100) / 100;
-    const key = `${type}:${q}:v31`;
+    const key = `${type}:${q}:v32`;
     const hit = curveCache.get(key); if (hit) return hit;
     if (curveCache.size >= MAX_CURVES) { const first = curveCache.keys().next().value; if (first) curveCache.delete(first); }
     const n = 4096, c = new Float32Array(n);
@@ -250,10 +244,8 @@ const createIndependentVoice = (
   if (extras?.vibBus) { const vg = ctx.createGain(); vg.gain.value = p.vibrato?.depthCents || 0; extras.vibBus.connect(vg); for (const o of oscs) vg.connect(o.detune); nodes.push(vg); nodeLinks.push({ src: extras.vibBus, dest: vg }); }
   let chainHead: AudioNode = voiceGain; const da = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
   
-  if (!useMobileMode) {
-      if (p.drive?.boost && globalVoiceLimit > 64) { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = 800; b.Q.value = 1.4; b.gain.value = 8; chainHead.connect(b); chainHead = b; nodes.push(b); }
-      if (da > 0.01) { const s = ctx.createWaveShaper(); s.curve = getDriveCurve(p.drive?.type || 'soft', da); s.oversample = (p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x'; chainHead.connect(s); chainHead = s; nodes.push(s); }
-  }
+  if (p.drive?.boost && globalVoiceLimit > 64) { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = 800; b.Q.value = 1.4; b.gain.value = 8; chainHead.connect(b); chainHead = b; nodes.push(b); }
+  if (da > 0.01) { const s = ctx.createWaveShaper(); s.curve = getDriveCurve(p.drive?.type || 'soft', da); s.oversample = (p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x'; chainHead.connect(s); chainHead = s; nodes.push(s); }
 
   const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = resolveQ(p); let fc = resolveBaseCutoff(p) * Math.pow(2, (midi - 60) * 0.5 / 12);
   if (p.drive?.cabCap) fc = Math.min(fc, p.drive.cabCap); filter.frequency.value = clamp(fc, 60, 16000);
@@ -287,7 +279,6 @@ const waveCache = new WeakMap<AudioContext, Map<string, PeriodicWave>>();
 const HPF_BY_TYPE: Record<string, number> = { bass: 35, guitar: 95, organ: 140, synth: 150 };
 
 export async function buildMultiInstrument(ctx: AudioContext, config: { type?: string, preset?: any, output?: AudioNode, role?: string | null, seed?: number } = {}): Promise<InstrumentAPI> {
-  if (useMobileMode) return buildMobileInstrument(ctx, config);
   const { type = 'synth', preset = {} as any, output = ctx.destination, role = null, seed } = config;
   const instSeed = isFinite(seed as number) ? hash32(seed as number, instrumentCounter++) : (Math.random() * 2**32) >>> 0;
   const instrumentId = `inst_${instSeed.toString(36)}`;

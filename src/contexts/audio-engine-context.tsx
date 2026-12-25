@@ -1,6 +1,7 @@
 /**
- * @fileOverview Audio Engine Context V105.8 — "Type Sovereignty".
- * #ЗАЧЕМ: Добавление analyser в AudioEngineContextType для исправления TS-ошибки.
+ * @fileOverview Audio Engine Context V107.0 — "Direct Core Protocol".
+ * #ЗАЧЕМ: Возврат прямого выхода Web Audio и унификация фабрик.
+ * #ЧТО: Удален бродкаст-бридж, установлен адаптивный voiceLimit (64/256).
  */
 'use client';
 
@@ -20,7 +21,6 @@ import { DarkTelecasterSampler } from '@/lib/dark-telecaster-sampler';
 import { CS80GuitarSampler } from '@/lib/cs80-guitar-sampler';
 import { GUITAR_LOUDNESS_TRIM_DB } from '@/lib/guitar-loudness';
 import { loadDnaCache } from '@/lib/dna-cache';
-import { BroadcastEngine } from '@/lib/broadcast-engine';
 import { backgroundMediaService } from '@/lib/background-media-service';
 import { 
     buildMultiInstrument, 
@@ -39,7 +39,9 @@ import { BASS_PRESETS } from '@/lib/bass-presets';
 import { MIXER_SETTINGS } from '@/lib/mixer-settings';
 
 const VOICE_LIMIT_KEY = 'AuraGroove_VoiceLimit';
-const isMobile = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const isMobile = typeof navigator !== 'undefined' && 
+    (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || 
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 interface AudioEngineContextType {
   isInitialized: boolean;
@@ -116,8 +118,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const [backgroundLoadComplete, setBackgroundLoadComplete] = useState(false);
   const [tension, setTension] = useState(0.5);
 
-  const voiceLimitRef = useRef(64);
-  const [voiceLimit, setVoiceLimitState] = useState<number>(64);
+  const defaultLimit = isMobile ? 64 : 256;
+  const voiceLimitRef = useRef(defaultLimit);
+  const [voiceLimit, setVoiceLimitState] = useState<number>(defaultLimit);
   
   const [dnaSourcePreference, setDnaSourcePreference] = useState<'cache' | 'network'>('cache');
   const [currentBar, setCurrentBar] = useState(0);
@@ -152,7 +155,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const masterGainNodeRef = useRef<GainNode | null>(null);
   const samplersMasterGainRef = useRef<GainNode | null>(null);
   const speakerGainNodeRef = useRef<GainNode | null>(null);
-  const broadcastEngineRef = useRef<BroadcastEngine | null>(null);
   const masterLimiterRef = useRef<DynamicsCompressorNode | null>(null);
 
   const gainNodesRef = useRef<Record<string, GainNode | null>>({
@@ -200,20 +202,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   const triggerVinyl = useCallback(() => {
       if (sfxSynthManagerRef.current && audioContextRef.current) sfxSynthManagerRef.current.triggerManual('vinyl', audioContextRef.current.currentTime + 0.1, 0.4);
-  }, []);
-
-  const triggerStreamPulse = useCallback(() => {
-      const ctx = audioContextRef.current;
-      if (!ctx || !masterGainNodeRef.current) return;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const pulseGain = ctx.createGain();
-      osc.connect(pulseGain).connect(masterGainNodeRef.current);
-      pulseGain.gain.setValueAtTime(0, now);
-      pulseGain.gain.linearRampToValueAtTime(0.01, now + 0.01); 
-      pulseGain.gain.linearRampToValueAtTime(0, now + 0.2);
-      osc.onended = () => { osc.disconnect(); pulseGain.disconnect(); };
-      osc.start(now); osc.stop(now + 0.25);
   }, []);
 
   const applyCalibration = useCallback((gains: Record<string, number>) => {
@@ -362,9 +350,15 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const context = audioContextRef.current!; 
         if (context.state === 'suspended') await context.resume();
         context.onstatechange = () => { if ((context.state === 'suspended' || (context.state as string) === 'interrupted') && isPlayingRef.current) context.resume().catch(() => {}); };
-        if (isMobile) setMobileMode(true);
+        
+        // #ЗАЧЕМ: ПЛАН №17.40. Использование полноценной фабрики везде с ограничением голосов.
+        setMobileMode(false); 
         setGlobalVoiceLimit(voiceLimitRef.current);
-        masterGainNodeRef.current = context.createGain(); samplersMasterGainRef.current = context.createGain(); speakerGainNodeRef.current = context.createGain(); speakerGainNodeRef.current.gain.value = 1.0; 
+        
+        masterGainNodeRef.current = context.createGain(); 
+        samplersMasterGainRef.current = context.createGain(); 
+        speakerGainNodeRef.current = context.createGain(); 
+        speakerGainNodeRef.current.gain.value = 1.0; 
         
         analyserRef.current = context.createAnalyser();
         analyserRef.current.fftSize = 256;
@@ -380,7 +374,10 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         analyserRef.current.connect(speakerGainNodeRef.current);
         speakerGainNodeRef.current.connect(context.destination);
         const recDest = context.createMediaStreamDestination(); masterLimiter.connect(recDest); recDestRef.current = recDest;
-        broadcastEngineRef.current = new BroadcastEngine(context, recDest.stream);
+        
+        // #ЗАЧЕМ: ПЛАН №17.40. Бродкаст-бридж архивирован. Используем прямой выход.
+        // broadcastEngineRef.current = new BroadcastEngine(context, recDest.stream);
+        
         foundryDrumsGainNodeRef.current = context.createGain(); foundryDrumsGainNodeRef.current.gain.value = 0.5 * 0.65 * 0.57; foundryDrumsGainNodeRef.current.connect(masterGainNodeRef.current!);
         ['bass', 'melody', 'accompaniment', 'drums', 'sparkles', 'sfx', 'harmony', 'pianoAccompaniment'].forEach(p => { gainNodesRef.current[p] = context.createGain(); gainNodesRef.current[p]!.connect(['melody', 'harmony'].includes(p) ? samplersMasterGainRef.current! : masterGainNodeRef.current!); });
 
@@ -439,34 +436,24 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       if (playing) { 
           if (context.state === 'suspended') await context.resume(); 
           setIsPlayingState(true); isPlayingRef.current = true;
+          
+          // #ЗАЧЕМ: ПЛАН №17.40. "Silent Anchor" — единственный путь сохранения жизни в фоне.
           await backgroundMediaService.enableSilentPlayback(); await backgroundMediaService.requestWakeLock();
+          
           if (masterGainNodeRef.current) { masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime); masterGainNodeRef.current.gain.setTargetAtTime(calibrationGainsRef.current.master, context.currentTime, 0.05); }
           
-          if (broadcastEngineRef.current && !broadcastEngineRef.current.isActive()) { 
-              triggerStreamPulse(); 
-              broadcastEngineRef.current.start().then(() => {
-                  if (broadcastEngineRef.current?.isActive()) {
-                      speakerGainNodeRef.current?.gain.setTargetAtTime(0.0, context.currentTime, 0.05);
-                      setIsBroadcastActive(true);
-                  }
-              });
-          } else if (broadcastEngineRef.current) { 
-              broadcastEngineRef.current.poke(); 
-              if (broadcastEngineRef.current.isActive()) setIsBroadcastActive(true); 
-          }
+          // #ЗАЧЕМ: ПЛАН №17.40. Прямой выход. Больше не глушим спикеры.
+          speakerGainNodeRef.current?.gain.setTargetAtTime(1.0, context.currentTime, 0.05);
+          setIsBroadcastActive(false);
+
           stopAllSounds(); nextBarTimeRef.current = 0; workerRef.current.postMessage({ command: 'start' }); 
       } else { 
           setIsPlayingState(false); isPlayingRef.current = false;
           backgroundMediaService.disable(); backgroundMediaService.releaseWakeLock();
           if (masterGainNodeRef.current) { masterGainNodeRef.current.gain.cancelScheduledValues(context.currentTime); masterGainNodeRef.current.gain.setValueAtTime(0, context.currentTime); }
           workerRef.current.postMessage({ command: 'stop' }); stopAllSounds(); 
-          if (broadcastEngineRef.current?.isActive()) { 
-              broadcastEngineRef.current.stop(); 
-              speakerGainNodeRef.current?.gain.setTargetAtTime(1.0, context.currentTime, 0.05);
-              setIsBroadcastActive(false); 
-          }
       }
-  }, [isInitialized, initialize, stopAllSounds, triggerStreamPulse]);
+  }, [isInitialized, initialize, stopAllSounds]);
 
   useEffect(() => {
     if (isPlaying && isInitialized) {
@@ -481,7 +468,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         if (initTimeoutRef.current) clearTimeout(initTimeoutRef.current);
         globalPurge(); 
         if (audioContextRef.current) { audioContextRef.current.close().catch(() => {}); audioContextRef.current = null; }
-        backgroundMediaService.disable(); backgroundMediaService.releaseWakeLock();
+        backgroundMediaService.terminate();
     };
   }, []);
 
@@ -509,7 +496,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       setBassTechnique: () => {}, setTextureSettings: (s: any) => { setVolumeCallback('sparkles', s.sparkles.enabled ? s.sparkles.volume : 0); setVolumeCallback('sfx', s.sfx.enabled ? s.sfx.volume : 0); },
       setEQGain: setEQGainCallback, setCalibrationGain, calibrationGains, startMasterFadeOut: () => {}, cancelMasterFadeOut: () => {}, 
       startRecording: startRecordingCallback, stopRecording: () => { if (mediaRecorderRef.current?.state !== 'inactive') mediaRecorderRef.current?.stop(); setIsRecordingState(false); }, 
-      toggleBroadcast: () => { if (broadcastEngineRef.current && audioContextRef.current) { if (isBroadcastActive) { broadcastEngineRef.current.stop(); setIsBroadcastActive(false); } else { triggerStreamPulse(); broadcastEngineRef.current.start(); setIsBroadcastActive(true); } } },
+      toggleBroadcast: () => { toast({ title: "Broadcast Mode Disabled", description: "Engine V3 uses Direct High-Fidelity path." }); },
       triggerVinyl, playRawEvents: (ev: any, h: any, t: any) => { if(audioContextRef.current) scheduleEvents(ev, audioContextRef.current.currentTime + 0.1, t || 72, 0, 144, h); },
       stopAllSounds, startPreview: async (p: any, t: any, l: any) => { if (!isInitialized) await initialize(); setIsPreviewPlaying(true); const pi = await buildMultiInstrument(audioContextRef.current!, { type: t, preset: p, output: masterGainNodeRef.current! }); previewInstrumentRef.current = pi; const ss = () => { if (!previewInstrumentRef.current) return; const n = audioContextRef.current!.currentTime + 0.1; [{m:60,t:0,d:0.5},{m:64,t:0.5,d:0.5},{m:67,t:1,d:1},{m:72,t:2,d:2}].forEach(note => { pi.noteOn(note.m, n + note.t, 0.8, note.d); }); if (loopingRef.current) previewTimeoutRef.current = setTimeout(ss, 4000); else previewTimeoutRef.current = setTimeout(() => setIsPreviewPlaying(false), 4000); }; ss(); }, 
       stopPreview: () => { if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current); if (previewInstrumentRef.current) { previewInstrumentRef.current.allNotesOff(); previewInstrumentRef.current.dispose(); previewInstrumentRef.current = null; } setIsPreviewPlaying(false); }, 
@@ -519,3 +506,4 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
 };
+
