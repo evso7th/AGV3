@@ -3,8 +3,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha CS-80 Sampler V6.7 — "Leak Resilience".
- * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
+ * @fileOverview Yamaha CS-80 Sampler V6.8 — "Pitch Integrity Fix".
+ * #ЗАЧЕМ: Устранение фальши при BPM ≠ 72 (Удаление паразитного tempoScale).
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -55,7 +55,6 @@ export class CS80GuitarSampler {
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
             try { 
-                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
                 oldest.stop(); 
             } catch (e) { this.activeSources.delete(oldest); }
         }
@@ -150,9 +149,11 @@ export class CS80GuitarSampler {
         source.connect(gainNode).connect(this.preamp);
 
         const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
-        const tempoScale = tempo / 72;
-        const playbackRate = (isFinite(pitchRate) ? pitchRate : 1.0) * tempoScale;
-        source.playbackRate.value = playbackRate;
+        
+        // #ЗАЧЕМ: УДАЛЕН ПАРАЗИТНЫЙ ТЕМПО-СКЕЙЛИНГ.
+        // playbackRate теперь определяет только питч ноты относительно сэмпла.
+        // Темп управляет моментом запуска ноты (schedule), а не скоростью чтения буфера.
+        source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
 
         gainNode.gain.setValueAtTime(0, playTime);
         gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.01);
@@ -170,9 +171,7 @@ export class CS80GuitarSampler {
             try { 
                 source.disconnect();
                 gainNode.disconnect(); 
-            } catch(e) {
-                this.activeSources.delete(source);
-            }
+            } catch(e) {}
         };
     }
 
