@@ -1,5 +1,5 @@
 /**
- * @fileOverview Audio Engine Context V107.0 — "Direct Core Protocol".
+ * @fileOverview Audio Engine Context V107.1 — "Direct Core Protocol".
  * #ЗАЧЕМ: Возврат прямого выхода Web Audio и унификация фабрик.
  * #ЧТО: Удален бродкаст-бридж, установлен адаптивный voiceLimit (64/256).
  */
@@ -29,7 +29,7 @@ import {
     globalAllNotesOff, 
     collectExpiredVoices,
     globalPurge,
-    setMobileMode
+    // setMobileMode // #ЗАЧЕМ: Упразднено в V17.40
 } from '@/lib/instrument-factory';
 import type { FractalEvent } from '@/types/fractal';
 import { collection, getDocs, query } from 'firebase/firestore';
@@ -352,7 +352,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         context.onstatechange = () => { if ((context.state === 'suspended' || (context.state as string) === 'interrupted') && isPlayingRef.current) context.resume().catch(() => {}); };
         
         // #ЗАЧЕМ: ПЛАН №17.40. Использование полноценной фабрики везде с ограничением голосов.
-        setMobileMode(false); 
+        // setMobileMode(false); // #ЗАЧЕМ: Упразднено в V17.40
         setGlobalVoiceLimit(voiceLimitRef.current);
         
         masterGainNodeRef.current = context.createGain(); 
@@ -506,4 +506,3 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
 };
-
