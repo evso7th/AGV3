@@ -1,6 +1,6 @@
 /**
- * @fileOverview Fractal Music Engine V50.13 — "Atmospheric Freedom Protocol".
- * #ЗАЧЕМ: Снятие запрета на SFX и Sparkles для Cyber Blues.
+ * @fileOverview Fractal Music Engine V50.14 — "Hotfix 1.7.21".
+ * #ЗАЧЕМ: Исправление критического бага пересоздания движка на каждом такте.
  */
 
 import type { FractalEvent, Mood, Genre, InstrumentPart, InstrumentHints, GhostChord, SuiteDNA, NavigationInfo, MusicBlueprint, Technique } from '@/types/music';
@@ -93,7 +93,13 @@ export class FractalMusicEngine {
   }
 
   public updateConfig(newConfig: Partial<EngineConfig>) {
-      const moodOrGenreChanged = newConfig.mood !== this.config.mood || newConfig.genre !== this.config.genre;
+      // #ЗАЧЕМ: Исправление критического бага ПЛАН №1.7.21.
+      // Мы проверяем изменение только если новые значения ПРЕДОСТАВЛЕНЫ.
+      // Ранее undefined !== 'ambient' всегда возвращало true, убивая CPU.
+      const moodOrGenreChanged = 
+        (newConfig.mood !== undefined && newConfig.mood !== this.config.mood) || 
+        (newConfig.genre !== undefined && newConfig.genre !== this.config.genre);
+      
       const seedChanged = newConfig.seed !== undefined && newConfig.seed !== this.config.seed;
       const heritageChanged = newConfig.useHeritage !== undefined && newConfig.useHeritage !== this.config.useHeritage;
 
@@ -259,7 +265,6 @@ export class FractalMusicEngine {
     const activeLayers = navInfo.currentPart.layers || {};
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
     
-    // #ЗАЧЕМ: ПЛАН №4403. Cyber Blues теперь разрешен для атмосферы.
     const isProhibitedGenre = ['blues', 'reggae'].includes(this.config.genre);
 
     Object.keys(activeLayers).forEach(layer => {

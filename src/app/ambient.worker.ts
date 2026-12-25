@@ -1,7 +1,6 @@
 /**
- * @file AuraGroove Music Worker V9.2 — "Wakeup Resilience Edition".
- * #ЗАЧЕМ: Исправление зависания на втором треке.
- * #ЧТО: Мгновенное прерывание паузы обслуживания при получении новых настроек от UI.
+ * @file AuraGroove Music Worker V9.3 — "Hotfix 1.7.21".
+ * #ЗАЧЕМ: Предотвращение лишних вызовов updateConfig для экономии CPU.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -237,8 +236,6 @@ const Scheduler = {
 
            this.initializeEngine(this.settings, seedChanged || genreOrMoodChanged || forceReset);
            
-           // #ЗАЧЕМ: Если мы ждали команды, а она пришла извне (смена трека в UI), 
-           // нужно немедленно запустить цикл заново, не дожидаясь окончания таймаута перехода.
            if (this.isRunning) {
                this.nextLoop();
            }
@@ -297,15 +294,22 @@ const Scheduler = {
             let payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
             
             if (payload.activeAxioms) {
+                let historyChanged = false;
                 Object.values(payload.activeAxioms).forEach((id: any) => {
                     if (typeof id === 'string' && id !== 'none' && id.length > 5) {
                         if (!this.sessionAxiomHistory.includes(id)) {
                             this.sessionAxiomHistory.push(id);
                             if (this.sessionAxiomHistory.length > 500) this.sessionAxiomHistory.shift();
+                            historyChanged = true;
                         }
                     }
                 });
-                fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
+                
+                // #ЗАЧЕМ: Оптимизация Hotfix 1.7.21. 
+                // Обновляем конфиг двигателя только если история РЕАЛЬНО изменилась.
+                if (historyChanged) {
+                    fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
+                }
             }
 
             const foundChord = fractalMusicEngine.suiteDNA?.harmonyTrack.find(chord => this.barCount >= chord.bar && this.barCount < chord.bar + chord.durationBars);
