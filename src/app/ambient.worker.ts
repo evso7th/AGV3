@@ -1,6 +1,6 @@
 /**
- * @file AuraGroove Music Worker V9.4 — "Drift Compensation".
- * #ЗАЧЕМ: Устранение "тянущегося" ритма через компенсацию времени выполнения tick().
+ * @file AuraGroove Music Worker V9.5 — "Type Integrity".
+ * #ЗАЧЕМ: Исправление ошибок типизации WorkerSettings (пропущено поле enabled).
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -50,11 +50,11 @@ const Scheduler = {
         genre: 'ambient' as Genre,
         drumSettings: { pattern: 'composer', enabled: true, kickVolume: 1.0, volume: 0.5 },
         instrumentSettings: { 
-            bass: { name: "bass_jazz_warm", volume: 0.5, technique: 'walking' as any },
-            melody: { name: "blackAcoustic", volume: 0.5 },
-            accompaniment: { name: "organ_soft_jazz", volume: 0.5 },
-            harmony: { name: "violin", volume: 0.5 },
-            pianoAccompaniment: { name: "piano", volume: 0.5 }
+            bass: { name: "bass_jazz_warm", volume: 0.5, technique: 'walking' as any, enabled: true },
+            melody: { name: "blackAcoustic", volume: 0.5, enabled: true },
+            accompaniment: { name: "organ_soft_jazz", volume: 0.5, enabled: true },
+            harmony: { name: "violin", volume: 0.5, enabled: true },
+            pianoAccompaniment: { name: "piano", volume: 0.5, enabled: true }
         },
         textureSettings: {
             sparkles: { enabled: true, volume: 0.5 },
@@ -163,7 +163,7 @@ const Scheduler = {
             isImprovising: isImprovising
         };
 
-        fractalMusicEngine = new FractalMusicEngine(finalSettings, blueprint);
+        fractalMusicEngine = new FractalMusicEngine(finalSettings as any, blueprint);
         fractalMusicEngine.initialize(true); 
         
         const inheritedBpm = fractalMusicEngine.config.tempo;
