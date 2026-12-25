@@ -8,8 +8,8 @@ import { V2_PRESETS, V1_TO_V2_PRESET_MAP } from './presets-v2';
 import { VIOLIN_SAMPLES } from "@/lib/samples";
 
 /**
- * @fileOverview Менеджер слоя гармонии V6.3 — "Leak Protection".
- * #ЗАЧЕМ: Ликвидация утечек через AbortController и очистку замыканий.
+ * @fileOverview Менеджер слоя гармонии V6.4 — "Leak Protection Final".
+ * #ЗАЧЕМ: Ликвидация утечек через коллекцию AbortControllers.
  */
 export class HarmonySynthManager {
     private audioContext: AudioContext;
@@ -24,7 +24,7 @@ export class HarmonySynthManager {
 
     private synth: any | null = null;
     private activeSynthPreset: string = 'none';
-    private cleanupAbortController: AbortController | null = null;
+    private cleanupControllers = new Set<AbortController>();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
@@ -60,11 +60,9 @@ export class HarmonySynthManager {
     }
 
     private scheduleCleanup(inst: any, delayMs: number) {
-        if (this.cleanupAbortController) {
-            this.cleanupAbortController.abort();
-        }
-        this.cleanupAbortController = new AbortController();
-        const signal = this.cleanupAbortController.signal;
+        const controller = new AbortController();
+        this.cleanupControllers.add(controller);
+        const signal = controller.signal;
 
         const timeoutId = setTimeout(() => {
             if (!signal.aborted) {
@@ -73,6 +71,7 @@ export class HarmonySynthManager {
                         inst.dispose();
                     }
                 } catch(e) {}
+                this.cleanupControllers.delete(controller);
             }
         }, delayMs);
 
@@ -171,10 +170,8 @@ export class HarmonySynthManager {
     public stop() { this.allNotesOff(); }
     public dispose() {
         this.stop();
-        if (this.cleanupAbortController) {
-            this.cleanupAbortController.abort();
-            this.cleanupAbortController = null;
-        }
+        this.cleanupControllers.forEach(c => c.abort());
+        this.cleanupControllers.clear();
         this.guitarChords.dispose();
         this.yamahaChords.dispose();
         this.violin.dispose();

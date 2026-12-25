@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V105.3 — "RAM Optimization".
- * #ЗАЧЕМ: ПЛАН №17.22. Исправление опечатки DarkTelecaster и двойной загрузки RAM.
+ * @fileOverview Audio Engine Context V105.4 — "Sidechain Integrity".
+ * #ЗАЧЕМ: ПЛАН №17.23. Устранение перетирания автоматизации баса (duckBass).
  */
 'use client';
 
@@ -308,6 +308,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     const targetMasterGain = calibrationGainsRef.current.master;
     const barDuration = (60 / tempo) * 4;
 
+    // #ЗАЧЕМ: ПЛАН №17.23. Очистка расписания баса ОДИН РАЗ перед наложением всех киков такта.
+    if (gainNodesRef.current.bass) {
+        gainNodesRef.current.bass.gain.cancelScheduledValues(barStartTime);
+    }
+
     if (barCount === 0) {
         masterGainNodeRef.current.gain.cancelScheduledValues(barStartTime);
         masterGainNodeRef.current.gain.setValueAtTime(0, barStartTime);
@@ -320,13 +325,12 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
     const duckBass = (hitTime: number) => {
         if (!audioContextRef.current || !gainNodesRef.current.bass || !settingsRef.current) return;
-        const now = audioContextRef.current.currentTime;
         const bassGain = gainNodesRef.current.bass.gain;
         const roleMult = MIXER_SETTINGS.roleBalance.bass;
         const userVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5); 
         const baseVol = userVol * roleMult;
         
-        bassGain.cancelScheduledValues(now); 
+        // #ЗАЧЕМ: cancelScheduledValues(now) удален отсюда, чтобы кики не стирали друг друга.
         bassGain.setValueAtTime(baseVol, hitTime);
         bassGain.setTargetAtTime(baseVol * 0.7, hitTime, 0.015); 
         bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
@@ -489,7 +493,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         foundryDrumMachineRef.current = new DrumMachine(context, foundryDrumsGainNodeRef.current!);
         blackGuitarSamplerRef.current = new BlackGuitarSampler(context, gainNodesRef.current.melody);
         telecasterSamplerRef.current = new TelecasterGuitarSampler(context, gainNodesRef.current.melody);
-        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody); // FIXED: Corrected class name from Telecaster to DarkTelecaster
+        darkTelecasterSamplerRef.current = new DarkTelecasterSampler(context, gainNodesRef.current.melody); 
         iCs80SamplerRef.current = new CS80GuitarSampler(context, gainNodesRef.current.melody);
         accompanimentManagerV2Ref.current = new AccompanimentSynthManagerV2(context, gainNodesRef.current.accompaniment, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!);
         melodyManagerV2Ref.current = new MelodySynthManagerV2(context, gainNodesRef.current.melody, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!, darkTelecasterSamplerRef.current!, iCs80SamplerRef.current!, 'melody');
