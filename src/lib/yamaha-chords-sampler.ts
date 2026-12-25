@@ -4,8 +4,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha Chords Sampler V1.9 — "Timing Resiliency".
- * #ЗАЧЕМ: Устранение RangeError при планировании в прошлом.
+ * @fileOverview Yamaha Chords Sampler V1.10 — "Zero Leak Protocol".
+ * #ЗАЧЕМ: Гарантированная утилизация GainNode при остановке.
  */
 export class YamahaChordsSampler {
     private audioContext: AudioContext;
@@ -22,14 +22,11 @@ export class YamahaChordsSampler {
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.output = this.audioContext.createGain();
-        
         this.preamp = this.audioContext.createGain();
         this.preamp.gain.value = 1.0; 
-
         this.hpf = this.audioContext.createBiquadFilter();
         this.hpf.type = 'highpass';
         this.hpf.frequency.value = 150;
-
         this.preamp.connect(this.hpf);
         this.hpf.connect(this.output);
         this.output.connect(destination);
@@ -47,16 +44,13 @@ export class YamahaChordsSampler {
         if (this.isFullyInitialized) return;
         if (minimal && this.isInitialized) return;
         this.isLoading = true;
-
         const coreChords = ['C', 'Cm', 'G', 'D', 'Dm', 'A', 'Am', 'E', 'Em', 'F', 'Bm'];
         const samplePromises: Promise<void>[] = [];
-
         for (const chordName in YAMAHA_CHORD_SAMPLES) {
             if (minimal && !coreChords.includes(chordName)) continue;
             const urls = YAMAHA_CHORD_SAMPLES[chordName];
             samplePromises.push(this.loadChordBuffers(chordName, urls));
         }
-
         await Promise.all(samplePromises);
         this.isInitialized = true;
         if (!minimal) this.isFullyInitialized = true;
@@ -72,7 +66,6 @@ export class YamahaChordsSampler {
             this.samples.set(chordName, []);
         }
         const bufferList = this.samples.get(chordName)!;
-        
         for (const url of urls) {
             try {
                 const arrayBuffer = await vault.fetch(url);
@@ -86,46 +79,29 @@ export class YamahaChordsSampler {
     
     public schedule(notes: (NoteEvent & { chordName?: string })[], startTime: number) {
         if (!this.isInitialized || notes.length === 0) return;
-
         notes.forEach(note => {
             const matchedName = this.findBestChordMatch(note.chordName || '');
             if (!matchedName) return;
-
             const buffers = this.samples.get(matchedName);
             if (buffers && buffers.length > 0) {
                 const buffer = buffers[Math.floor(Math.random() * buffers.length)];
-                
                 const source = this.audioContext.createBufferSource();
                 source.buffer = buffer;
-                
                 const noteGain = this.audioContext.createGain();
                 const velocity = note.velocity ?? 0.7;
-                
-                source.connect(noteGain);
-                noteGain.connect(this.preamp);
-                
+                source.connect(noteGain).connect(this.preamp);
                 const now = this.audioContext.currentTime;
                 const t0 = Math.max(startTime + note.time, now + 0.005);
-                
                 noteGain.gain.setValueAtTime(0, t0);
                 noteGain.gain.linearRampToValueAtTime(velocity, t0 + 0.01);
-                
-                const CAP = 12.0;
-                const stopTime = t0 + CAP;
-                
                 source.start(t0);
                 noteGain.gain.setTargetAtTime(0.0001, t0 + (note.duration || 1.0), 1.0);
-                source.stop(stopTime);
-
+                source.stop(t0 + 12.0);
                 this.activeSources.add(source);
                 source.onended = () => {
                     this.activeSources.delete(source);
-                    try { 
-                        source.onended = null;
-                        source.stop(); 
-                        source.disconnect();
-                        noteGain.disconnect();
-                    } catch(e) {}
+                    source.onended = null;
+                    try { source.stop(); source.disconnect(); noteGain.disconnect(); } catch(e) {}
                 };
             }
         });
@@ -143,28 +119,19 @@ export class YamahaChordsSampler {
     }
 
     public setVolume(volume: number) {
-        if (isFinite(volume)) {
-            const now = this.audioContext.currentTime;
-            this.output.gain.cancelScheduledValues(now);
-            this.output.gain.setTargetAtTime(volume, now, 0.02);
-        }
+        if (isFinite(volume)) this.output.gain.setTargetAtTime(volume, this.audioContext.currentTime, 0.02);
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { 
-            try { 
-                source.onended = null;
-                source.stop(); 
-                source.disconnect();
-            } catch(e) {}
-        });
+        const sources = Array.from(this.activeSources);
         this.activeSources.clear();
+        sources.forEach(source => { 
+            try { 
+                if (source.onended) (source.onended as any)();
+                source.stop(); 
+            } catch(e) {} 
+        });
     }
 
-    public dispose() {
-        this.stopAll();
-        this.preamp.disconnect();
-        this.hpf.disconnect();
-        this.output.disconnect();
-    }
+    public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.output.disconnect(); }
 }

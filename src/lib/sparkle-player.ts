@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V3.9 — "Memory Sovereignty".
- * #ЗАЧЕМ: Реализация лимитированной загрузки для предотвращения OOM.
+ * @fileOverview Sparkle Player V3.10 — "Zero Leak Protocol".
+ * #ЗАЧЕМ: Гарантированная утилизация GainNode при остановке.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -63,7 +63,7 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/528396__deleted_user_6725533__microfreak-pad-21_(1).ogg',
         '/assets/music/sparkles/515723__waveplaysfx__sfx-ambience-silent-hill-style-background.ogg',
         '/assets/music/sparkles/516479__gregorquendel__deep-space-ambience_(2).ogg',
-        '/assets/music/sparkles/861358__qubodup__vespa-driveby-tunnel_(1).ogg',
+        '/assets/music/sparkles/861358__quRegisterdup__vespa-driveby-tunnel_(1).ogg',
         '/assets/music/sparkles/516496__gregorquendel__ambience-musical-space-guitar_(2).ogg',
         '/assets/music/sparkles/528388__deleted_user_6725533__microfreak-pad-14_(1).ogg',
         '/assets/music/sparkles/516493__gregorquendel__ambience-musical-cosmic-shift-02_(1).ogg',
@@ -151,24 +151,19 @@ export class SparklePlayer {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { 
-                oldest.stop(); 
-            } catch (e) {}
+            try { oldest.stop(); } catch (e) {}
         }
     }
 
     async init(limitPerCategory: number = -1) {
         if (this.isFullyInitialized) return;
-        // Если лимит задан, значит мы в режиме "быстрого старта"
         const categories = Object.keys(REAL_SPARKLE_FILES);
         const loadTasks: Promise<void>[] = [];
 
         for (const cat of categories) {
             if (!this.categoryBuffers.has(cat)) this.categoryBuffers.set(cat, []);
             const bufferTarget = this.categoryBuffers.get(cat)!;
-            
             const urls = REAL_SPARKLE_FILES[cat];
-            // #ЗАЧЕМ: Загружаем только часть файлов для первого старта.
             const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
 
             targetUrls.forEach((url: string) => {
@@ -195,21 +190,13 @@ export class SparklePlayer {
 
     public playRandomSparkle(time: number, genre?: Genre, mood?: Mood, category?: string) {
         if (!this.isInitialized || !this.audioContext) return;
-
         let targetPool: AudioBuffer[] = [];
-        if (category && this.categoryBuffers.has(category)) {
-            targetPool = this.categoryBuffers.get(category)!;
-        } 
-        
-        if (targetPool.length === 0) {
-            targetPool = this.categoryBuffers.get('all') || [];
-        }
-
+        if (category && this.categoryBuffers.has(category)) targetPool = this.categoryBuffers.get(category)!; 
+        if (targetPool.length === 0) targetPool = this.categoryBuffers.get('all') || [];
         if (targetPool.length === 0) return;
         
         const now = this.audioContext.currentTime;
         const playTime = Math.max(time, now + 0.005);
-        
         if (!isFinite(playTime)) return;
         this.enforceSamplerQuota();
         
@@ -218,7 +205,6 @@ export class SparklePlayer {
         source.buffer = buffer;
         const voiceGain = this.audioContext.createGain();
         source.connect(voiceGain).connect(this.preamp);
-        
         const duration = Math.min(buffer.duration, 5.0);
 
         voiceGain.gain.setValueAtTime(0, playTime);
@@ -246,14 +232,14 @@ export class SparklePlayer {
     }
     
     public stopAll() {
-        this.activeSources.forEach(source => { 
+        const sources = Array.from(this.activeSources);
+        this.activeSources.clear();
+        sources.forEach(source => { 
             try { 
-                source.onended = null;
+                if (source.onended) (source.onended as any)();
                 source.stop(); 
-                source.disconnect();
             } catch(e) {} 
         });
-        this.activeSources.clear();
     }
 
     public dispose() { 

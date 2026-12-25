@@ -8,8 +8,8 @@ import { V2_PRESETS, V1_TO_V2_PRESET_MAP } from './presets-v2';
 import { VIOLIN_SAMPLES } from "@/lib/samples";
 
 /**
- * @fileOverview Менеджер слоя гармонии V6.4 — "Leak Protection Final".
- * #ЗАЧЕМ: Ликвидация утечек через коллекцию AbortControllers.
+ * @fileOverview Менеджер слоя гармонии V6.5 — "Zero Leak Protocol".
+ * #ЗАЧЕМ: Гарантированная утилизация GainNode и очистка контроллеров.
  */
 export class HarmonySynthManager {
     private audioContext: AudioContext;
@@ -29,7 +29,6 @@ export class HarmonySynthManager {
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.destination = destination;
-
         this.guitarChords = new TelecasterChordsSampler(audioContext, this.destination);
         this.yamahaChords = new YamahaChordsSampler(audioContext, this.destination);
         this.violin = new ViolinSamplerPlayer(audioContext, this.destination);
@@ -38,19 +37,8 @@ export class HarmonySynthManager {
     async init(minimal = false) {
         if (this.isFullyInitialized) return;
         if (minimal && this.isInitialized) return;
-        
-        if (minimal) {
-            await this.guitarChords.init(true);
-            this.isInitialized = true;
-        } else {
-            await Promise.all([
-                this.guitarChords.init(false),
-                this.yamahaChords.init(false),
-                this.violin.loadInstrument('violin', VIOLIN_SAMPLES)
-            ]);
-            this.isInitialized = true;
-            this.isFullyInitialized = true;
-        }
+        if (minimal) { await this.guitarChords.init(true); this.isInitialized = true; } 
+        else { await Promise.all([this.guitarChords.init(false), this.yamahaChords.init(false), this.violin.loadInstrument('violin', VIOLIN_SAMPLES)]); this.isInitialized = true; this.isFullyInitialized = true; }
     }
     
     public setPreampGains(orchestralGain: number, chordsGain: number) {
@@ -62,124 +50,59 @@ export class HarmonySynthManager {
     private scheduleCleanup(inst: any, delayMs: number) {
         const controller = new AbortController();
         this.cleanupControllers.add(controller);
-        const signal = controller.signal;
-
         const timeoutId = setTimeout(() => {
-            if (!signal.aborted) {
-                try {
-                    if (inst.dispose) {
-                        inst.dispose();
-                    }
-                } catch(e) {}
+            if (!controller.signal.aborted) {
+                try { if (inst.dispose) inst.dispose(); } catch(e) {}
                 this.cleanupControllers.delete(controller);
             }
         }, delayMs);
-
-        signal.addEventListener('abort', () => clearTimeout(timeoutId), { once: true });
+        controller.signal.addEventListener('abort', () => clearTimeout(timeoutId), { once: true });
     }
 
     private async loadSynth(presetName: string) {
-        if (this.synth) {
-            const oldSynth = this.synth;
-            this.scheduleCleanup(oldSynth, 10000);
-            this.synth = null;
-        }
-
+        if (this.synth) { this.scheduleCleanup(this.synth, 10000); this.synth = null; }
         const mappedName = V1_TO_V2_PRESET_MAP[presetName] || presetName;
         const preset = V2_PRESETS[mappedName as keyof typeof V2_PRESETS];
         if (!preset) return;
-
         try {
-            this.synth = await buildMultiInstrument(this.audioContext, {
-                type: (preset as any).type || 'synth',
-                preset: preset,
-                output: this.destination
-            });
+            this.synth = await buildMultiInstrument(this.audioContext, { type: (preset as any).type || 'synth', preset, output: this.destination });
             this.activeSynthPreset = presetName;
         } catch (e) {}
     }
 
     public async schedule(events: FractalEvent[], barStartTime: number, tempo: number, instrumentHint?: string, barCount: number = 0) {
         if (!this.isInitialized) return;
-        
-        const targetInstrument = instrumentHint || this.activeInstrumentName;
-        if (targetInstrument === 'none' || targetInstrument === 'flute' || targetInstrument === 'piano') return;
-
+        const target = instrumentHint || this.activeInstrumentName;
+        if (target === 'none' || target === 'flute' || target === 'piano') return;
         const harmonyEvents = events.filter(e => e.type === 'harmony');
         if (harmonyEvents.length === 0) return;
-
         const beatDuration = 60 / tempo;
-        const notes: (Note & { chordName?: string, params?: any })[] = harmonyEvents.map(event => ({
-            midi: event.note,
-            time: event.time * beatDuration,
-            duration: event.duration * beatDuration,
-            velocity: event.weight,
-            chordName: event.chordName,
-            params: event.params,
-        }));
-
-        let effectiveInstrument = targetInstrument;
-        if (targetInstrument === 'guitarChords') {
-            effectiveInstrument = (barCount % 2 === 0) ? 'yamahaChords' : 'guitarChords';
-        }
-
-        const isSampler = ['guitarChords', 'yamahaChords', 'violin'].includes(effectiveInstrument);
-
-        if (isSampler) {
-            switch (effectiveInstrument) {
-                case 'guitarChords': this.guitarChords.schedule(notes, barStartTime); break;
-                case 'yamahaChords': this.yamahaChords.schedule(notes, barStartTime); break;
-                case 'violin': this.violin.schedule(notes, barStartTime); break;
-            }
+        const notes: (Note & { chordName?: string, params?: any })[] = harmonyEvents.map(event => ({ midi: event.note, time: event.time * beatDuration, duration: event.duration * beatDuration, velocity: event.weight, chordName: event.chordName, params: event.params }));
+        let eff = target; if (target === 'guitarChords') eff = (barCount % 2 === 0) ? 'yamahaChords' : 'guitarChords';
+        if (['guitarChords', 'yamahaChords', 'violin'].includes(eff)) {
+            if (eff === 'guitarChords') this.guitarChords.schedule(notes, barStartTime);
+            else if (eff === 'yamahaChords') this.yamahaChords.schedule(notes, barStartTime);
+            else this.violin.schedule(notes, barStartTime);
         } else {
-            if (this.activeSynthPreset !== effectiveInstrument) {
-                await this.loadSynth(effectiveInstrument);
-            }
-            if (this.synth) {
-                notes.forEach(note => {
-                    const noteOnTime = barStartTime + note.time;
-                    if (noteOnTime >= this.audioContext.currentTime) {
-                        this.synth.noteOn(note.midi, noteOnTime, note.velocity, note.duration);
-                    }
-                });
-            }
+            if (this.activeSynthPreset !== eff) await this.loadSynth(eff);
+            if (this.synth) notes.forEach(n => { const t0 = barStartTime + n.time; if (t0 >= this.audioContext.currentTime) this.synth.noteOn(n.midi, t0, n.velocity, n.duration); });
         }
     }
 
     public async setInstrument(instrumentName: string) {
         if (!this.isInitialized) return;
         this.activeInstrumentName = instrumentName;
-        
-        const isSampler = ['guitarChords', 'yamahaChords', 'violin'].includes(instrumentName);
-        if (!isSampler && instrumentName !== 'none' && instrumentName !== 'flute' && instrumentName !== 'piano') {
-            await this.loadSynth(instrumentName);
-        }
+        if (!['guitarChords', 'yamahaChords', 'violin'].includes(instrumentName) && !['none', 'flute', 'piano'].includes(instrumentName)) await this.loadSynth(instrumentName);
     }
 
-    public setVolume(volume: number) {
-        this.guitarChords.setVolume(volume);
-        this.yamahaChords.setVolume(volume);
-        this.violin.setVolume(volume);
-        if (this.synth) this.synth.setVolume(volume);
-    }
-
-    public allNotesOff() {
-        this.guitarChords.stopAll();
-        this.yamahaChords.stopAll();
-        this.violin.stopAll();
-        if (this.synth) this.synth.allNotesOff();
-    }
-
+    public setVolume(volume: number) { this.guitarChords.setVolume(volume); this.yamahaChords.setVolume(volume); this.violin.setVolume(volume); if (this.synth) this.synth.setVolume(volume); }
+    public allNotesOff() { this.guitarChords.stopAll(); this.yamahaChords.stopAll(); this.violin.stopAll(); if (this.synth) this.synth.allNotesOff(); }
     public stop() { this.allNotesOff(); }
     public dispose() {
         this.stop();
-        this.cleanupControllers.forEach(c => c.abort());
+        for (const c of this.cleanupControllers) c.abort();
         this.cleanupControllers.clear();
-        this.guitarChords.dispose();
-        this.yamahaChords.dispose();
-        this.violin.dispose();
-        if (this.synth && this.synth.dispose) {
-            this.synth.dispose();
-        }
+        this.guitarChords.dispose(); this.yamahaChords.dispose(); this.violin.dispose();
+        if (this.synth && this.synth.dispose) this.synth.dispose();
     }
 }

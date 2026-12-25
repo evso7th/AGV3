@@ -6,8 +6,8 @@ import { vault } from './audio-cache';
 import { getSharedCurve, createWarmthCurve } from './dsp-curves';
 
 /**
- * @fileOverview Сэмплер Telecaster V6.5 — "Mobile Fast Path".
- * #ЗАЧЕМ: Устранение хрипов на мобильных через агрессивный Voice Stealing и прямой маппинг.
+ * @fileOverview Сэмплер Telecaster V6.7 — "Zero Leak Protocol".
+ * #ЗАЧЕМ: Гарантированная утилизация GainNode при остановке.
  */
 
 const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -33,57 +33,24 @@ export class TelecasterGuitarSampler {
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
         this.destination = destination;
-
-        this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 0.075;
-
-        this.hpf = this.audioContext.createBiquadFilter();
-        this.hpf.type = 'highpass';
-        this.hpf.frequency.value = 150;
-
-        this.saturation = this.audioContext.createWaveShaper();
-        this.saturation.curve = getSharedCurve('tele-warmth', () => createWarmthCurve(1.2));
+        this.preamp = this.audioContext.createGain(); this.preamp.gain.value = 0.075;
+        this.hpf = this.audioContext.createBiquadFilter(); this.hpf.type = 'highpass'; this.hpf.frequency.value = 150;
+        this.saturation = this.audioContext.createWaveShaper(); this.saturation.curve = getSharedCurve('tele-warmth', () => createWarmthCurve(1.2));
         this.saturation.oversample = isMobile ? 'none' : '4x';
-
-        this.toneFilter = this.audioContext.createBiquadFilter();
-        this.toneFilter.type = 'lowpass';
-        this.toneFilter.frequency.value = 3800;
-        this.toneFilter.Q.value = 0.7;
-
-        this.outputTrim = this.audioContext.createGain();
-        this.outputTrim.gain.value = 1.0;
-
-        this.preamp.connect(this.hpf);
-        this.hpf.connect(this.saturation);
-        this.saturation.connect(this.toneFilter);
-        this.toneFilter.connect(this.outputTrim);
-        this.outputTrim.connect(this.destination);
+        this.toneFilter = this.audioContext.createBiquadFilter(); this.toneFilter.type = 'lowpass'; this.toneFilter.frequency.value = 3800; this.toneFilter.Q.value = 0.7;
+        this.outputTrim = this.audioContext.createGain(); this.outputTrim.gain.value = 1.0;
+        this.preamp.connect(this.hpf); this.hpf.connect(this.saturation); this.saturation.connect(this.toneFilter); this.toneFilter.connect(this.outputTrim); this.outputTrim.connect(this.destination);
     }
 
     private enforceSamplerQuota() {
         const maxAllowed = isMobile ? 12 : 32;
         if (this.activeSources.size < maxAllowed) return;
-        
-        // Быстрая очистка старейшего
         const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { 
-                oldest.stop(); 
-            } catch (e) {
-                this.activeSources.delete(oldest);
-            }
-        }
+        if (oldest) { try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); } }
     }
 
-    public setOutputTrim(db: number) {
-        if (isFinite(db)) this.outputTrim.gain.setTargetAtTime(dbToGain(db), this.audioContext.currentTime, 0.02);
-    }
-
-    public setPreampGain(gain: number) {
-        if (isFinite(gain)) {
-            this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
-        }
-    }
+    public setOutputTrim(db: number) { if (isFinite(db)) this.outputTrim.gain.setTargetAtTime(dbToGain(db), this.audioContext.currentTime, 0.02); }
+    public setPreampGain(gain: number) { if (isFinite(gain)) this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02); }
 
     async init(): Promise<boolean> {
         return this.loadInstrument('telecaster', {
@@ -127,47 +94,32 @@ export class TelecasterGuitarSampler {
                 if (!arrayBuffer) return null;
                 return await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
             };
-            
             const notePromises = Object.entries(sampleMap).map(async ([key, url]) => {
                 const midi = this.keyToMidi(key);
-                if (midi) {
-                    const buffer = await loadSample(url);
-                    if (buffer) loadedBuffers.set(midi, buffer);
-                }
+                if (midi) { const buffer = await loadSample(url); if (buffer) loadedBuffers.set(midi, buffer); }
             });
             await Promise.all(notePromises);
             this.instruments.set(instrumentName, { buffers: loadedBuffers });
-            this.isInitialized = true;
-            this.isLoading = false;
+            this.isInitialized = true; this.isLoading = false;
             return true;
-        } catch (error) {
-            this.isLoading = false;
-            return false;
-        }
+        } catch (error) { this.isLoading = false; return false; }
     }
     
     public schedule(notes: Note[], time: number, tempo: number = 120, isTransientMode: boolean = false) {
         if (!this.isInitialized) return;
         notes.forEach(note => {
-            if (!isTransientMode && note.technique && (note.technique.startsWith('F_') || note.technique.startsWith('S_'))) {
-                this.playPattern(note, time, tempo);
-            } else {
-                const instrument = this.instruments.get('telecaster');
-                if (instrument) this.playSingleNote(instrument, note, time, isTransientMode);
-            }
+            if (!isTransientMode && note.technique && (note.technique.startsWith('F_') || note.technique.startsWith('S_'))) this.playPattern(note, time, tempo);
+            else { const instrument = this.instruments.get('telecaster'); if (instrument) this.playSingleNote(instrument, note, time, isTransientMode); }
         });
     }
 
     private playPattern(note: Note, barStartTime: number, tempo: number) {
-        const instrument = this.instruments.get('telecaster');
-        if (!instrument) return;
-
+        const instrument = this.instruments.get('telecaster'); if (!instrument) return;
         const patternName = note.technique as string;
         const patternData = GUITAR_PATTERNS[patternName];
         const voicing = BLUES_GUITAR_VOICINGS[note.params?.voicingName || 'E7_open'];
         if (!patternData || !voicing) return;
-        const beatDuration = 60 / tempo;
-        const ticksPerBeat = 3;
+        const beatDuration = 60 / tempo, ticksPerBeat = 3;
         for (const event of patternData.pattern) {
             for (const tick of event.ticks) {
                 const noteTimeInBar = (tick / ticksPerBeat) * beatDuration;
@@ -187,82 +139,50 @@ export class TelecasterGuitarSampler {
 
     private playSingleNote(instrument: SamplerInstrument, note: Note, startTime: number, isTransientMode: boolean = false) {
         const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi);
-        if (buffer) {
-            this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), note.velocity || 0.7, note.duration || 1.0, isTransientMode);
-        }
+        if (buffer) this.playSample(buffer, sampleMidi, note.midi, startTime + (note.time || 0), note.velocity || 0.7, note.duration || 1.0, isTransientMode);
     }
     
     private playSample(buffer: AudioBuffer, sampleMidi: number, targetMidi: number, startTime: number, velocity: number, duration: number, isTransientMode: boolean = false) {
         if (!isFinite(startTime) || !isFinite(velocity)) return;
-        
-        const now = this.audioContext.currentTime;
-        const playTime = Math.max(startTime, now + 0.005);
-
+        const playTime = Math.max(startTime, this.audioContext.currentTime + 0.005);
         this.enforceSamplerQuota();
-
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         const gainNode = this.audioContext.createGain();
         source.connect(gainNode).connect(this.preamp);
-        
-        // Прямой расчет питча (без Math.random на каждой ноте для мобайл)
         const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
-        
         source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
-
         gainNode.gain.setValueAtTime(0, playTime);
         gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.015);
-        
-        const stopTime = isTransientMode ? playTime + 0.05 : playTime + 5.0;
-
-        if (isTransientMode) {
-            gainNode.gain.setTargetAtTime(0.0001, playTime + 0.022, 0.005);
-        } else {
-            // Быстрый релиз для предотвращения наслоения на мобайл
-            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, isMobile ? 0.3 : 0.8);
-        }
-        
+        if (isTransientMode) gainNode.gain.setTargetAtTime(0.0001, playTime + 0.022, 0.005);
+        else gainNode.gain.setTargetAtTime(0.0001, playTime + duration, isMobile ? 0.3 : 0.8);
         source.start(playTime);
-        source.stop(stopTime);
-
+        source.stop(isTransientMode ? playTime + 0.05 : playTime + 5.0);
         this.activeSources.add(source);
-        source.onended = () => {
-            this.activeSources.delete(source);
-            source.onended = null;
-            try { 
-                source.disconnect();
-                gainNode.disconnect(); 
-            } catch(e){}
+        source.onended = () => { 
+            this.activeSources.delete(source); source.onended = null;
+            try { source.disconnect(); gainNode.disconnect(); } catch(e){}
         };
     }
 
     private findBestSample(instrument: SamplerInstrument, targetMidi: number): { buffer: AudioBuffer | null, midi: number } {
         const availableMidis = Array.from(instrument.buffers.keys());
         if (availableMidis.length === 0) return { buffer: null, midi: targetMidi };
-        const closestMidi = availableMidis.reduce((prev, curr) => 
-            Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev
-        , availableMidis[0]);
+        const closestMidi = availableMidis.reduce((prev, curr) => Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev, availableMidis[0]);
         return { buffer: instrument.buffers.get(closestMidi) ?? null, midi: closestMidi };
     }
     
     private keyToMidi(key: string): number | null {
-        const noteMatch = key.toLowerCase().match(/([a-g][b#]?)(\d)/);
-        if (!noteMatch) return null;
-        let [, name, octaveStr] = noteMatch;
-        const octave = parseInt(octaveStr) + 1;
+        const noteMatch = key.toLowerCase().match(/([a-g][b#]?)(\d)/); if (!noteMatch) return null;
+        let [, name, octaveStr] = noteMatch; const octave = parseInt(octaveStr) + 1;
         const noteMap: Record<string, number> = { 'c':0,'c#':1,'db':1,'d':2,'d#':3,'eb':3,'e':4,'f':5,'f#':6,'gb':6,'g':7,'g#':8,'ab':8,'a':9,'a#':10,'bb':10,'b':11 };
         return 12 * octave + noteMap[name];
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { 
-            try { 
-                source.onended = null;
-                source.stop(); 
-                source.disconnect(); 
-            } catch(e) {} 
-        });
+        const sources = Array.from(this.activeSources);
         this.activeSources.clear();
+        sources.forEach(source => { try { if (source.onended) (source.onended as any)(); source.stop(); } catch(e) {} });
     }
 
     public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.saturation.disconnect(); this.toneFilter.disconnect(); this.outputTrim.disconnect(); }

@@ -7,8 +7,8 @@ type SamplerInstrument = {
 };
 
 /**
- * #ЗАЧЕМ: Универсальный сэмплер V4.10 — "Timing Resiliency".
- * #CHTO: Устранение утечки GainNode (PLAN №3901) и RangeError.
+ * #ЗАЧЕМ: Универсальный сэмплер V4.11 — "Zero Leak Protocol".
+ * #ЧТО: Гарантированная утилизация GainNode при остановке.
  */
 export class SamplerPlayer {
     private audioContext: AudioContext;
@@ -41,9 +41,7 @@ export class SamplerPlayer {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { 
-                oldest.stop(); 
-            } catch (e) { this.activeSources.delete(oldest); }
+            try { oldest.stop(); } catch (e) {}
         }
     }
 
@@ -59,53 +57,29 @@ export class SamplerPlayer {
         }
     }
 
-
     async loadInstrument(instrumentName: string, sampleMap: Record<string, string>): Promise<boolean> {
-        if (this.instruments.has(instrumentName)) {
-            return true;
-        }
-
+        if (this.instruments.has(instrumentName)) return true;
         try {
             const loadedBuffers = new Map<number, AudioBuffer>();
-            let minMidi = Infinity;
-            let maxMidi = -Infinity;
-
+            let minMidi = Infinity, maxMidi = -Infinity;
             const loadPromises = Object.entries(sampleMap).map(async ([noteStr, url]) => {
                 const midi = this.noteToMidi(noteStr);
                 if (midi === null) return;
-                
-                minMidi = Math.min(minMidi, midi);
-                maxMidi = Math.max(maxMidi, midi);
-
+                minMidi = Math.min(minMidi, midi); maxMidi = Math.max(maxMidi, midi);
                 try {
                     const arrayBuffer = await vault.fetch(url);
                     if (arrayBuffer) {
                         const audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
                         loadedBuffers.set(midi, audioBuffer);
                     }
-                } catch (error) {
-                    console.warn(`[Sampler] Failed to decode ${url}`);
-                }
+                } catch (error) {}
             });
-
             await Promise.all(loadPromises);
-
-            if (loadedBuffers.size === 0) {
-                console.warn(`[Sampler] No buffers loaded for ${instrumentName}`);
-                return false;
-            }
-            
-            this.instruments.set(instrumentName, {
-                buffers: loadedBuffers,
-                noteRange: [minMidi, maxMidi],
-            });
-            
+            if (loadedBuffers.size === 0) return false;
+            this.instruments.set(instrumentName, { buffers: loadedBuffers, noteRange: [minMidi, maxMidi] });
             this.isInitialized = true;
             return true;
-        } catch (error) {
-            console.error(`[Sampler] Critical error loading ${instrumentName}:`, error);
-            return false;
-        }
+        } catch (error) { return false; }
     }
     
     public schedule(instrumentName: string, notes: Note[], time: number, loggerPrefix?: string) {
@@ -116,34 +90,25 @@ export class SamplerPlayer {
         notes.forEach(note => {
             const { buffer, midi: sampleMidi } = this.findClosestSample(instrument, note.midi);
             if (!buffer) return;
-
             const now = this.audioContext.currentTime;
             const playTime = Math.max(time + note.time, now + 0.005);
-            
             const velocity = note.velocity ?? 0.7;
             const duration = note.duration || 1.0;
-
             if (!isFinite(velocity) || !isFinite(playTime)) return;
             this.enforceSamplerQuota();
 
             const source = this.audioContext.createBufferSource();
             source.buffer = buffer;
-            
             const gainNode = this.audioContext.createGain();
-            source.connect(gainNode);
-            gainNode.connect(this.preamp);
+            source.connect(gainNode).connect(this.preamp);
 
-            const playbackRate = Math.pow(2, (note.midi - sampleMidi) / 12);
-            source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
-
+            source.playbackRate.value = Math.pow(2, (note.midi - sampleMidi) / 12);
             gainNode.gain.setValueAtTime(0, playTime);
             gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
-            
-            const stopTime = playTime + 6.0;
             gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
             
             source.start(playTime);
-            source.stop(stopTime);
+            source.stop(playTime + 6.0);
 
             this.activeSources.add(source);
             source.onended = () => {
@@ -160,9 +125,7 @@ export class SamplerPlayer {
     private findClosestSample(instrument: SamplerInstrument, targetMidi: number): { buffer: AudioBuffer | null, midi: number } {
         const availableMidis = Array.from(instrument.buffers.keys());
         if (availableMidis.length === 0) return { buffer: null, midi: targetMidi };
-        const closestMidi = availableMidis.reduce((prev, curr) => 
-            Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev
-        );
+        const closestMidi = availableMidis.reduce((prev, curr) => Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev);
         return { buffer: instrument.buffers.get(closestMidi) ?? null, midi: closestMidi };
     }
 
@@ -176,14 +139,14 @@ export class SamplerPlayer {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { 
-            try { 
-                source.onended = null;
-                source.stop(); 
-                source.disconnect(); 
-            } catch(e) {}
-        });
+        const sources = Array.from(this.activeSources);
         this.activeSources.clear();
+        sources.forEach(source => { 
+            try { 
+                if (source.onended) (source.onended as any)();
+                source.stop(); 
+            } catch(e) {} 
+        });
     }
 
     public dispose() {

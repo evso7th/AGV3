@@ -2,8 +2,8 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V8.0 — "RAM Resilience Protocol".
- * #ЗАЧЕМ: Устранение двойной загрузки и декодирования сэмплов в RAM (PLAN №17.22).
+ * @fileOverview Drum Machine V8.1 — "Zero Leak Protocol".
+ * #ЗАЧЕМ: Гарантированная утилизация GainNode и PannerNode при остановке.
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -110,10 +110,6 @@ const BLUES_KIT_CORE = [
     'drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'
 ];
 
-/** 
- * #ЗАЧЕМ: Глобальный кэш декодированных аудио-буферов.
- * Позволяет нескольким экземплярам DrumMachine (или разным сэмплерам) использовать одни и те же данные в RAM.
- */
 const decodedBufferCache = new Map<string, AudioBuffer>();
 
 type Sampler = {
@@ -130,18 +126,14 @@ function createSampler(audioContext: AudioContext, output: AudioNode): Sampler {
     const load = async (samples: Record<string, string>) => {
         const promises = Object.entries(samples).map(async ([note, url]) => {
             if (buffers.has(note)) return;
-
-            // 1. Проверяем глобальный кэш
             if (decodedBufferCache.has(url)) {
                 buffers.set(note, decodedBufferCache.get(url)!);
                 return;
             }
-
             try {
                 const arrayBuffer = await vault.fetch(url);
                 if (arrayBuffer) {
                     const audioBuffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
-                    // 2. Сохраняем в локальный и глобальный кэш
                     buffers.set(note, audioBuffer);
                     decodedBufferCache.set(url, audioBuffer);
                 }
@@ -159,7 +151,6 @@ function createSampler(audioContext: AudioContext, output: AudioNode): Sampler {
         source.buffer = buffer;
         const gainNode = audioContext.createGain();
         gainNode.gain.value = velocity;
-        
         const panner = audioContext.createStereoPanner();
         panner.pan.value = pan;
 
@@ -199,7 +190,6 @@ export class DrumMachine {
     async init(minimal = false) {
         if (this.isFullyInitialized) return;
         if (minimal && this.isInitialized) return;
-
         if (!this.sampler) this.sampler = createSampler(this.audioContext, this.preamp);
         
         if (minimal) {
@@ -220,7 +210,6 @@ export class DrumMachine {
         for (const event of score) {
             const eventType = Array.isArray(event.type) ? event.type[0] : event.type;
             if (typeof eventType !== 'string') continue;
-            
             let sampleName = eventType;
             
             if (eventType === 'drums' || eventType === 'drum') {
@@ -246,31 +235,24 @@ export class DrumMachine {
             
             const absoluteTime = barStartTime + (event.time * beatDuration);
             if (!isFinite(absoluteTime)) continue;
-            
             let velocity = event.weight;
             const isFill = event.params?.isFill === true;
-            
-            if (sampleName.startsWith('perc-') || sampleName.startsWith('tube-')) {
-                velocity *= isFill ? 0.4 : 0.3; 
-            } else if (sampleName.includes('ride') || sampleName.includes('crash')) {
-                velocity *= isFill ? 1.2 : 1.0;
-            }
-            
-            const pan = event.pan || 0;
-            this.sampler.triggerAttack(sampleName, absoluteTime, velocity, pan);
+            if (sampleName.startsWith('perc-') || sampleName.startsWith('tube-')) velocity *= isFill ? 0.4 : 0.3; 
+            else if (sampleName.includes('ride') || sampleName.includes('crash')) velocity *= isFill ? 1.2 : 1.0;
+            this.sampler.triggerAttack(sampleName, absoluteTime, velocity, event.pan || 0);
         }
     }
 
     public stop() {
         if (this.sampler) {
-            this.sampler.activeSources.forEach(source => {
+            const sources = Array.from(this.sampler.activeSources);
+            this.sampler.activeSources.clear();
+            sources.forEach(source => {
                 try {
-                    source.onended = null;
+                    if (source.onended) (source.onended as any)();
                     source.stop();
-                    source.disconnect();
                 } catch(e) {}
             });
-            this.sampler.activeSources.clear();
         }
     }
 }

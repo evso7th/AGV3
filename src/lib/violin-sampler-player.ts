@@ -2,8 +2,8 @@ import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Сэмплер скрипки V5.1 — "Timing Resiliency".
- * #ЧТО: Устранение RangeError при планировании в прошлом.
+ * #ЗАЧЕМ: Сэмплер скрипки V5.2 — "Zero Leak Protocol".
+ * #ЧТО: Гарантированная утилизация GainNode при остановке.
  */
 
 type VelocitySample = {
@@ -43,7 +43,7 @@ export class ViolinSamplerPlayer {
         if (this.activeSources.size < maxAllowed) return;
         const oldest = this.activeSources.values().next().value;
         if (oldest) {
-            try { oldest.stop(); } catch (e) { this.activeSources.delete(oldest); }
+            try { oldest.stop(); } catch (e) {}
         }
     }
 
@@ -59,18 +59,13 @@ export class ViolinSamplerPlayer {
     }
 
     async loadInstrument(instrumentName: string, sampleMap: Record<string, VelocitySample[]>): Promise<boolean> {
-        if (this.instruments.has(instrumentName)) {
-            return true;
-        }
-
+        if (this.instruments.has(instrumentName)) return true;
         try {
             const loadedBuffers = new Map<number, { velocity: number; buffer: AudioBuffer }[]>();
-            
             const loadPromises = Object.entries(sampleMap).flatMap(([noteStr, samples]) => {
                 const midi = this.noteToMidi(noteStr);
                 if (midi === null) return [];
                 if (!loadedBuffers.has(midi)) loadedBuffers.set(midi, []);
-                
                 return samples.map(async (sample) => {
                     try {
                         const arrayBuffer = await vault.fetch(sample.file);
@@ -79,15 +74,12 @@ export class ViolinSamplerPlayer {
                     } catch (error) {}
                 });
             });
-
             await Promise.all(loadPromises);
             for (const samples of loadedBuffers.values()) samples.sort((a, b) => a.velocity - b.velocity);
             this.instruments.set(instrumentName, { buffers: loadedBuffers });
             this.isInitialized = true;
             return true;
-        } catch (error) {
-            return false;
-        }
+        } catch (error) { return false; }
     }
     
     public schedule(notes: Note[], time: number) {
@@ -97,46 +89,30 @@ export class ViolinSamplerPlayer {
         notes.forEach(note => {
             const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi, note.velocity);
             if (!buffer) return;
-
             const now = this.audioContext.currentTime;
             const playTime = Math.max(time + note.time, now + 0.005);
-            
             const velocity = note.velocity ?? 0.7;
             const duration = note.duration || 1.0;
-
-            if (!isFinite(velocity) || !isFinite(note.midi) || !isFinite(sampleMidi)) return;
+            if (!isFinite(velocity) || !isFinite(note.midi)) return;
             this.enforceSamplerQuota();
 
             const source = this.audioContext.createBufferSource();
             source.buffer = buffer;
             const gainNode = this.audioContext.createGain();
-            
-            const playbackRate = Math.pow(2, (note.midi - sampleMidi) / 12);
-            if (!isFinite(playbackRate)) return;
+            source.connect(gainNode).connect(this.preamp);
 
+            source.playbackRate.value = Math.pow(2, (note.midi - sampleMidi) / 12);
             gainNode.gain.setValueAtTime(0, playTime);
             gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
-
-            source.connect(gainNode);
-            gainNode.connect(this.preamp);
-
-            source.playbackRate.value = playbackRate;
-
-            const stopTime = playTime + 6.0;
             gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 1.2); 
-
+            
             source.start(playTime);
-            source.stop(stopTime);
-
+            source.stop(playTime + 6.0);
             this.activeSources.add(source);
-
             source.onended = () => { 
                 this.activeSources.delete(source);
                 source.onended = null;
-                try { 
-                    source.disconnect();
-                    gainNode.disconnect(); 
-                } catch(e){} 
+                try { source.disconnect(); gainNode.disconnect(); } catch(e){} 
             };
         });
     }
@@ -144,9 +120,7 @@ export class ViolinSamplerPlayer {
     private findBestSample(instrument: SamplerInstrument, targetMidi: number, targetVelocity: number = 0.7): { buffer: AudioBuffer | null, midi: number } {
         const availableMidiNotes = Array.from(instrument.buffers.keys());
         if (availableMidiNotes.length === 0) return { buffer: null, midi: targetMidi };
-        const closestMidi = availableMidiNotes.reduce((prev, curr) => 
-            Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev
-        );
+        const closestMidi = availableMidiNotes.reduce((prev, curr) => Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev);
         const velocityLayers = instrument.buffers.get(closestMidi);
         if (!velocityLayers || velocityLayers.length === 0) return { buffer: null, midi: closestMidi };
         let bestSample = velocityLayers.find(sample => sample.velocity >= targetVelocity) || velocityLayers[velocityLayers.length - 1];
@@ -163,15 +137,15 @@ export class ViolinSamplerPlayer {
     }
 
     public stopAll() {
-        this.activeSources.forEach(source => { 
+        const sources = Array.from(this.activeSources);
+        this.activeSources.clear();
+        sources.forEach(source => { 
             try { 
-                source.onended = null;
+                if (source.onended) (source.onended as any)();
                 source.stop(); 
-                source.disconnect();
             } catch(e) {} 
         });
-        this.activeSources.clear();
     }
 
-    public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.outputNode.disconnect(); }
+    public dispose() { this.stopAll(); this.hpf.disconnect(); this.outputNode.disconnect(); this.preamp.disconnect(); }
 }

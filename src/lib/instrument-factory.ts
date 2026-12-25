@@ -1,6 +1,6 @@
 /**
- * @fileOverview Instrument Factory V34.2 — "Implementation Bridge".
- * #ЗАЧЕМ: ПЛАН №17.25. Позволяет динамически подменять фабрику для мобильных устройств.
+ * @fileOverview Instrument Factory V34.3 — "Zero Leak Protocol".
+ * #ЗАЧЕМ: Оптимизация GC через устранение аллокаций Array.from в планировщике.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -62,15 +62,7 @@ const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 2.5, organ: 1.0, s
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 1.5, organ: 0.6, synth: 2.0, bass: 0.8 };
 
 const STEAL_PRIORITY: Record<string, number> = {
-  'sparkle': 0,
-  'sparkles': 0,
-  'sfx': 0,
-  'accompaniment': 1,
-  'harmony': 1,
-  'pianoAccompaniment': 1,
-  'bass': 2,
-  'melody': 3,
-  'drums': 3
+  'sparkle': 0, 'sparkles': 0, 'sfx': 0, 'accompaniment': 1, 'harmony': 1, 'pianoAccompaniment': 1, 'bass': 2, 'melody': 3, 'drums': 3
 };
 
 const ROLE_ALIASES: Record<string, string> = {
@@ -111,23 +103,13 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
     const q = Math.round(amount * 100) / 100;
     const key = `${type}:${q}:v31`;
     const hit = curveCache.get(key); if (hit) return hit;
-    
-    if (curveCache.size >= MAX_CURVES) {
-        const first = curveCache.keys().next().value;
-        if (first) curveCache.delete(first);
-    }
-
+    if (curveCache.size >= MAX_CURVES) { const first = curveCache.keys().next().value; if (first) curveCache.delete(first); }
     const n = 4096, c = new Float32Array(n);
     const k = (type === 'muff' || type === 'fuzz') ? 1 + q * 9 : q * 4;
     const refOut = shapeAt(type, DRIVE_REF_LEVEL, k);
     const norm = Math.abs(refOut) > 1e-6 ? DRIVE_REF_LEVEL / refOut : 1;
-    
-    for (let i = 0; i < n; i++) {
-        const x = (i / (n - 1)) * 2 - 1;
-        c[i] = clamp(shapeAt(type, x, k) * norm, -1.5, 1.5);
-    }
-    curveCache.set(key, c);
-    return c;
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = clamp(shapeAt(type, x, k) * norm, -1.5, 1.5); }
+    curveCache.set(key, c); return c;
 };
 
 // ───── PURGE & CLEANUP ─────
@@ -135,153 +117,75 @@ const getDriveCurve = (type: string, amount: number): Float32Array => {
 export const hardKill = (v: VoiceRecord) => {
   if (!v || v.hardKilled) return;
   v.hardKilled = true;
-  
   globalActiveVoices.delete(v);
   fadingVoices.delete(v);
-
-  if (v.paramLinks) {
-    for (let i = 0; i < v.paramLinks.length; i++) {
-        const link = v.paramLinks[i];
-        try { if (link.src && link.param) link.src.disconnect(link.param); } catch (e) {} 
-    }
-  }
-  
-  if (v.nodeLinks) {
-    for (let i = 0; i < v.nodeLinks.length; i++) {
-        const link = v.nodeLinks[i];
-        try { if (link.src && link.dest) link.src.disconnect(link.dest); } catch (e) {} 
-    }
-  }
-  
-  if (v.nodes) {
-    for (let i = 0; i < v.nodes.length; i++) {
-      const n = v.nodes[i];
-      try {
-        if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) {
-          n.onended = null;
-          try { n.stop(); } catch(e) {}
-        }
-        n.disconnect();
-      } catch (e) {}
-    }
-  }
-  
-  v.nodes = []; v.paramLinks = []; v.nodeLinks = [];
-  v.voiceState = null as any; 
-  v.instrumentId = '';
-  v.ctx = null as any;
-  v.disposed = true;
+  if (v.paramLinks) { for (let i = 0; i < v.paramLinks.length; i++) { const link = v.paramLinks[i]; try { if (link.src && link.param) link.src.disconnect(link.param); } catch (e) {} } }
+  if (v.nodeLinks) { for (let i = 0; i < v.nodeLinks.length; i++) { const link = v.nodeLinks[i]; try { if (link.src && link.dest) link.src.disconnect(link.dest); } catch (e) {} } }
+  if (v.nodes) { for (let i = 0; i < v.nodes.length; i++) { const n = v.nodes[i]; try { if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { n.onended = null; try { n.stop(); } catch(e) {} } n.disconnect(); } catch (e) {} } }
+  v.nodes = []; v.paramLinks = []; v.nodeLinks = []; v.voiceState = null as any; v.instrumentId = ''; v.ctx = null as any; v.disposed = true;
 };
 
-export const setGlobalVoiceLimit = (limit: number) => {
-  if (isFinite(limit) && limit > 0) globalVoiceLimit = limit;
-};
+export const setGlobalVoiceLimit = (limit: number) => { if (isFinite(limit) && limit > 0) globalVoiceLimit = limit; };
 
 export const globalAllNotesOff = () => {
-  const active = Array.from(globalActiveVoices);
-  const fading = Array.from(fadingVoices);
-  for (const v of active) hardKill(v);
-  for (const v of fading) hardKill(v);
+  // Use for...of to avoid temporary array allocation
+  for (const v of globalActiveVoices) hardKill(v);
+  for (const v of fadingVoices) hardKill(v);
 };
 
-export const globalPurge = () => {
-    globalAllNotesOff();
-    curveCache.clear();
-    instrumentCounter = 0;
-};
+export const globalPurge = () => { globalAllNotesOff(); curveCache.clear(); instrumentCounter = 0; };
 
 export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
   if (!voiceRecord || voiceRecord.disposed) return;
-  
   const ctx = voiceRecord.ctx;
-  if (immediate || !voiceRecord.voiceState?.node || !ctx || ctx.state === 'closed') { 
-    hardKill(voiceRecord); return; 
-  }
-
+  if (immediate || !voiceRecord.voiceState?.node || !ctx || ctx.state === 'closed') { hardKill(voiceRecord); return; }
   voiceRecord.disposed = true;
   globalActiveVoices.delete(voiceRecord);
-
   const gain = voiceRecord.voiceState.node;
   const t = ctx.currentTime;
   const stopAt = t + STEAL_FADE_SEC;
-
   try {
     const cur = gain.gain.value;
     gain.gain.cancelScheduledValues(t);
     gain.gain.setValueAtTime(cur, t);
     gain.gain.linearRampToValueAtTime(0, stopAt);
-  } catch (e) { 
-    hardKill(voiceRecord); return; 
-  }
-
-  if (voiceRecord.nodes) {
-    for (let i = 0; i < voiceRecord.nodes.length; i++) {
-      const n = voiceRecord.nodes[i];
-      if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { 
-        try { n.onended = null; n.stop(stopAt + 0.005); } catch(e) {}
-      }
-    }
-  }
+  } catch (e) { hardKill(voiceRecord); return; }
+  if (voiceRecord.nodes) { for (let i = 0; i < voiceRecord.nodes.length; i++) { const n = voiceRecord.nodes[i]; if (n instanceof OscillatorNode || n instanceof AudioBufferSourceNode) { try { n.onended = null; n.stop(stopAt + 0.005); } catch(e) {} } } }
   voiceRecord.hardStopTime = stopAt + 0.01;
   fadingVoices.add(voiceRecord);
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  const fading = Array.from(fadingVoices);
-  for (let i = 0; i < fading.length; i++) {
-      const v = fading[i];
-      if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
-  }
-  
-  const active = Array.from(globalActiveVoices);
-  for (let i = 0; i < active.length; i++) {
-      const voice = active[i];
-      const isExpired = isFinite(voice.expirationTime) ? voice.expirationTime <= audioCtxTime : true;
-      if (isExpired || voice.disposed) deepCleanup(voice, true);
-  }
+  // Optimization: use for...of directly on Set to avoid Array.from() allocation
+  for (const v of fadingVoices) if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
+  for (const voice of globalActiveVoices) if ((isFinite(voice.expirationTime) ? voice.expirationTime <= audioCtxTime : true) || voice.disposed) deepCleanup(voice, true);
 };
 
 export const enforceVoiceLimit = (ctx: AudioContext) => {
   const currentCount = globalActiveVoices.size;
   if (currentCount <= globalVoiceLimit) return;
-
   const now = ctx.currentTime;
   const killable: VoiceRecord[] = [];
-  
-  for (const v of globalActiveVoices) {
-      if (!v.disposed && v.voiceState.startTime <= now) {
-          killable.push(v);
-      }
-  }
-
+  for (const v of globalActiveVoices) if (!v.disposed && v.voiceState.startTime <= now) killable.push(v);
   if (killable.length === 0) return;
-
   if (isMobileDevice) {
-      killable.sort((a, b) => (a.voiceState.startTime) - (b.voiceState.startTime));
+      killable.sort((a, b) => a.voiceState.startTime - b.voiceState.startTime);
       const toKill = Math.min(killable.length, currentCount - globalVoiceLimit);
       for (let i = 0; i < toKill; i++) deepCleanup(killable[i]);
       return;
   }
-  
-  const melodies: VoiceRecord[] = [];
-  const others: VoiceRecord[] = [];
-  for (let i = 0; i < killable.length; i++) {
-      if (killable[i].role === 'melody') melodies.push(killable[i]);
-      else others.push(killable[i]);
-  }
-  
+  const melodies: VoiceRecord[] = [], others: VoiceRecord[] = [];
+  for (let i = 0; i < killable.length; i++) { if (killable[i].role === 'melody') melodies.push(killable[i]); else others.push(killable[i]); }
   if (melodies.length > MAX_MELODY_VOICES) {
     const toKill = melodies.length - MAX_MELODY_VOICES;
     melodies.sort((a, b) => a.voiceState.startTime - b.voiceState.startTime);
     for (let i = 0; i < toKill; i++) deepCleanup(melodies[i]);
   }
-  
   const remainingGlobalLimit = Math.max(32, globalVoiceLimit - melodies.length);
   if (others.length > remainingGlobalLimit) {
       const toKill = others.length - remainingGlobalLimit;
       others.sort((a, b) => {
-          const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
-          const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
+          const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1, prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
           if (prioA !== prioB) return prioA - prioB;
           return a.voiceState.startTime - b.voiceState.startTime;
       });
@@ -307,174 +211,69 @@ const createIndependentVoice = (
 ) => {
   if (!isFinite(midi) || isNaN(midi)) return null;
   if (!isFinite(when) || !isFinite(duration) || !isFinite(velocity)) return null;
-
   enforceVoiceLimit(ctx);
-  
   const f0 = midiToHz(midi);
-  const p = preset || {}; 
-  const a = p.adsr || p;
-  
+  const p = preset || {}, a = p.adsr || p;
   let adsr = {
     a: isFinite(eventParams?.attack) ? eventParams.attack : (isFinite(a.a) ? a.a : (isFinite(a.attack) ? a.attack : 0.01)),
     d: isFinite(eventParams?.decay) ? eventParams.decay : (isFinite(a.d) ? a.d : (isFinite(a.decay) ? a.decay : 0.1)),
     s: isFinite(eventParams?.sustain) ? eventParams.sustain : (isFinite(a.s) ? a.s : (isFinite(a.sustain) ? a.sustain : 0.7)),
     r: isFinite(eventParams?.release) ? eventParams.release : (isFinite(a.r) ? a.r : (isFinite(a.release) ? a.release : 0.3))
   };
-  
   const now = Math.max(when, ctx.currentTime);
   const rand = extras?.rand ?? Math.random; 
   const balanceKey = (normalizeRole(role) ?? type);
-  const isMelody = balanceKey === 'melody';
   const h = p.humanize ?? {};
   const randomDetune = (rand() * 2 - 1) * (h.pitchCents ?? 0) + (eventParams?.detune ?? 0);
-
-  let activeDur = duration;
-  let releaseTime = adsr.r;
-  let releaseTau = Math.max(releaseTime / 3, 0.02);
-  
-  if (isMelody) { 
-      activeDur = Math.min(duration, 3.0); 
-      releaseTime = 1.2; 
-      releaseTau = 0.4; 
-  }
-
+  let activeDur = duration, releaseTime = adsr.r;
+  if (balanceKey === 'melody') { activeDur = Math.min(duration, 3.0); releaseTime = 1.2; }
   const attackTime = clamp(Math.min(adsr.a, activeDur * 0.4), type === 'bass' ? 0.005 : 0.001, 8);
   const decayTau = Math.max(adsr.d / 3, 0.001);
   const noteOffTime = now + Math.max(activeDur, attackTime + 0.002);
   const releaseStart = Math.max(noteOffTime, now + attackTime + 0.002);
-
-  const isLowCapacity = globalVoiceLimit <= 64;
-  const capTable = isLowCapacity ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
-  const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, capTable[type] ?? 4.0) : releaseTime;
-  const expirationTime = releaseStart + releaseTau * 5 + 0.1;
-
-  const roleMult = (MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0;
-  const level = clamp(velocity * 0.25 * roleMult, 0, 1.5);
-
-  const voiceGain = ctx.createGain();
-  const nodes: AudioNode[] = [voiceGain];
-  const paramLinks: ParamLink[] = [];
-  const nodeLinks: NodeLink[] = [];
-
-  const oscs: OscillatorNode[] = [];
-  if (type === 'guitar') {
-    const osc = ctx.createOscillator();
-    osc.setPeriodicWave(getGuitarWave(ctx, p.osc?.width || 0.45));
-    osc.frequency.setValueAtTime(f0, now);
-    osc.detune.setValueAtTime(randomDetune, now);
-    osc.connect(voiceGain); osc.start(now); osc.stop(expirationTime);
-    nodes.push(osc); oscs.push(osc);
-  } else if (type === 'organ') {
-    const osc = ctx.createOscillator();
-    osc.setPeriodicWave(getOrganWave(ctx, p.drawbars || [0, 8, 8, 0, 0, 0, 0, 0, 0]));
-    osc.frequency.setValueAtTime(f0, now);
-    osc.detune.setValueAtTime(randomDetune, now);
-    osc.connect(voiceGain); osc.start(now); osc.stop(expirationTime);
-    nodes.push(osc); oscs.push(osc);
-  } else {
-    const oscDefs = Array.isArray(p.osc || p.oscs) ? (p.osc || p.oscs) : [p.osc || { type: 'sawtooth', gain: 0.5 }];
-    oscDefs.forEach((o: any) => {
-      const osc = ctx.createOscillator();
-      const typeStr = String(o.type || 'sawtooth').toLowerCase();
-      osc.type = VALID_OSC_TYPES.includes(typeStr) ? (typeStr as OscillatorType) : 'sawtooth';
-      osc.frequency.setValueAtTime(f0 * Math.pow(2, o.octave || 0), now);
-      osc.detune.setValueAtTime((o.detune || 0) + randomDetune, now);
-      const g = ctx.createGain(); g.gain.value = o.gain ?? 0.5;
-      osc.connect(g).connect(voiceGain);
-      osc.start(now); osc.stop(expirationTime);
-      nodes.push(osc, g); oscs.push(osc);
+  const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, (globalVoiceLimit <= 64 ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP)[type] ?? 4.0) : releaseTime;
+  const expirationTime = releaseStart + Math.max(cappedRelease / 3, 0.02) * 5 + 0.1;
+  const level = clamp(velocity * 0.25 * ((MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0), 0, 1.5);
+  const voiceGain = ctx.createGain(), nodes: AudioNode[] = [voiceGain], paramLinks: ParamLink[] = [], nodeLinks: NodeLink[] = [], oscs: OscillatorNode[] = [];
+  if (type === 'guitar') { const osc = ctx.createOscillator(); osc.setPeriodicWave(getGuitarWave(ctx, p.osc?.width || 0.45)); osc.frequency.setValueAtTime(f0, now); osc.detune.setValueAtTime(randomDetune, now); osc.connect(voiceGain); osc.start(now); osc.stop(expirationTime); nodes.push(osc); oscs.push(osc); }
+  else if (type === 'organ') { const osc = ctx.createOscillator(); osc.setPeriodicWave(getOrganWave(ctx, p.drawbars || [0, 8, 8, 0, 0, 0, 0, 0, 0])); osc.frequency.setValueAtTime(f0, now); osc.detune.setValueAtTime(randomDetune, now); osc.connect(voiceGain); osc.start(now); osc.stop(expirationTime); nodes.push(osc); oscs.push(osc); }
+  else {
+    (Array.isArray(p.osc || p.oscs) ? (p.osc || p.oscs) : [p.osc || { type: 'sawtooth', gain: 0.5 }]).forEach((o: any) => {
+      const osc = ctx.createOscillator(), ts = String(o.type || 'sawtooth').toLowerCase();
+      osc.type = VALID_OSC_TYPES.includes(ts) ? (ts as OscillatorType) : 'sawtooth';
+      osc.frequency.setValueAtTime(f0 * Math.pow(2, o.octave || 0), now); osc.detune.setValueAtTime((o.detune || 0) + randomDetune, now);
+      const g = ctx.createGain(); g.gain.value = o.gain ?? 0.5; osc.connect(g).connect(voiceGain); osc.start(now); osc.stop(expirationTime); nodes.push(osc, g); oscs.push(osc);
     });
   }
-
-  if (extras?.vibBus) {
-      const vg = ctx.createGain(); vg.gain.value = p.vibrato?.depthCents || 0;
-      extras.vibBus.connect(vg); for (const o of oscs) vg.connect(o.detune);
-      nodes.push(vg); nodeLinks.push({ src: extras.vibBus, dest: vg });
-  }
-
-  let chainHead: AudioNode = voiceGain;
-  const driveAmount = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
-  
-  if (p.drive?.boost && !isLowCapacity) {
-      const booster = ctx.createBiquadFilter();
-      booster.type = 'peaking';
-      booster.frequency.value = 800;
-      booster.Q.value = 1.4;
-      booster.gain.value = 8;
-      chainHead.connect(booster);
-      chainHead = booster;
-      nodes.push(booster);
-  }
-
-  if (driveAmount > 0.01) {
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = getDriveCurve(p.drive?.type || 'soft', driveAmount);
-    shaper.oversample = (p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x';
-    chainHead.connect(shaper);
-    chainHead = shaper;
-    nodes.push(shaper);
-  }
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  const baseCutoff = resolveBaseCutoff(p);
-  filter.Q.value = resolveQ(p);
-  let finalCutoff = baseCutoff * Math.pow(2, (midi - 60) * 0.5 / 12);
-  
-  if (p.drive?.cabCap) {
-      finalCutoff = Math.min(finalCutoff, p.drive.cabCap);
-  }
-  
-  filter.frequency.value = clamp(finalCutoff, 60, 16000);
-  if (extras?.lfoBus) { 
-      extras.lfoBus.connect(filter.frequency); 
-      paramLinks.push({ src: extras.lfoBus, param: filter.frequency }); 
-  }
-
-  chainHead.connect(filter);
-  chainHead = filter;
-  nodes.push(filter);
-
-  chainHead.connect(output);
-  
-  voiceGain.gain.setValueAtTime(0.0001, now);
-  voiceGain.gain.linearRampToValueAtTime(level, now + attackTime);
-  voiceGain.gain.setTargetAtTime(level * adsr.s, now + attackTime, decayTau);
-  voiceGain.gain.setTargetAtTime(0.0001, releaseStart, releaseTau);
-
-  const record: VoiceRecord = {
-    nodes, paramLinks, nodeLinks, voiceState: { node: voiceGain, startTime: now },
-    disposed: false, type, role: balanceKey, instrumentId, expirationTime, ctx
-  };
+  if (extras?.vibBus) { const vg = ctx.createGain(); vg.gain.value = p.vibrato?.depthCents || 0; extras.vibBus.connect(vg); for (const o of oscs) vg.connect(o.detune); nodes.push(vg); nodeLinks.push({ src: extras.vibBus, dest: vg }); }
+  let chainHead: AudioNode = voiceGain; const da = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
+  if (p.drive?.boost && globalVoiceLimit > 64) { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = 800; b.Q.value = 1.4; b.gain.value = 8; chainHead.connect(b); chainHead = b; nodes.push(b); }
+  if (da > 0.01) { const s = ctx.createWaveShaper(); s.curve = getDriveCurve(p.drive?.type || 'soft', da); s.oversample = (p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x'; chainHead.connect(s); chainHead = s; nodes.push(s); }
+  const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = resolveQ(p); let fc = resolveBaseCutoff(p) * Math.pow(2, (midi - 60) * 0.5 / 12);
+  if (p.drive?.cabCap) fc = Math.min(fc, p.drive.cabCap); filter.frequency.value = clamp(fc, 60, 16000);
+  if (extras?.lfoBus) { extras.lfoBus.connect(filter.frequency); paramLinks.push({ src: extras.lfoBus, param: filter.frequency }); }
+  chainHead.connect(filter); nodes.push(filter); filter.connect(output);
+  voiceGain.gain.setValueAtTime(0.0001, now); voiceGain.gain.linearRampToValueAtTime(level, now + attackTime); voiceGain.gain.setTargetAtTime(level * adsr.s, now + attackTime, decayTau); voiceGain.gain.setTargetAtTime(0.0001, releaseStart, Math.max(cappedRelease / 3, 0.02));
+  const record: VoiceRecord = { nodes, paramLinks, nodeLinks, voiceState: { node: voiceGain, startTime: now }, disposed: false, type, role: balanceKey, instrumentId, expirationTime, ctx };
   if (oscs[0]) oscs[0].onended = () => deepCleanup(record, true);
-  globalActiveVoices.add(record);
-  return record; 
+  globalActiveVoices.add(record); return record; 
 };
 
-const getGuitarWave = (ctx: AudioContext, width: number): PeriodicWave =>
-  getCachedWave(ctx, `g:${Math.round(width * 1e4) / 1e4}:v25`, () => {
+const getGuitarWave = (ctx: AudioContext, width: number): PeriodicWave => getCachedWave(ctx, `g:${Math.round(width * 1e4) / 1e4}:v25`, () => {
     const real = new Float32Array(65), imag = new Float32Array(65);
-    for (let n = 1; n < 65; n++) {
-      let amplitude = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * width);
-      if (n % 2 !== 0) amplitude *= 1.5;
-      real[n] = amplitude;
-    }
+    for (let n = 1; n < 65; n++) { let amp = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * width); if (n % 2 !== 0) amp *= 1.5; real[n] = amp; }
     return ctx.createPeriodicWave(real, imag);
-  });
+});
 
-const getOrganWave = (ctx: AudioContext, drawbars: number[]): PeriodicWave =>
-  getCachedWave(ctx, `o:${drawbars.join(',')}`, () => {
-    const real = new Float32Array(17), imag = new Float32Array(17);
-    const indices = [1, 3, 2, 4, 6, 8, 10, 12, 16];
-    drawbars.forEach((v: number, i: number) => { if (v > 0) real[indices[i]] = v / 8; });
+const getOrganWave = (ctx: AudioContext, drawbars: number[]): PeriodicWave => getCachedWave(ctx, `o:${drawbars.join(',')}`, () => {
+    const real = new Float32Array(17), imag = new Float32Array(17), indices = [1, 3, 2, 4, 6, 8, 10, 12, 16];
+    drawbars.forEach((v, i) => { if (v > 0) real[indices[i]] = v / 8; });
     return ctx.createPeriodicWave(real, imag);
-  });
+});
 
 const getCachedWave = (ctx: AudioContext, key: string, build: () => PeriodicWave): PeriodicWave => {
-  let perCtx = waveCache.get(ctx);
-  if (!perCtx) { perCtx = new Map(); waveCache.set(ctx, perCtx); }
-  let wave = perCtx.get(key);
-  if (!wave) { wave = build(); perCtx.set(key, wave); }
+  let perCtx = waveCache.get(ctx); if (!perCtx) { perCtx = new Map(); waveCache.set(ctx, perCtx); }
+  let wave = perCtx.get(key); if (!wave) { wave = build(); perCtx.set(key, wave); }
   return wave;
 };
 
@@ -482,81 +281,27 @@ const waveCache = new WeakMap<AudioContext, Map<string, PeriodicWave>>();
 const HPF_BY_TYPE: Record<string, number> = { bass: 35, guitar: 95, organ: 140, synth: 150 };
 
 export async function buildMultiInstrument(ctx: AudioContext, config: { type?: string, preset?: any, output?: AudioNode, role?: string | null, seed?: number } = {}): Promise<InstrumentAPI> {
-  // #ЗАЧЕМ: Динамическая подмена реализации.
-  if (useMobileMode) {
-      return buildMobileInstrument(ctx, config);
-  }
-
+  if (useMobileMode) return buildMobileInstrument(ctx, config);
   const { type = 'synth', preset = {} as any, output = ctx.destination, role = null, seed } = config;
-  
-  const instSeed = isFinite(seed as number) ? hash32(seed as number, instrumentCounter++) : (Math.random() * 4294967296) >>> 0;
+  const instSeed = isFinite(seed as number) ? hash32(seed as number, instrumentCounter++) : (Math.random() * 2**32) >>> 0;
   const instrumentId = `inst_${instSeed.toString(36)}`;
-  let noteCounter = 0;
-  let currentPreset = { ...preset };
-  const instrumentGain = ctx.createGain();
-  instrumentGain.gain.value = isFinite(currentPreset.volume) ? currentPreset.volume : 0.5;
-
-  let currentOut: AudioNode = output;
-  let destroyed = false;
-
-  const panner = ctx.createStereoPanner();
-  const hpf = ctx.createBiquadFilter(); hpf.type = 'highpass';
-  const mudCut = ctx.createBiquadFilter(); mudCut.type = 'peaking';
-
-  const applyTone = (p: any) => {
-    if (destroyed) return;
-    const now = ctx.currentTime;
-    mudCut.frequency.setTargetAtTime(type === 'bass' ? 220 : 280, now, 0.03);
-    mudCut.gain.setTargetAtTime(type === 'bass' ? -2.5 : -4.5, now, 0.03);
-    hpf.frequency.setTargetAtTime(p?.hpf ?? HPF_BY_TYPE[type] ?? 80, now, 0.03);
-  };
-
-  instrumentGain.connect(hpf); hpf.connect(mudCut); mudCut.connect(panner); panner.connect(currentOut);
-  applyTone(currentPreset);
-
+  let noteCounter = 0, currentPreset = { ...preset }, destroyed = false, currentOut: AudioNode = output;
+  const instrumentGain = ctx.createGain(); instrumentGain.gain.value = isFinite(currentPreset.volume) ? currentPreset.volume : 0.5;
+  const panner = ctx.createStereoPanner(), hpf = ctx.createBiquadFilter(), mudCut = ctx.createBiquadFilter(); 
+  hpf.type = 'highpass'; mudCut.type = 'peaking';
+  const applyTone = (p: any) => { if (destroyed) return; hpf.frequency.setTargetAtTime(p?.hpf ?? HPF_BY_TYPE[type] ?? 80, ctx.currentTime, 0.03); mudCut.frequency.setTargetAtTime(type === 'bass' ? 220 : 280, ctx.currentTime, 0.03); mudCut.gain.setTargetAtTime(type === 'bass' ? -2.5 : -4.5, ctx.currentTime, 0.03); };
+  instrumentGain.connect(hpf); hpf.connect(mudCut); mudCut.connect(panner); panner.connect(currentOut); applyTone(currentPreset);
   const killOwn = (immediate: boolean) => {
-    const active = Array.from(globalActiveVoices);
-    const fading = Array.from(fadingVoices);
-    for (let i = 0; i < active.length; i++) {
-        if (active[i].instrumentId === instrumentId) deepCleanup(active[i], immediate);
-    }
-    for (let i = 0; i < fading.length; i++) {
-        if (fading[i].instrumentId === instrumentId) hardKill(fading[i]);
-    }
+    for (const v of globalActiveVoices) if (v.instrumentId === instrumentId) deepCleanup(v, immediate);
+    for (const v of fadingVoices) if (v.instrumentId === instrumentId) hardKill(v);
   };
-
   return {
     get preset() { return currentPreset; },
-    noteOn: (midi, when = ctx.currentTime, velocity = 1.0, duration = 1.0, params = null) => {
-      if (destroyed || !ctx || ctx.state === 'closed') return;
-      if (!isFinite(midi) || isNaN(midi)) return;
-      const noteSeed = hash32(instSeed, noteCounter++, midi, params?.tick ?? 0);
-      createIndependentVoice(ctx, type, currentPreset, instrumentGain, midi, when, velocity, duration,
-        instrumentId, params, normalizeRole(params?.role ?? role ?? null), 
-        { rand: mulberry32(noteSeed) });
-    },
-    allNotesOff: () => killOwn(false),
-    setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
+    noteOn: (midi, when = ctx.currentTime, vel = 1.0, dur = 1.0, params = null) => { if (destroyed || !ctx || ctx.state === 'closed' || !isFinite(midi)) return; createIndependentVoice(ctx, type, currentPreset, instrumentGain, midi, when, vel, dur, instrumentId, params, normalizeRole(params?.role ?? role ?? null), { rand: mulberry32(hash32(instSeed, noteCounter++, midi, params?.tick ?? 0)) }); },
+    allNotesOff: () => killOwn(false), setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
     setVolume: (v) => { if (destroyed) return; instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02); },
-    dispose: () => { 
-        destroyed = true; 
-        killOwn(true); 
-        try { 
-            if (instrumentGain) instrumentGain.disconnect();
-            if (hpf) hpf.disconnect();
-            if (mudCut) mudCut.disconnect();
-            if (panner) panner.disconnect();
-        } catch (e) {} 
-        currentOut = null as any; 
-    },
-    disconnect: () => { 
-        try { 
-            if (instrumentGain) instrumentGain.disconnect();
-            if (hpf) hpf.disconnect();
-            if (mudCut) mudCut.disconnect();
-            if (panner) panner.disconnect();
-        } catch (e) {} 
-    },
+    dispose: () => { destroyed = true; killOwn(true); try { instrumentGain.disconnect(); hpf.disconnect(); mudCut.disconnect(); panner.disconnect(); } catch (e) {} currentOut = null as any; },
+    disconnect: () => { try { instrumentGain.disconnect(); hpf.disconnect(); mudCut.disconnect(); panner.disconnect(); } catch (e) {} },
     connect: (dest) => { if (destroyed || !dest) return; currentOut = dest; try { panner.connect(dest); } catch (e) {} }
   };
 }
