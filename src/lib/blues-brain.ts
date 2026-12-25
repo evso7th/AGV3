@@ -377,10 +377,11 @@ export class BluesBrain {
 
     let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
-        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
-        const shouldPlayAccomp = this.random.next() <= 0.65;
+        // #ЗАЧЕМ: ПЛАН №17.43. Повышение плотности до 80% (на 20% от базы 0.65).
+        const shouldPlayAccomp = this.random.next() <= 0.80;
         if (shouldPlayAccomp) {
-            const useMono = this.random.next() < 0.8; 
+            // #ЗАЧЕМ: ПЛАН №17.43. Фиксируем "один палец" (моно-режим) на уровне 85%.
+            const useMono = this.random.next() < 0.85; 
 
             this.currentAccompAxioms.forEach((ax, axiomIdx) => {
                 const role = String(ax.role || '').toLowerCase(); 
@@ -395,8 +396,8 @@ export class BluesBrain {
                         if (useMono && axiomIdx > 0) return false;
                         const tInBar = n.t % TICKS_PER_BAR;
                         const isGolden = [0, 3, 6, 9].includes(tInBar);
-                        // #ЗАЧЕМ: Ultra-Sieve (0.80).
-                        if (!isGolden && this.random.next() < 0.80) return false;
+                        // #ЗАЧЕМ: ПЛАН №17.43. Ослабление сита до 0.60 (на 20% больше нот).
+                        if (!isGolden && this.random.next() < 0.60) return false;
                         return true;
                     }).map(n => {
                         const rawNote = resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
