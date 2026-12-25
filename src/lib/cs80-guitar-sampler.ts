@@ -3,8 +3,8 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha CS-80 Sampler V6.8 — "Pitch Integrity Fix".
- * #ЗАЧЕМ: Устранение фальши при BPM ≠ 72 (Удаление паразитного tempoScale).
+ * @fileOverview Yamaha CS-80 Sampler V6.9 — "Lean Start".
+ * #ЗАЧЕМ: Реализация минимальной загрузки (minimal) для экономии RAM.
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -26,6 +26,7 @@ export class CS80GuitarSampler {
     private destination: AudioNode;
     private buffers = new Map<number, CS80Layer>();
     public isInitialized = false;
+    private isFullyInitialized = false;
     private isLoading = false;
     private preamp: GainNode;
     private hpf: BiquadFilterNode;
@@ -70,8 +71,9 @@ export class CS80GuitarSampler {
         }
     }
 
-    async init(): Promise<boolean> {
-        if (this.isInitialized || this.isLoading) return true;
+    async init(minimal = false): Promise<boolean> {
+        if (this.isFullyInitialized) return true;
+        if (minimal && this.isInitialized) return true;
         this.isLoading = true;
         
         try {
@@ -82,8 +84,17 @@ export class CS80GuitarSampler {
             };
 
             const loadPromises: Promise<void>[] = [];
-            for (let midi = 36; midi <= 96; midi++) {
+            
+            // #ЗАЧЕМ: Режим минимальной загрузки. Берем только ключевые ноты (октавы).
+            const midiStart = 36;
+            const midiEnd = 96;
+            
+            for (let midi = midiStart; midi <= midiEnd; midi++) {
+                // Если minimal, грузим только каждые 12 нот (октавные якоря)
+                if (minimal && (midi % 12 !== 0)) continue;
+
                 loadPromises.push((async () => {
+                    if (this.buffers.has(midi)) return;
                     const norm = await loadSample(getCS80Path(1, midi));
                     const long = await loadSample(getCS80Path(2, midi));
                     if (norm && long) {
@@ -94,6 +105,7 @@ export class CS80GuitarSampler {
 
             await Promise.all(loadPromises);
             this.isInitialized = true;
+            if (!minimal) this.isFullyInitialized = true;
             this.isLoading = false;
             return true;
         } catch (error) {
@@ -149,10 +161,6 @@ export class CS80GuitarSampler {
         source.connect(gainNode).connect(this.preamp);
 
         const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
-        
-        // #ЗАЧЕМ: УДАЛЕН ПАРАЗИТНЫЙ ТЕМПО-СКЕЙЛИНГ.
-        // playbackRate теперь определяет только питч ноты относительно сэмпла.
-        // Темп управляет моментом запуска ноты (schedule), а не скоростью чтения буфера.
         source.playbackRate.value = isFinite(pitchRate) ? pitchRate : 1.0;
 
         gainNode.gain.setValueAtTime(0, playTime);

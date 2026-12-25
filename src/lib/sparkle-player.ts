@@ -2,8 +2,8 @@ import type { Genre, Mood } from '@/types/music';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Sparkle Player V3.8 — "Timing Resiliency".
- * #ЗАЧЕМ: Устранение TypeError и RangeError.
+ * @fileOverview Sparkle Player V3.9 — "Memory Sovereignty".
+ * #ЗАЧЕМ: Реализация лимитированной загрузки для предотвращения OOM.
  */
 
 const REAL_SPARKLE_FILES: Record<string, string[]> = {
@@ -33,42 +33,6 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/799354__cvltiv8r__ambient-drone-wq-hj-meh-o-u-u-io-by-cvltiv8r_(1).ogg',
         '/assets/music/sparkles/381234__waveplaysfx__synth-seq-filtered-atmospheric-pluck-loop.ogg',
         '/assets/music/sparkles/516496__gregorquendel__ambience-musical-space-guitar_(1).ogg',
-        '/assets/music/sparkles/ambient/freesound_community-medieval_village_atmosphere-79282.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-lost-stars-27849.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-shape-55250.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-a-chase-in-metropolis-77472.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-force-field-14688.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-stream-river-water-up-close-6061.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-space-woosh-72214.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-forest-swamp-6751.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-void-ripples-35291.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-spaceship-cruising-ufo-7176.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-bragernesasen-18874.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-gentle-ocean-waves-birdsong-and-gull-7109.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-ambiance_brook_calm-20028.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-wind-2-6196.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-strange-sound-35799.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-021382_ambient-spacewav-69144.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-backyard-nature-14737.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-small-fountain-7073.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-sci-fi-heartbeat-56403.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-garden-sunny-day-54490.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-rain-light-6704.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-a-place-in-space-72508.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-plasma-engine-fx-33559.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-tawny-owl-and-robin-early-night-63426.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-space-bang-session-mixdown-1-71746.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-droplets-in-a-cave-6785.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-strange-worlds-02-16-bit-48000khz-77412.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-floating-space-ship-22284.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-leaves-rustling-14633.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-space-predator-68092.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-badlands-wind-slow-open-barren-landscape-near-stream-alberta-100315-18027.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-ambiance1-33706.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-morning-breeze-and-birds-35105.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-sea-and-seagull-wave-5932.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-waves-14877.mp3',
-        '/assets/music/sparkles/ambient/freesound_community-spaced-35369.mp3',
         '/assets/music/sparkles/546067__waveplaysfx__sfx-hit-edm-hit-001.ogg',
         '/assets/music/sparkles/256442__adeathy__ambience_03_lightgrey_(1).ogg',
         '/assets/music/sparkles/413584__sergeyionov__cr-atmospheric-alarm_(1).ogg',
@@ -79,6 +43,7 @@ const REAL_SPARKLE_FILES: Record<string, string[]> = {
         '/assets/music/sparkles/413585__sergeyionov__cr-ambient-chord_(1).ogg',
         '/assets/music/sparkles/513187__eliwynnmusic__ambient-1_(1).ogg',
         '/assets/music/sparkles/799307__cvltiv8r__ambient-drone-304583405683058-by-cvltiv8r_(1).ogg',
+        '/assets/music/sparkles/400830__waveplaysfx__synth-seq-cute-sine-tone-pluck-sequence-e5-c4.ogg',
         '/assets/music/sparkles/528399__deleted_user_6725533__microfreak-pad-19_(1).ogg',
         '/assets/music/sparkles/529138__waveplaysfx__ambient-loop-deep-ambient-pulses-3-added-drums.ogg',
         '/assets/music/sparkles/528392__deleted_user_6725533__microfreak-pad-8_(1).ogg',
@@ -194,7 +159,7 @@ export class SparklePlayer {
 
     async init(limitPerCategory: number = -1) {
         if (this.isFullyInitialized) return;
-
+        // Если лимит задан, значит мы в режиме "быстрого старта"
         const categories = Object.keys(REAL_SPARKLE_FILES);
         const loadTasks: Promise<void>[] = [];
 
@@ -203,6 +168,7 @@ export class SparklePlayer {
             const bufferTarget = this.categoryBuffers.get(cat)!;
             
             const urls = REAL_SPARKLE_FILES[cat];
+            // #ЗАЧЕМ: Загружаем только часть файлов для первого старта.
             const targetUrls = limitPerCategory > 0 ? urls.slice(0, limitPerCategory) : urls;
 
             targetUrls.forEach((url: string) => {

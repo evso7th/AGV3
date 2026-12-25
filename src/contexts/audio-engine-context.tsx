@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Engine Context V105.4 — "Sidechain Integrity".
- * #ЗАЧЕМ: ПЛАН №17.23. Устранение перетирания автоматизации баса (duckBass).
+ * @fileOverview Audio Engine Context V105.5 — "Lean Start & Memory Guard".
+ * #ЗАЧЕМ: Устранение OOM крахов через поэтапную загрузку ассетов.
  */
 'use client';
 
@@ -308,7 +308,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     const targetMasterGain = calibrationGainsRef.current.master;
     const barDuration = (60 / tempo) * 4;
 
-    // #ЗАЧЕМ: ПЛАН №17.23. Очистка расписания баса ОДИН РАЗ перед наложением всех киков такта.
     if (gainNodesRef.current.bass) {
         gainNodesRef.current.bass.gain.cancelScheduledValues(barStartTime);
     }
@@ -330,7 +329,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const userVol = (settingsRef.current.instrumentSettings.bass.volume || 0.5); 
         const baseVol = userVol * roleMult;
         
-        // #ЗАЧЕМ: cancelScheduledValues(now) удален отсюда, чтобы кики не стирали друг друга.
         bassGain.setValueAtTime(baseVol, hitTime);
         bassGain.setTargetAtTime(baseVol * 0.7, hitTime, 0.015); 
         bassGain.setTargetAtTime(baseVol, hitTime + 0.08, 0.05); 
@@ -414,6 +412,30 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     setVolumeCallback('sfx', s.textureSettings.sfx.enabled ? s.textureSettings.sfx.volume : 0);
     setVolumeCallback('drums', s.drumSettings.enabled ? s.drumSettings.volume : 0);
   }, [isInitialized, setVolumeCallback, calibrationGains]);
+
+  // #ЗАЧЕМ: Фоновая загрузка оставшихся ассетов.
+  const startBackgroundAssetLoad = useCallback(async () => {
+      if (backgroundLoadInProgress || backgroundLoadComplete) return;
+      setBackgroundLoadInProgress(true);
+
+      try {
+          // Поэтапная загрузка с паузами для очистки GC
+          await iCs80SamplerRef.current?.init(false);
+          await new Promise(r => setTimeout(r, 1000));
+          
+          await drumMachineRef.current?.init(false);
+          await new Promise(r => setTimeout(r, 1000));
+
+          await sparklePlayerRef.current?.init(-1); 
+          
+          setBackgroundLoadComplete(true);
+          console.log('[AudioEngine] Full asset warm-up complete.');
+      } catch (e) {
+          console.warn('[AudioEngine] Background load interrupted');
+      } finally {
+          setBackgroundLoadInProgress(false);
+      }
+  }, [backgroundLoadInProgress, backgroundLoadComplete]);
 
   const initialize = useCallback(async () => {
     if (isInitialized || initializationInFlightRef.current) return true;
@@ -508,11 +530,20 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         darkTelecasterSamplerRef.current.setOutputTrim(GUITAR_LOUDNESS_TRIM_DB.darkTelecaster);
         iCs80SamplerRef.current.setOutputTrim(GUITAR_LOUDNESS_TRIM_DB.cs80);
 
+        // #ЗАЧЕМ: Режим Lean Start. Загружаем только минимум для первого звука.
         const initPromises = [
-            drumMachineRef.current.init(true), foundryDrumMachineRef.current.init(true), blackGuitarSamplerRef.current.init(true),
-            telecasterSamplerRef.current.init(), darkTelecasterSamplerRef.current.init(), iCs80SamplerRef.current.init(),
-            accompanimentManagerV2Ref.current.init(), melodyManagerV2Ref.current.init(), bassManagerV2Ref.current.init(),
-            harmonyManagerRef.current.init(true), pianoAccompanimentManagerRef.current.init(), sparklePlayerRef.current.init(),
+            drumMachineRef.current.init(true), 
+            foundryDrumMachineRef.current.init(true), 
+            blackGuitarSamplerRef.current.init(true),
+            telecasterSamplerRef.current.init(), 
+            darkTelecasterSamplerRef.current.init(), 
+            iCs80SamplerRef.current.init(true), // Minimal mode for CS80
+            accompanimentManagerV2Ref.current.init(), 
+            melodyManagerV2Ref.current.init(), 
+            bassManagerV2Ref.current.init(),
+            harmonyManagerRef.current.init(true), 
+            pianoAccompanimentManagerRef.current.init(), 
+            sparklePlayerRef.current.init(5), // Только 5 искр для старта
             sfxSynthManagerRef.current.init(5)
         ];
 
@@ -559,11 +590,14 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         applyCalibration(calibrationGainsRef.current);
         setIsInitialized(true); setIsInitializing(false); initializationInFlightRef.current = false;
         
-        setTimeout(() => applyFullMix(), 100);
+        setTimeout(() => {
+            applyFullMix();
+            startBackgroundAssetLoad(); // Запускаем фоновую докачку
+        }, 100);
 
         return true;
     } catch (e) { setIsInitializing(false); initializationInFlightRef.current = false; return false; }
-  }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, applyFullMix, triggerVinyl, dnaSourcePreference, scheduleEvents, stopAllSounds]);
+  }, [refreshCloudAxioms, loadDnaFromCache, applyCalibration, applyFullMix, triggerVinyl, dnaSourcePreference, scheduleEvents, stopAllSounds, startBackgroundAssetLoad]);
 
   const handleTogglePlay = useCallback(async (playing: boolean) => {
       if (playing) {
@@ -754,7 +788,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,
       stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
       dnaSourcePreference, isPreviewPlaying, isPreviewLooping, startPreview, stopPreview, updatePreviewPreset, togglePreviewLoop,
-      setEQGainCallback, applyFullMix, setVoiceLimitWithSave
+      setEQGainCallback, applyFullMix, setVoiceLimitWithSave, backgroundLoadInProgress, backgroundLoadComplete
   ]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
