@@ -94,8 +94,7 @@ export class FractalMusicEngine {
 
   public updateConfig(newConfig: Partial<EngineConfig>) {
       // #ЗАЧЕМ: Исправление критического бага ПЛАН №1.7.21.
-      // Мы проверяем изменение только если новые значения ПРЕДОСТАВЛЕНЫ.
-      // Ранее undefined !== 'ambient' всегда возвращало true, убивая CPU.
+      // Проверка изменения происходит только если новые значения ПРЕДОСТАВЛЕНЫ.
       const moodOrGenreChanged = 
         (newConfig.mood !== undefined && newConfig.mood !== this.config.mood) || 
         (newConfig.genre !== undefined && newConfig.genre !== this.config.genre);
