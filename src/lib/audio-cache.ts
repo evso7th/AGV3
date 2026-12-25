@@ -1,6 +1,6 @@
 /**
- * @fileOverview Audio Asset Vault V2.5 — "Zero Crash Protocol".
- * #ЗАЧЕМ: Предотвращение падения инициализации при отсутствии сети и кэша.
+ * @fileOverview Audio Asset Vault V2.6 — "Lightweight Existence Checks".
+ * #ЗАЧЕМ: Добавлен метод has() для проверки наличия файла без вычитывания буфера в RAM.
  */
 
 import { openDB, type IDBPDatabase } from 'idb';
@@ -26,6 +26,20 @@ class AudioVault {
     } catch (e) {
       this.isBlocked = true;
       console.warn('[Vault] Storage restricted. Caching disabled.');
+    }
+  }
+
+  /**
+   * Проверяет наличие файла в кэше без его загрузки в память.
+   */
+  public async has(url: string): Promise<boolean> {
+    await this.init();
+    if (!this.db || this.isBlocked) return false;
+    try {
+        const count = await this.db.count(STORE_NAME, url);
+        return count > 0;
+    } catch (e) {
+        return false;
     }
   }
 
@@ -59,7 +73,6 @@ class AudioVault {
         }
         return buffer;
     } catch (networkError) {
-        // Ошибка сети — возвращаем null, чтобы позволить системе работать без этого файла
         console.warn(`[Vault] Resource unavailable (Offline?): ${url}`);
         return null;
     }

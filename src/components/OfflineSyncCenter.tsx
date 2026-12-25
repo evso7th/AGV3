@@ -1,6 +1,7 @@
 /**
- * @fileOverview Offline Sync Center V2.2 — "Batch Acceleration".
- * #ЗАЧЕМ: ПЛАН №3805. Пакетная загрузка сэмплов для ускорения синхронизации.
+ * @fileOverview Offline Sync Center V2.3 — "Heap-Safe Checks".
+ * #ЗАЧЕМ: Использование vault.has() вместо vault.get() для экономии памяти.
+ * #ЧТО: Исправлен счетчик прогресса (учитываются только успешные загрузки).
  */
 'use client';
 
@@ -40,14 +41,13 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 const SYNC_SCHEDULED_KEY = 'AG_OfflineSync_Scheduled';
-const BATCH_SIZE = 10; // Количество параллельных запросов
+const BATCH_SIZE = 10; 
 
 export function OfflineSyncCenter() {
   const [isOpen, setIsOpen] = useState(false);
   const [totalFiles, setTotalFiles] = useState(0);
   const [cachedCount, setCachedCount] = useState(0);
   
-  // DNA State
   const [axiomsCount, setAxiomsCount] = useState(0);
   const [masterpiecesCount, setMasterpiecesCount] = useState(0);
   const [lastDnaSync, setLastDnaSync] = useState<number | null>(null);
@@ -111,17 +111,20 @@ export function OfflineSyncCenter() {
 
       setTotalFiles(manifest.length);
       
-      // #ЗАЧЕМ: Пакетная загрузка.
+      // #ЗАЧЕМ: Heap-Safe existence check. Используем .has() вместо .get()
       const toFetch = [];
       for (const url of manifest) {
-        const exists = await vault.get(url);
+        const exists = await vault.has(url);
         if (!exists) toFetch.push(url);
       }
 
       for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
         const chunk = toFetch.slice(i, i + BATCH_SIZE);
-        await Promise.all(chunk.map(url => vault.fetch(url).catch(() => null)));
-        setCachedCount(prev => prev + chunk.length);
+        const results = await Promise.all(chunk.map(url => vault.fetch(url).catch(() => null)));
+        
+        // Считаем только те, что реально загрузились
+        const successCountInChunk = results.filter(r => r !== null).length;
+        setCachedCount(prev => prev + successCountInChunk);
       }
       
       await refreshStats();
