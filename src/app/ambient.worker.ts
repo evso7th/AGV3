@@ -1,8 +1,8 @@
 
 /**
- * @file AuraGroove Music Worker V9.3 — "Global Sync Edition".
- * #ЗАЧЕМ: Исправление залипания жанра при переходе по маршруту.
- * #ЧТО: Автоматическое обновление настроек жанра/настроения из маршрута.
+ * @file AuraGroove Music Worker V9.4 — "Iron Heartbeat Edition".
+ * #ЗАЧЕМ: Исправление остановки воспроизведения через самокорректирующийся планировщик.
+ * #ЧТО: Вычисление задержки следующего тика на основе абсолютного времени (NextTickAtMs).
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -44,7 +44,7 @@ const Scheduler = {
     awaitingDirective: false,
     awaitingSince: 0,
     bpmLocked: false,
-    nextTickAtMs: 0,
+    nextTickAtMs: 0, // Время следующего тика в абсолютных ms
 
     settings: {
         bpm: 75,
@@ -148,7 +148,6 @@ const Scheduler = {
             GeneticMemoryDecorator.reset(); 
         }
         
-        // #ЗАЧЕМ: Синхронизация жанра из маршрута (V9.3).
         const currentRouteItem = (settings.route && settings.activeRouteIndex !== undefined) 
             ? settings.route[settings.activeRouteIndex] 
             : null;
@@ -196,6 +195,7 @@ const Scheduler = {
     nextLoop() {
         if (!this.isRunning) return;
         if (this.loopId) clearTimeout(this.loopId);
+        
         this.nextTickAtMs = this.nowMs();
 
         const run = () => {
@@ -290,7 +290,6 @@ const Scheduler = {
              const targetWait = isDeep ? 10500 : 5500;
 
              if (elapsed > targetWait) {
-                 // Продвигаем индекс маршрута в воркере
                  if (this.settings.route && this.settings.route.length > 1) {
                      this.settings.activeRouteIndex = (this.settings.activeRouteIndex! + 1) % this.settings.route.length;
                  }
@@ -355,6 +354,8 @@ const Scheduler = {
             });
 
             this.barCount++;
+            
+            // #ЗАЧЕМ: Самокорректирующийся таймер.
             const stepMs = this.barDuration * 1000;
             const now = this.nowMs();
             if (this.nextTickAtMs === 0 || now - this.nextTickAtMs > stepMs * 2) {

@@ -1,6 +1,7 @@
+
 /**
- * @fileOverview Audio Engine Context V105.2 — "AGME Activation".
- * #ЗАЧЕМ: ПЛАН №17.25. Активация мобильной фабрики и усиленный Lookahead.
+ * @fileOverview Audio Engine Context V105.3 — "Iron Heartbeat Activation".
+ * #ЗАЧЕМ: Исправление замирания звука через усиленный Lookahead и глубокую очистку.
  */
 'use client';
 
@@ -345,7 +346,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const userVol = settingsRef.current.instrumentSettings.bass.volume || 0.5;
         const baseVol = userVol * roleMult;
 
-        // Cancel once per bar instead of per kick so earlier kicks in the bar are not erased
         bassGain.cancelScheduledValues(Math.max(barStartTime, now));
         kickHitTimes.sort((a, b) => a - b);
         for (const hitTime of kickHitTimes) {
@@ -434,7 +434,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const AudioCtx = (typeof window !== 'undefined') ? (window.AudioContext || (window as any).webkitAudioContext) : null;
         if (!AudioCtx) throw new Error("No AudioContext support");
         
-        if (!audioContextRef.current) audioContextRef.current = new AudioCtx({ latencyHint: 'playback' });
+        if (!audioContextRef.current) audioContextRef.current = new AudioCtx({ sampleRate: 44100, latencyHint: 'playback' });
         const context = audioContextRef.current!; 
         if (context.state === 'suspended') await context.resume();
 
@@ -443,8 +443,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 context.resume().catch(() => {});
             }
         };
-
-        // Step 8 (Option A): keep full instrument-factory synthesis on mobile (no degraded mobile-instrument-factory).
 
         setGlobalVoiceLimit(voiceLimitRef.current);
         masterGainNodeRef.current = context.createGain(); 
@@ -540,20 +538,25 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 setTotalBars(prev => (prev === payload.totalBars ? prev : payload.totalBars));
                 if (payload.trackName) setCurrentTrackName(prev => (prev === payload.trackName ? prev : payload.trackName));
                 if (isFinite(payload.tension)) setTension(prev => (Math.abs(prev - payload.tension) > 0.01 ? payload.tension : prev));
+                
                 let scheduleTime = nextBarTimeRef.current;
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // Анти-пауза: достаточный запас lookahead, чтобы джиттер/GC не вызывали скачок и тишину.
-                const lookahead = isMobile ? 2.2 : (isBackground ? 1.8 : 1.1);
-                const minTolerance = isMobile ? 0.6 : (isBackground ? 0.4 : 0.25);
+                // #ЗАЧЕМ: ПЛАН №1189. Усиленный lookahead для мобильных.
+                const lookahead = isMobile ? 1.8 : (isBackground ? 1.8 : 0.45);
+                const minTolerance = isMobile ? 0.4 : (isBackground ? 0.35 : 0.15);
 
-                if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
+                if (payload.barCount === 0 || scheduleTime < now + minTolerance) {
+                    scheduleTime = now + lookahead;
+                }
+                
                 collectExpiredVoices(now);
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
                 nextBarTimeRef.current = scheduleTime + payload.barDuration;
             } else if (type === 'SUITE_TRANSITION') { 
+                // #ЗАЧЕМ: Глубокая очистка памяти каждые 10 сюит.
                 const isDeep = e.data.payload?.isDeepClean;
                 stopAllSounds(); 
                 if (isDeep) globalPurge(); 
@@ -647,7 +650,6 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const toggleBroadcastCallback = useCallback(async () => {
       if (!isInitialized) { const s = await initialize(); if (!s) return; }
       if (broadcastEngineRef.current && audioContextRef.current && speakerGainNodeRef.current) {
-          const now = audioContextRef.current.currentTime;
           if (isBroadcastActive) {
               broadcastEngineRef.current.stop();
               try {
@@ -739,7 +741,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         if (workerRef.current) workerRef.current.terminate();
         globalPurge(); 
         if (audioContextRef.current) { audioContextRef.current.close().catch(() => {}); audioContextRef.current = null; }
-        backgroundMediaService.disable(); backgroundMediaService.releaseWakeLock();
+        backgroundMediaService.terminate();
     };
   }, []);
 
@@ -788,4 +790,3 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;
 };
-
