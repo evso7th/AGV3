@@ -727,7 +727,7 @@ export class CyberBluesBrain {
       [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root }],
       [{ t: 0, n: root }, { t: 4.5, n: root + 7 }, { t: 6, n: root }, { t: 9, n: root + 3 }],
       [{ t: 0, n: root + 7 }, { t: 3, n: root + 5 }, { t: 6, n: root }, { t: 9, n: root + 10 }],
-      [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 3 }, { t: 9, n: root + 4 }]
+      [{ t: 0, n: root }, { t: 4.5, n: root + 3 }, { t: 6, n: root + 3 }, { t: 9, n: root + 4 }]
     ];
     return riff[barInRiff].map(p => ({
       type: 'bass',
