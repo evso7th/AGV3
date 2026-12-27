@@ -1,7 +1,8 @@
+
 /**
- * @file AuraGroove Music Worker V9.2 — "Wakeup Resilience Edition".
- * #ЗАЧЕМ: Исправление зависания на втором треке.
- * #ЧТО: Мгновенное прерывание паузы обслуживания при получении новых настроек от UI.
+ * @file AuraGroove Music Worker V9.3 — "Global Sync Edition".
+ * #ЗАЧЕМ: Исправление залипания жанра при переходе по маршруту.
+ * #ЧТО: Автоматическое обновление настроек жанра/настроения из маршрута.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -147,6 +148,16 @@ const Scheduler = {
             GeneticMemoryDecorator.reset(); 
         }
         
+        // #ЗАЧЕМ: Синхронизация жанра из маршрута (V9.3).
+        const currentRouteItem = (settings.route && settings.activeRouteIndex !== undefined) 
+            ? settings.route[settings.activeRouteIndex] 
+            : null;
+        
+        if (currentRouteItem) {
+            if (currentRouteItem.genre !== 'random') settings.genre = currentRouteItem.genre as Genre;
+            if (currentRouteItem.mood !== 'random') settings.mood = currentRouteItem.mood as Mood;
+        }
+
         const blueprint = getBlueprint(settings.genre, settings.mood);
         const seed = settings.seed || generateTrueSeed();
         
@@ -226,31 +237,17 @@ const Scheduler = {
            delete newSettings.bpm;
        }
 
-       const seedChanged = newSettings.seed !== undefined && newSettings.seed !== this.settings.seed;
-       const filterChanged = newSettings.selectedCompositionIds !== undefined && JSON.stringify(newSettings.selectedCompositionIds) !== JSON.stringify(this.settings.selectedCompositionIds);
-       const genreOrMoodChanged = (newSettings.genre && newSettings.genre !== this.settings.genre) || (newSettings.mood && newSettings.mood !== this.settings.mood);
-       const useHeritageChanged = newSettings.useHeritage !== undefined && newSettings.useHeritage !== this.settings.useHeritage;
        const routeIndexChanged = newSettings.activeRouteIndex !== undefined && newSettings.activeRouteIndex !== this.settings.activeRouteIndex;
-       
-       const forceReset = this.awaitingDirective && (routeIndexChanged || seedChanged);
+       const seedChanged = newSettings.seed !== undefined && newSettings.seed !== this.settings.seed;
+       const genreChanged = newSettings.genre && newSettings.genre !== this.settings.genre;
+       const moodChanged = newSettings.mood && newSettings.mood !== this.settings.mood;
        
        this.settings = { ...this.settings, ...newSettings };
        
-       if (seedChanged || genreOrMoodChanged || filterChanged || useHeritageChanged || routeIndexChanged || forceReset) {
+       if (routeIndexChanged || seedChanged || genreChanged || moodChanged) {
            this.bpmLocked = false; 
-           if (filterChanged || genreOrMoodChanged || routeIndexChanged) {
-               this.filterRotationIndex = 0;
-           } else if (seedChanged) {
-               this.filterRotationIndex++;
-           }
-
-           this.initializeEngine(this.settings, seedChanged || genreOrMoodChanged || forceReset);
-           
-           // #ЗАЧЕМ: Если мы ждали команды, а она пришла извне (смена трека в UI), 
-           // нужно немедленно запустить цикл заново, не дожидаясь окончания таймаута перехода.
-           if (this.isRunning) {
-               this.nextLoop();
-           }
+           this.initializeEngine(this.settings, true);
+           if (this.isRunning) this.nextLoop();
        } else if (fractalMusicEngine) {
            fractalMusicEngine.updateConfig(this.settings);
        }
@@ -285,7 +282,6 @@ const Scheduler = {
                  this.bpmLocked = false;
                  this.awaitingDirective = true;
                  this.awaitingSince = Date.now();
-                 
                  return isDeepClean ? 11000 : 6000; 
              }
              
@@ -294,7 +290,11 @@ const Scheduler = {
              const targetWait = isDeep ? 10500 : 5500;
 
              if (elapsed > targetWait) {
-                 this.filterRotationIndex++;
+                 // Продвигаем индекс маршрута в воркере
+                 if (this.settings.route && this.settings.route.length > 1) {
+                     this.settings.activeRouteIndex = (this.settings.activeRouteIndex! + 1) % this.settings.route.length;
+                 }
+                 
                  this.settings.seed = generateTrueSeed();
                  this.initializeEngine(this.settings, true);
                  return 2000;
@@ -354,19 +354,10 @@ const Scheduler = {
                 }
             });
 
-            const currentTime = this.barCount * this.barDuration;
-            if (this.settings.textureSettings.sparkles.enabled) {
-                if (shouldAddSparkle(currentTime, this.settings.density)) {
-                     self.postMessage({ type: 'sparkles', time: 0 });
-                     lastSparkleTime = currentTime;
-                }
-            }
-
             this.barCount++;
             const stepMs = this.barDuration * 1000;
             const now = this.nowMs();
             if (this.nextTickAtMs === 0 || now - this.nextTickAtMs > stepMs * 2) {
-                // Re-anchor cleanly if tab slept or we just started
                 this.nextTickAtMs = now + stepMs;
             } else {
                 this.nextTickAtMs += stepMs;
@@ -374,7 +365,6 @@ const Scheduler = {
             return Math.max(25, Math.round(this.nextTickAtMs - now));
 
         } catch (e) {
-            console.error('[Worker Critical] tick failure:', e);
             this.barCount++;
             return 1000;
         }

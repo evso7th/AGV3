@@ -1,6 +1,7 @@
+
 /**
- * @fileOverview Music Control Hook V43.2 — "Linguistic Stability Protocol".
- * #ЗАЧЕМ: ПЛАН №1.7.23. Глобальная синхронизация языка между страницами.
+ * @fileOverview Music Control Hook V43.6 — "Total Sync & Locale Protocol".
+ * #ЗАЧЕМ: 1. Авто-локаль. 2. Исправление залипания жанра в очереди. 3. Авто-переход по маршруту.
  */
 'use client';
 
@@ -18,7 +19,7 @@ import { useFirestore } from "@/firebase/provider";
 import { TRANSLATIONS, type Language } from "@/lib/translations";
 import { saveMasterpiece } from "@/lib/firebase-service";
 import { MIXER_SETTINGS } from "@/lib/mixer-settings";
-import { V2_PRESETS, V1_TO_V2_PRESET_MAP, BASS_PRESET_MAP, UNIFIED_V2_REGISTRY } from '@/lib/presets-v2';
+import { V2_PRESETS, V1_TO_V2_PRESET_MAP } from '@/lib/presets-v2';
 import { BASS_PRESETS } from '@/lib/bass-presets';
 
 const SAVED_JOURNEYS_KEY = 'AuraGroove_SavedJourneys';
@@ -38,7 +39,7 @@ export const useAuraGroove = () => {
     setIsPlaying, updateSettings, refreshCloudAxioms, syncDna: engineSyncDna, setVolume, setInstrument, stopAllSounds,
     setTextureSettings: setEngineTextureSettings, toggleBroadcast, startRecording, stopRecording, triggerVinyl,
     setEQGain, setCalibrationGain, calibrationGains, voiceLimit, setVoiceLimit, currentBar, totalBars, currentTrackName,
-    tension, resetWorker
+    tension, resetWorker, getWorker
   } = useAudioEngine(); 
   
   const { toast } = useToast();
@@ -60,10 +61,10 @@ export const useAuraGroove = () => {
   const [bpm, setBpm] = useState(75);
   const [score, setScore] = useState<ScoreName>('neuro_f_matrix');
   const [genre, setGenreState] = useState<Genre>('ambient');
+  const [mood, setMoodState] = useState<Mood>('melancholic');
   const [density, setDensity] = useState(0.5);
   const [composerControlsInstruments, setComposerControlsInstruments] = useState(true);
   const [useHeritage, setUseHeritage] = useState(true); 
-  const [mood, setMoodState] = useState<Mood>('melancholic');
   const [introBars, setIntroBars] = useState(8); 
   const [currentSeed, setCurrentSeed] = useState<number>(0);
   const [timerSettings, setTimerSettings] = useState<TimerSettings>({ duration: 0, timeLeft: 0, isActive: false });
@@ -75,7 +76,6 @@ export const useAuraGroove = () => {
   const [activeRouteItemId, setActiveRouteItemId] = useState<string | null>(null);
   const [isShuffle, setShuffle] = useState(false);
   const [isRepeat, setRepeat] = useState(true);
-  const [showAdvancedUI, setShowAdvancedUI] = useState(false);
   const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>([]);
   
   const [eqPresets, setEqPresets] = useState<PresetItem[]>([]);
@@ -84,23 +84,13 @@ export const useAuraGroove = () => {
   const [activeMixerPresetId, setActiveMixerPresetId] = useState<string | null>(null);
   const [isAlbumMode, setIsAlbumMode] = useState(false);
 
-  // #ЗАЧЕМ: ПЛАН №1.7.23. Умная инициализация языка.
+  // #ЗАЧЕМ: Авто-определение локали (V43.6).
   const [language, setLanguage] = useState<Language>(() => {
       if (typeof window === 'undefined') return 'en';
       const saved = localStorage.getItem(LANG_KEY);
       if (saved === 'ru' || saved === 'en') return saved as Language;
-      return navigator.language.startsWith('ru') ? 'ru' : 'en';
+      return navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en';
   });
-
-  // #ЗАЧЕМ: ПЛАН №1.7.23. Протокол синхронизации языка.
-  useEffect(() => {
-    const handleLangSync = () => {
-        const updated = localStorage.getItem(LANG_KEY) as Language;
-        if (updated && updated !== language) setLanguage(updated);
-    };
-    window.addEventListener('AG_LANG_CHANGE', handleLangSync);
-    return () => window.removeEventListener('AG_LANG_CHANGE', handleLangSync);
-  }, [language]);
 
   const activeRouteIndex = useMemo(() => {
       return route.findIndex(it => it.id === activeRouteItemId);
@@ -111,6 +101,44 @@ export const useAuraGroove = () => {
     if (!entry) return String(key);
     return entry[language] || String(key);
   }, [language]);
+
+  // #ЗАЧЕМ: ПЛАН №1189. Автоматическое продвижение по очереди + синхронизация стейта.
+  useEffect(() => {
+    const handleTransition = () => {
+        if (!isPlaying || route.length === 0) return;
+        
+        setRoute(prev => {
+            const currentIndex = prev.findIndex(it => it.id === activeRouteItemId);
+            let nextIndex = currentIndex + 1;
+            
+            if (nextIndex >= prev.length) {
+                if (isRepeat) nextIndex = 0;
+                else {
+                    setIsPlaying(false);
+                    return prev;
+                }
+            }
+            
+            const nextItem = prev[nextIndex];
+            setActiveRouteItemId(nextItem.id);
+            
+            // #КРИТИЧНО: Обновляем локальный стейт, чтобы UI не врал и не перезаписывал воркер
+            if (nextItem.genre !== 'random') setGenreState(nextItem.genre as Genre);
+            if (nextItem.mood !== 'random') setMoodState(nextItem.mood as Mood);
+            
+            updateSettings({
+                genre: nextItem.genre as Genre,
+                mood: nextItem.mood as Mood,
+                activeRouteIndex: nextIndex
+            });
+
+            return prev;
+        });
+    };
+
+    window.addEventListener('AG_SUITE_TRANSITION', handleTransition);
+    return () => window.removeEventListener('AG_SUITE_TRANSITION', handleTransition);
+  }, [isPlaying, route, activeRouteItemId, isRepeat, setIsPlaying, updateSettings]);
 
   const handleVolumeChange = useCallback((part: any, value: number) => {
     setVolume(part, value);
@@ -125,20 +153,13 @@ export const useAuraGroove = () => {
 
   const handleToggleLayer = useCallback((part: string) => {
     if (part === 'master') {
-        const nextVal = calibrationGains.master === 0 ? MIXER_SETTINGS.samplerDefaults.master : 0;
+        const nextVal = (calibrationGains?.master || 0) === 0 ? MIXER_SETTINGS.samplerDefaults.master : 0;
         setCalibrationGain('master', nextVal);
     } else if (part === 'drums') {
         setDrumSettings(prev => {
             const nextEnabled = !prev.enabled;
             setVolume('drums', nextEnabled ? prev.volume : 0);
             return { ...prev, enabled: nextEnabled };
-        });
-    } else if (part === 'sparkles' || part === 'sfx') {
-        setTextureSettings(prev => {
-            const p = part as 'sparkles' | 'sfx';
-            const nextEnabled = !prev[p].enabled;
-            setVolume(part, nextEnabled ? prev[p].volume : 0);
-            return { ...prev, [p]: { ...prev[p], enabled: nextEnabled } };
         });
     } else {
         setInstrumentSettings(prev => {
@@ -149,7 +170,7 @@ export const useAuraGroove = () => {
             return { ...prev, [p]: { ...prev[p], enabled: nextEnabled } };
         });
     }
-  }, [calibrationGains.master, setCalibrationGain, setVolume]);
+  }, [calibrationGains?.master, setCalibrationGain, setVolume]);
 
   const handleEqChange = useCallback((idx: number, val: number) => {
     setEqSettings(prev => {
@@ -170,140 +191,6 @@ export const useAuraGroove = () => {
       router.push('/');
   }, [router, stopAllSounds]);
 
-  const factoryMixerPresets = useMemo((): PresetItem[] => {
-      return Object.entries(MIXER_SETTINGS.genreBalance).map(([g, mix]) => ({
-          id: `factory-${g}`,
-          name: `FACTORY: ${g.toUpperCase()}`,
-          values: {
-              master: MIXER_SETTINGS.samplerDefaults.master,
-              ...mix
-          },
-          genre: g,
-          isFactory: true
-      }));
-  }, []);
-
-  const mixerPresets = useMemo(() => {
-      return [...factoryMixerPresets, ...userMixerPresets];
-  }, [factoryMixerPresets, userMixerPresets]);
-
-  const loadMixerPreset = useCallback((id: string) => {
-    const target = mixerPresets.find(p => p.id === id);
-    if (target && target.values) {
-        const v = target.values;
-        if (v.master !== undefined) handleVolumeChange('master', v.master);
-        if (v.bass !== undefined) handleVolumeChange('bass', v.bass);
-        if (v.melody !== undefined) handleVolumeChange('melody', v.melody);
-        if (v.accompaniment !== undefined) handleVolumeChange('accompaniment', v.accompaniment);
-        if (v.pianoAccompaniment !== undefined) handleVolumeChange('pianoAccompaniment', v.pianoAccompaniment);
-        if (v.harmony !== undefined) handleVolumeChange('harmony', v.harmony);
-        if (v.sparkles !== undefined) handleVolumeChange('sparkles', v.sparkles);
-        if (v.sfx !== undefined) handleVolumeChange('sfx', v.sfx);
-        if (v.drums !== undefined) handleVolumeChange('drums', v.drums);
-        setActiveMixerPresetId(id);
-        localStorage.setItem(ACTIVE_MIXER_ID_KEY, id);
-    }
-  }, [mixerPresets, handleVolumeChange]);
-
-  const loadEqPreset = useCallback((id: string) => {
-    const target = eqPresets.find(p => p.id === id);
-    if (target && Array.isArray(target.values)) {
-        target.values.forEach((val: number, idx: number) => {
-            handleEqChange(idx, val);
-        });
-        setActiveEqPresetId(id);
-        localStorage.setItem(ACTIVE_EQ_ID_KEY, id);
-    }
-  }, [eqPresets, handleEqChange]);
-
-  const saveEqPreset = useCallback((name: string) => {
-    const id = `eq-${Date.now()}`;
-    const newPreset: PresetItem = { id, name, values: [...eqSettings] };
-    setEqPresets(prev => {
-        const next = [newPreset, ...prev];
-        localStorage.setItem(EQ_PRESETS_KEY, JSON.stringify(next));
-        return next;
-    });
-    setActiveEqPresetId(id);
-    localStorage.setItem(ACTIVE_EQ_ID_KEY, id);
-  }, [eqSettings]);
-
-  const updateActiveEqPreset = useCallback(() => {
-    if (!activeEqPresetId) return;
-    setEqPresets(prev => {
-        const next = prev.map(p => p.id === activeEqPresetId ? { ...p, values: [...eqSettings] } : p);
-        localStorage.setItem(EQ_PRESETS_KEY, JSON.stringify(next));
-        return next;
-    });
-  }, [activeEqPresetId, eqSettings]);
-
-  const deleteEqPreset = useCallback((id: string) => {
-    setEqPresets(prev => {
-        const next = prev.filter(p => p.id !== id);
-        localStorage.setItem(EQ_PRESETS_KEY, JSON.stringify(next));
-        return next;
-    });
-    if (activeEqPresetId === id) {
-        setActiveEqPresetId(null);
-        localStorage.removeItem(ACTIVE_EQ_ID_KEY);
-    }
-  }, [activeEqPresetId]);
-
-  const saveMixerPreset = useCallback((name: string) => {
-    const id = `mixer-${Date.now()}`;
-    const values = {
-        master: calibrationGains.master,
-        bass: instrumentSettings.bass.volume,
-        melody: instrumentSettings.melody.volume,
-        accompaniment: instrumentSettings.accompaniment.volume,
-        pianoAccompaniment: instrumentSettings.pianoAccompaniment.volume,
-        harmony: instrumentSettings.harmony.volume,
-        sparkles: textureSettings.sparkles.volume,
-        sfx: textureSettings.sfx.volume,
-        drums: drumSettings.volume
-    };
-    const newPreset: PresetItem = { id, name, values };
-    setUserMixerPresets(prev => {
-        const next = [newPreset, ...prev];
-        localStorage.setItem(MIXER_PRESETS_KEY, JSON.stringify(next));
-        return next;
-    });
-    setActiveMixerPresetId(id);
-    localStorage.setItem(ACTIVE_MIXER_ID_KEY, id);
-  }, [calibrationGains, instrumentSettings, textureSettings, drumSettings]);
-
-  const updateActiveMixerPreset = useCallback(() => {
-    if (!activeMixerPresetId || activeMixerPresetId.startsWith('factory-')) return;
-    const values = {
-        master: calibrationGains.master,
-        bass: instrumentSettings.bass.volume,
-        melody: instrumentSettings.melody.volume,
-        accompaniment: instrumentSettings.accompaniment.volume,
-        pianoAccompaniment: instrumentSettings.pianoAccompaniment.volume,
-        harmony: instrumentSettings.harmony.volume,
-        sparkles: textureSettings.sparkles.volume,
-        sfx: textureSettings.sfx.volume,
-        drums: drumSettings.volume
-    };
-    setUserMixerPresets(prev => {
-        const next = prev.map(p => p.id === activeMixerPresetId ? { ...p, values } : p);
-        localStorage.setItem(MIXER_PRESETS_KEY, JSON.stringify(next));
-        return next;
-    });
-  }, [activeMixerPresetId, calibrationGains, instrumentSettings, textureSettings, drumSettings]);
-
-  const deleteMixerPreset = useCallback((id: string) => {
-    setUserMixerPresets(prev => {
-        const next = prev.filter(p => p.id !== id);
-        localStorage.setItem(MIXER_PRESETS_KEY, JSON.stringify(next));
-        return next;
-    });
-    if (activeMixerPresetId === id) {
-        setActiveMixerPresetId(null);
-        localStorage.removeItem(ACTIVE_MIXER_ID_KEY);
-    }
-  }, [activeMixerPresetId]);
-
   const handlePlayPause = useCallback(async () => { 
     if (!isInitialized) {
         let targetG = genre;
@@ -316,7 +203,7 @@ export const useAuraGroove = () => {
             targetIdx = foundIdx >= 0 ? foundIdx : 0;
             if (active.genre && active.genre !== 'random') targetG = active.genre as Genre;
             if (active.mood && active.mood !== 'random') targetM = active.mood as Mood;
-            if (!activeRouteItemId) setActiveRouteItemId(active.id);
+            setActiveRouteItemId(active.id);
             setGenreState(targetG);
             setMoodState(targetM);
         }
@@ -324,39 +211,18 @@ export const useAuraGroove = () => {
         updateSettings({
             bpm, score, genre: targetG, mood: targetM, instrumentSettings,
             drumSettings: { ...drumSettings, enabled: drumSettings.pattern !== 'none' && drumSettings.enabled },
-            textureSettings: {
-                sparkles: { enabled: textureSettings.sparkles.enabled, volume: textureSettings.sparkles.volume },
-                sfx: { enabled: textureSettings.sfx.enabled, volume: textureSettings.sfx.volume },
-            },
-            density, composerControlsInstruments, useHeritage, introBars,
+            textureSettings, density, composerControlsInstruments, useHeritage, introBars,
             selectedCompositionIds, seed: currentSeed || Date.now(),
             route, activeRouteIndex: targetIdx
         });
 
         const success = await initialize();
-        if (success) {
-            const mixId = `factory-${targetG}`;
-            const targetMix = mixerPresets.find(p => p.id === mixId);
-            if (targetMix) {
-                const v = targetMix.values;
-                if (v.master !== undefined) setCalibrationGain('master', v.master);
-                if (v.bass !== undefined) setVolume('bass', v.bass);
-                if (v.melody !== undefined) setVolume('melody', v.melody);
-                if (v.accompaniment !== undefined) setVolume('accompaniment', v.accompaniment);
-                if (v.pianoAccompaniment !== undefined) setVolume('pianoAccompaniment', v.pianoAccompaniment);
-                if (v.harmony !== undefined) setVolume('harmony', v.harmony);
-                if (v.sparkles !== undefined) setVolume('sparkles', v.sparkles);
-                if (v.sfx !== undefined) setVolume('sfx', v.sfx);
-                if (v.drums !== undefined) setVolume('drums', v.drums);
-            }
-            setIsPlaying(true);
-        }
+        if (success) setIsPlaying(true);
     } else { 
         setIsPlaying(!isPlaying); 
     }
-  }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, genre, mood, bpm, score, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, introBars, selectedCompositionIds, currentSeed, updateSettings, mixerPresets, setCalibrationGain, setVolume]);
+  }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, genre, mood, bpm, score, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, introBars, selectedCompositionIds, currentSeed, updateSettings]);
 
-  // #ЗАЧЕМ: ПЛАН №1.7.23. Переключение с системным оповещением.
   const toggleLanguage = useCallback(() => {
       const next = language === 'ru' ? 'en' : 'ru';
       setLanguage(next);
@@ -364,6 +230,7 @@ export const useAuraGroove = () => {
       window.dispatchEvent(new CustomEvent('AG_LANG_CHANGE'));
   }, [language]);
 
+  // --- HYDRATION ---
   useEffect(() => {
     if (typeof window === 'undefined') return;
     
@@ -386,14 +253,113 @@ export const useAuraGroove = () => {
     
     const savedEqs = localStorage.getItem(EQ_PRESETS_KEY);
     if (savedEqs) { try { setEqPresets(JSON.parse(savedEqs)); } catch(e) {} }
-    
-    const activeMixerId = localStorage.getItem(ACTIVE_MIXER_ID_KEY);
-    if (activeMixerId) setActiveMixerPresetId(activeMixerId);
-    
-    const activeEqId = localStorage.getItem(ACTIVE_EQ_ID_KEY);
-    if (activeEqId) setActiveEqPresetId(activeEqId);
-
   }, []);
+
+  // --- PRESET ACTIONS ---
+  const saveMixerPreset = (name: string) => {
+      const id = `mixer-${Date.now()}`;
+      const values = {
+          master: calibrationGains.master,
+          bass: instrumentSettings.bass.volume,
+          melody: instrumentSettings.melody.volume,
+          accompaniment: instrumentSettings.accompaniment.volume,
+          pianoAccompaniment: instrumentSettings.pianoAccompaniment.volume,
+          harmony: instrumentSettings.harmony.volume,
+          sparkles: textureSettings.sparkles.volume,
+          sfx: textureSettings.sfx.volume,
+          drums: drumSettings.volume
+      };
+      const next = [{ id, name, values }, ...userMixerPresets];
+      setUserMixerPresets(next);
+      localStorage.setItem(MIXER_PRESETS_KEY, JSON.stringify(next));
+      setActiveMixerPresetId(id);
+      toast({ title: t('toast_masterpiece_saved') });
+  };
+
+  const updateActiveMixerPreset = () => {
+    if (!activeMixerPresetId || activeMixerPresetId.startsWith('factory-')) return;
+    const values = {
+        master: calibrationGains.master,
+        bass: instrumentSettings.bass.volume,
+        melody: instrumentSettings.melody.volume,
+        accompaniment: instrumentSettings.accompaniment.volume,
+        pianoAccompaniment: instrumentSettings.pianoAccompaniment.volume,
+        harmony: instrumentSettings.harmony.volume,
+        sparkles: textureSettings.sparkles.volume,
+        sfx: textureSettings.sfx.volume,
+        drums: drumSettings.volume
+    };
+    const next = userMixerPresets.map(p => p.id === activeMixerPresetId ? { ...p, values } : p);
+    setUserMixerPresets(next);
+    localStorage.setItem(MIXER_PRESETS_KEY, JSON.stringify(next));
+    toast({ title: "Mixer Preset Updated" });
+  };
+
+  const deleteMixerPreset = (id: string) => {
+    const next = userMixerPresets.filter(p => p.id !== id);
+    setUserMixerPresets(next);
+    localStorage.setItem(MIXER_PRESETS_KEY, JSON.stringify(next));
+    if (activeMixerPresetId === id) setActiveMixerPresetId(null);
+  };
+
+  const saveEqPreset = (name: string) => {
+      const id = `eq-${Date.now()}`;
+      const next = [{ id, name, values: [...eqSettings] }, ...eqPresets];
+      setEqPresets(next);
+      localStorage.setItem(EQ_PRESETS_KEY, JSON.stringify(next));
+      setActiveEqPresetId(id);
+  };
+
+  const updateActiveEqPreset = () => {
+    if (!activeEqPresetId) return;
+    const next = eqPresets.map(p => p.id === activeEqPresetId ? { ...p, values: [...eqSettings] } : p);
+    setEqPresets(next);
+    localStorage.setItem(EQ_PRESETS_KEY, JSON.stringify(next));
+  };
+
+  const loadEqPreset = (id: string) => {
+      const target = eqPresets.find(p => p.id === id);
+      if (target) {
+          target.values.forEach((val: number, i: number) => handleEqChange(i, val));
+          setActiveEqPresetId(id);
+      }
+  };
+
+  const deleteEqPreset = (id: string) => {
+      const next = eqPresets.filter(p => p.id !== id);
+      setEqPresets(next);
+      localStorage.setItem(EQ_PRESETS_KEY, JSON.stringify(next));
+      if (activeEqPresetId === id) setActiveEqPresetId(null);
+  };
+
+  const factoryMixerPresets = useMemo((): PresetItem[] => {
+      return Object.entries(MIXER_SETTINGS.genreBalance).map(([g, mix]) => ({
+          id: `factory-${g}`,
+          name: `FACTORY: ${g.toUpperCase()}`,
+          values: { master: MIXER_SETTINGS.samplerDefaults.master, ...mix },
+          genre: g,
+          isFactory: true
+      }));
+  }, []);
+
+  const mixerPresets = useMemo(() => [...factoryMixerPresets, ...userMixerPresets], [factoryMixerPresets, userMixerPresets]);
+
+  const loadMixerPreset = useCallback((id: string) => {
+    const target = mixerPresets.find(p => p.id === id);
+    if (target && target.values) {
+        const v = target.values;
+        if (v.master !== undefined) handleVolumeChange('master', v.master);
+        if (v.bass !== undefined) handleVolumeChange('bass', v.bass);
+        if (v.melody !== undefined) handleVolumeChange('melody', v.melody);
+        if (v.accompaniment !== undefined) handleVolumeChange('accompaniment', v.accompaniment);
+        if (v.pianoAccompaniment !== undefined) handleVolumeChange('pianoAccompaniment', v.pianoAccompaniment);
+        if (v.harmony !== undefined) handleVolumeChange('harmony', v.harmony);
+        if (v.sparkles !== undefined) handleVolumeChange('sparkles', v.sparkles);
+        if (v.sfx !== undefined) handleVolumeChange('sfx', v.sfx);
+        if (v.drums !== undefined) handleVolumeChange('drums', v.drums);
+        setActiveMixerPresetId(id);
+    }
+  }, [mixerPresets, handleVolumeChange]);
 
   return useMemo(() => ({
     isInitializing, isPlaying, isRegenerating, isRecording, isAlbumMode, isBroadcastActive, isWarmingUp: false, warmUpTimeLeft: 0,
@@ -412,14 +378,14 @@ export const useAuraGroove = () => {
     handleToggleLayer,
     drumSettings, setDrumSettings, instrumentSettings, 
     setInstrumentSettings: (part: any, name: any) => { setInstrumentSettings(prev => ({ ...prev, [part]: { ...prev[part as keyof typeof prev], name } })); setInstrument(part as any, name as any); },
-    handleBassTechniqueChange: () => {}, handleVolumeChange,
+    handleVolumeChange,
     textureSettings, handleTextureEnabledChange: (part: any, enabled: boolean) => setTextureSettings(prev => ({ ...prev, [part]: { ...prev[part as keyof typeof prev], enabled }})),
     bpm, handleBpmChange: setBpm, score, handleScoreChange: setScore, density, setDensity,
     composerControlsInstruments, setComposerControlsInstruments,
     useHeritage, setUseHeritage,
     setIsPlaying, stopAllSounds, handleGoHome, handleExit,
-    isEqModalOpen: false, setIsEqModalOpen: () => {}, eqSettings, handleEqChange,
-    isCalibrationModalOpen: false, setIsCalibrationModalOpen: () => {}, calibrationGains, handleCalibrationChange: setCalibrationGain,
+    eqSettings, handleEqChange,
+    calibrationGains, handleCalibrationChange: setCalibrationGain,
     timerSettings, handleTimerDurationChange: (m: number) => setTimerSettings(p => ({ ...p, duration: m*60, timeLeft: m*60 })),
     handleToggleTimer: () => setTimerSettings(p => ({ ...p, isActive: !p.isActive, timeLeft: p.duration })),
     mood, setMood: setMoodState, genre, setGenre: setGenreState, introBars, setIntroBars,
@@ -427,20 +393,20 @@ export const useAuraGroove = () => {
     route, addToRoute: (g: any, m: any) => { const id = `route-${Date.now()}`; setRoute(prev => { const n = [...prev, { id, genre: g, mood: m, status: 'pending' as const }]; localStorage.setItem(CURRENT_ROUTE_KEY, JSON.stringify(n)); if (n.length === 1) setActiveRouteItemId(id); return n; }); },
     removeFromRoute: (id: string) => setRoute(prev => { const n = prev.filter(it => it.id !== id); localStorage.setItem(CURRENT_ROUTE_KEY, JSON.stringify(n)); return n; }),
     clearRoute: () => { stopAllSounds(); setRoute([]); localStorage.removeItem(CURRENT_ROUTE_KEY); setActiveRouteItemId(null); toast({ title: t('toast_queue_cleared') }); },
-    selectRouteItem: (id: string) => { const item = route.find(it => it.id === id); if (item) { setActiveRouteItemId(id); setCurrentSeed(Date.now()); } },
-    refreshRoute: () => { stopAllSounds(); if (route.length > 0) { const f = route[0]; setGenreState(f.genre as Genre); setMoodState(f.mood as Mood); setActiveRouteItemId(f.id); } setCurrentSeed(Date.now()); resetWorker(); toast({ title: t('toast_queue_refreshed'), description: t('toast_queue_refreshed_desc') }); },
-    moveRouteItem: () => {}, reorderRoute: (a: any, o: any) => setRoute(p => { const n = arrayMove(p, p.findIndex(i => i.id === a), p.findIndex(i => i.id === o)); localStorage.setItem(CURRENT_ROUTE_KEY, JSON.stringify(n)); return n; }),
+    selectRouteItem: (id: string) => { const item = route.find(it => it.id === id); if (item) { setActiveRouteItemId(id); setGenreState(item.genre as Genre); setMoodState(item.mood as Mood); updateSettings({ genre: item.genre as Genre, mood: item.mood as Mood }); } },
+    refreshRoute: () => { stopAllSounds(); if (route.length > 0) { const f = route[0]; setGenreState(f.genre as Genre); setMoodState(f.mood as Mood); setActiveRouteItemId(f.id); } setCurrentSeed(Date.now()); resetWorker(); toast({ title: t('toast_queue_refreshed') }); },
+    reorderRoute: (a: any, o: any) => setRoute(p => { const n = arrayMove(p, p.findIndex(i => i.id === a), p.findIndex(i => i.id === o)); localStorage.setItem(CURRENT_ROUTE_KEY, JSON.stringify(n)); return n; }),
     saveRoute: (name: string) => { const n = { id: `r-${Date.now()}`, userId: 'l', name, items: route.map(i => ({ genre: i.genre, mood: i.mood })), createdAt: new Date().toISOString() }; const u = [n, ...savedRoutes]; setSavedRoutes(u); localStorage.setItem(SAVED_JOURNEYS_KEY, JSON.stringify(u)); },
-    loadRoute: (s: any) => { const n: RouteItem[] = s.items.map((it: any, idx: number) => ({ id: `route-${Date.now()}-${idx}`, genre: it.genre, mood: it.mood, status: 'pending' })); setRoute(n); localStorage.setItem(CURRENT_ROUTE_KEY, JSON.stringify(n)); if (n.length > 0) setActiveRouteItemId(n[0].id); toast({ title: t('toast_journey_loaded') }); },
+    loadRoute: (s: any) => { const n: RouteItem[] = s.items.map((it: any, idx: number) => ({ id: `route-${Date.now()}-${idx}`, genre: it.genre, mood: it.mood, status: 'pending' })); setRoute(n); localStorage.setItem(CURRENT_ROUTE_KEY, JSON.stringify(n)); if (n.length > 0) { const f = n[0]; setActiveRouteItemId(f.id); setGenreState(f.genre as Genre); setMoodState(f.mood as Mood); } toast({ title: t('toast_journey_loaded') }); },
     deleteSavedRoute: (id: string) => { const u = savedRoutes.filter(r => r.id !== id); setSavedRoutes(u); localStorage.setItem(SAVED_JOURNEYS_KEY, JSON.stringify(u)); },
-    savedRoutes, isShuffle, setShuffle, isRepeat, setRepeat, activeRouteIndex, showAdvancedUI, setShowAdvancedUI,
+    savedRoutes, isShuffle, setShuffle, isRepeat, setRepeat, activeRouteIndex,
     currentBar, totalBars, currentTrackName, tension,
     eqPresets, activeEqPresetId, saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, 
     setEqPresetGenre: (id: string, g: string) => { setEqPresets(prev => prev.map(p => p.id === id ? { ...p, genre: g } : p)); },
     mixerPresets, activeMixerPresetId, saveMixerPreset, updateActiveMixerPreset, loadMixerPreset, deleteMixerPreset, 
     setMixerPresetGenre: (id: string, g: string) => { setUserMixerPresets(prev => prev.map(p => p.id === id ? { ...p, genre: g } : p)); },
-    resetMixerToSystem: () => { stopAllSounds(); setActiveMixerPresetId(null); localStorage.removeItem(ACTIVE_MIXER_ID_KEY); },
-    useMelodyV2: true, toggleMelodyEngine: () => {}, language, toggleLanguage, t
+    resetMixerToSystem: () => { stopAllSounds(); setActiveMixerPresetId(null); },
+    language, toggleLanguage, t
   }), [
       isInitializing, isPlaying, isRegenerating, isRecording, isAlbumMode, isBroadcastActive, availableCompositions, selectedCompositionIds, refreshCloudAxioms, engineSyncDna,
       handlePlayPause, isInitialized, db, currentSeed, mood, genre, density, bpm, instrumentSettings,

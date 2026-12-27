@@ -1,6 +1,7 @@
+
 /**
- * @fileOverview Universal Music Theory Utilities V9.0 — "Heritage Prefix Fix".
- * #ЗАЧЕМ: ПЛАН №5.1. Исправление префикса для Cyber Blues (sb_ вместо fo_).
+ * @fileOverview Universal Music Theory Utilities V9.1 — "Case-Insensitive Heritage".
+ * #ЗАЧЕМ: Улучшение сопоставления сиблингов Наследия.
  */
 
 import type { 
@@ -124,7 +125,6 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return 'bass_blues';
         }
 
-        // #ЗАЧЕМ: ПЛАН №5.1. Корректный префикс для Cyber Blues.
         const prefix = (genre === 'foundry') ? 'fo' : (genre === 'cyber_blues' ? 'sb_' : '');
         
         if (clean === 'dynamicorgan') {
@@ -189,22 +189,19 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
     }
 }
 
+/** 
+ * #ЗАЧЕМ: Нормализация с сохранением структуры.
+ */
 export function normalizeStr(s: any): string {
-    return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return String(s || '').toLowerCase().trim().replace(/[\s\-_]+/g, '_');
 }
 
 export function keyToMidiRoot(key: string | null | undefined): number | null {
     if (!key) return null;
-    const noteMap: Record<string, number> = { 'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'GB':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11 };
+    const noteMap: Record<string, number> = { 'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'GB':6,'G':7,'G#':8,'AB':8,'A':9,'A#':10,'Bb':10,'B':11 };
     const rootName = key.match(/^[A-G][#b]?/)?.[0] || 'C';
     const offset = noteMap[rootName] || 0;
     return 48 + offset;
-}
-
-export function getWalkingDegree(epoch: number, seed: number): number {
-    const steps = [0, 7, 9, 12, 7, 0, 14, 0]; 
-    const idx = calculateMusiNum(epoch, 3, seed, steps.length);
-    return steps[idx];
 }
 
 export function safeSemitoneToDegree(s: number): string {
@@ -282,14 +279,6 @@ export function repairLegacyPhrase(compact: number[]): number[] {
         repaired.push(t, d, degIdx, techIdx);
     }
     return repaired;
-}
-
-export function normalizePhraseGroup(phrases: any[][]): void {
-    let minT = Infinity;
-    phrases.forEach(p => p.forEach(n => { if (n.t < minT) minT = n.t; }));
-    if (minT !== Infinity && minT > 0) {
-        phrases.forEach(p => p.forEach(n => { n.t -= minT; }));
-    }
 }
 
 export function calculateMusiNum(step: number, base: number = 2, start: number = 0, modulo: number = 8): number {
