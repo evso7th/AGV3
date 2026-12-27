@@ -1,6 +1,6 @@
 /**
- * @fileOverview Music Control Hook V43.1 — "Layer Control Restoration".
- * #ЗАЧЕМ: Устранение ReferenceError: handleToggleLayer и фиксация стабильного состояния V5.
+ * @fileOverview Music Control Hook V43.2 — "Linguistic Stability Protocol".
+ * #ЗАЧЕМ: ПЛАН №1.7.23. Глобальная синхронизация языка между страницами.
  */
 'use client';
 
@@ -83,7 +83,24 @@ export const useAuraGroove = () => {
   const [userMixerPresets, setUserMixerPresets] = useState<PresetItem[]>([]);
   const [activeMixerPresetId, setActiveMixerPresetId] = useState<string | null>(null);
   const [isAlbumMode, setIsAlbumMode] = useState(false);
-  const [language, setLanguage] = useState<Language>('en');
+
+  // #ЗАЧЕМ: ПЛАН №1.7.23. Умная инициализация языка.
+  const [language, setLanguage] = useState<Language>(() => {
+      if (typeof window === 'undefined') return 'en';
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === 'ru' || saved === 'en') return saved as Language;
+      return navigator.language.startsWith('ru') ? 'ru' : 'en';
+  });
+
+  // #ЗАЧЕМ: ПЛАН №1.7.23. Протокол синхронизации языка.
+  useEffect(() => {
+    const handleLangSync = () => {
+        const updated = localStorage.getItem(LANG_KEY) as Language;
+        if (updated && updated !== language) setLanguage(updated);
+    };
+    window.addEventListener('AG_LANG_CHANGE', handleLangSync);
+    return () => window.removeEventListener('AG_LANG_CHANGE', handleLangSync);
+  }, [language]);
 
   const activeRouteIndex = useMemo(() => {
       return route.findIndex(it => it.id === activeRouteItemId);
@@ -339,10 +356,12 @@ export const useAuraGroove = () => {
     }
   }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, genre, mood, bpm, score, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, introBars, selectedCompositionIds, currentSeed, updateSettings, mixerPresets, setCalibrationGain, setVolume]);
 
+  // #ЗАЧЕМ: ПЛАН №1.7.23. Переключение с системным оповещением.
   const toggleLanguage = useCallback(() => {
       const next = language === 'ru' ? 'en' : 'ru';
       setLanguage(next);
       localStorage.setItem(LANG_KEY, next);
+      window.dispatchEvent(new CustomEvent('AG_LANG_CHANGE'));
   }, [language]);
 
   useEffect(() => {
@@ -361,9 +380,6 @@ export const useAuraGroove = () => {
             if (parsed.length > 0) setActiveRouteItemId(parsed[0].id);
         } catch (e) {} 
     }
-
-    const savedLang = localStorage.getItem(LANG_KEY) as Language;
-    if (savedLang) setLanguage(savedLang);
 
     const savedMixes = localStorage.getItem(MIXER_PRESETS_KEY);
     if (savedMixes) { try { setUserMixerPresets(JSON.parse(savedMixes)); } catch(e) {} }

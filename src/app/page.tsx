@@ -1,6 +1,6 @@
 /**
- * @fileOverview Welcome Page V1.7.20 — "Golden Standard".
- * #ЗАЧЕМ: ПЛАН — Фиксация финальной версии 1.7.20.
+ * @fileOverview Welcome Page V1.7.23 — "Language Synced Edition".
+ * #ЗАЧЕМ: Добавлена кнопка языка для мгновенной настройки при входе.
  */
 'use client';
 
@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from "next/navigation";
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Play } from 'lucide-react';
+import { Play, Globe } from 'lucide-react';
 import Image from 'next/image';
 import { useAuraGroove } from '@/hooks/use-aura-groove';
 import { useFirestore } from '@/firebase';
@@ -19,7 +19,7 @@ export default function Home() {
   const router = useRouter();
   const db = useFirestore();
   const [isClient, setIsClient] = useState(false);
-  const { t } = useAuraGroove();
+  const { t, language, toggleLanguage } = useAuraGroove();
 
   useEffect(() => {
     setIsClient(true);
@@ -47,6 +47,19 @@ export default function Home() {
 
       <Card className="w-full max-w-sm shadow-2xl text-center border-primary/10 bg-card/80 backdrop-blur-sm relative z-10 overflow-hidden min-h-[500px] flex flex-col justify-center">
         
+        {/* Language Toggle - Absolute Top Left */}
+        <div className="absolute top-4 left-4 z-50">
+            <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={toggleLanguage}
+                className="h-8 px-2 gap-2 text-[10px] font-black uppercase tracking-tighter hover:bg-primary/10"
+            >
+                <Globe className="h-3.5 w-3.5" />
+                {language === 'ru' ? '🇷🇺 RU' : '🇺🇸 EN'}
+            </Button>
+        </div>
+
         {/* Internal Orbital Animation Layer - Bottom-most */}
         <div className="absolute inset-0 z-0 opacity-80 pointer-events-none flex items-center justify-center">
           <OrbitalAnimation 
@@ -77,7 +90,7 @@ export default function Home() {
             <CardDescription className="text-sm leading-relaxed pt-2">
               <span className="text-white">{t('welcome_desc_main')}</span><br />
               <span className="text-primary font-bold bg-transparent">{t('welcome_desc_orchestra')}</span><br />
-              <span className="text-white opacity-60 text-[10px]">v 1.7.20 CC BY 4.0</span>
+              <span className="text-white opacity-60 text-[10px]">v 1.7.23 CC BY 4.0</span>
             </CardDescription>
           </div>
         </CardHeader>

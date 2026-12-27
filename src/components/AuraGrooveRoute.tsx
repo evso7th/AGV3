@@ -1,6 +1,6 @@
 /**
- * @fileOverview UI AuraGroove V17.8 — "Mobile Stability & Orientation Lock".
- * #ЗАЧЕМ: Блокировка ориентации и оптимизация рендеринга.
+ * @fileOverview UI AuraGroove V17.9 — "Linguistic Flag Edition".
+ * #ЗАЧЕМ: Добавлены визуальные индикаторы флагов для выбора языка.
  */
 'use client';
 
@@ -11,7 +11,7 @@ import {
     Home, RefreshCw, SlidersHorizontal, ArrowUp, ArrowDown, Mic2,
     Save, FolderOpen, Trash2, Check, Navigation, Sliders, Cog,
     GripVertical, Zap, Dna, SaveAll, RotateCcw, Layers, Repeat, Moon, Sun, Sparkles, DownloadCloud, Info, CircleHelp,
-    SkipBack, SkipForward, Loader2, Volume2, VolumeX, Scale
+    SkipBack, SkipForward, Loader2, Volume2, VolumeX, Scale, Globe
 } from 'lucide-react';
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -37,7 +37,6 @@ import type { AuraGrooveProps, PresetItem } from "@/hooks/use-aura-groove";
 import type { RouteItem, TextureSettings, InstrumentSettings, Genre } from "@/types/music";
 import { cn, formatTime } from "@/lib/utils";
 import { GUIDE_RU, GUIDE_EN, DISCLAIMER_RU, DISCLAIMER_EN, CREDITS_HTML, LICENSE_HTML, LICENSE_SUMMARY_RU, LICENSE_SUMMARY_EN } from '@/lib/info-docs';
-// #ЗАЧЕМ: Фикс регистра в пути импорта (CamelCase -> lowercase).
 import { AuraVisualizer } from "./aura-visualizer";
 import { OfflineSyncCenter } from "./OfflineSyncCenter";
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -722,9 +721,11 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                                 size="sm" 
                                 onClick={props.toggleLanguage} 
                                 style={outlineStyle}
-                                className="h-8 px-1.5 text-[10px] font-black uppercase tracking-tighter text-primary shrink-0"
+                                className="h-8 px-1.5 text-[10px] font-black uppercase tracking-tighter text-primary shrink-0 gap-1"
                             >
-                                {props.language}
+                                <Globe className="h-3 w-3" />
+                                <span>{props.language === 'ru' ? '🇷🇺' : '🇺🇸'}</span>
+                                <span className="ml-0.5">{props.language}</span>
                             </Button>
                         </div>
                         <div className="flex items-center gap-0.5">
@@ -1065,7 +1066,15 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                         <DialogTitle className="font-black uppercase text-primary flex items-center gap-2"><Sliders className="h-5 w-5" /> {t('dialog_eq_title')}</DialogTitle>
                         <DialogDescription className="sr-only">Equalizer band adjustments</DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-around items-end pt-4 h-48">{EQ_BANDS.map((band, index) => (<div key={index} className="flex flex-col items-center justify-end space-y-2 flex-1 h-full group"><span className="text-[10px] font-mono text-muted-foreground">{props.eqSettings && props.eqSettings[index] !== undefined ? (props.eqSettings[index] > 0 ? '+' : '') + props.eqSettings[index].toFixed(1) : '0.0'}</span><Slider value={[props.eqSettings && props.eqSettings[index] !== undefined ? props.eqSettings[index] : 0]} min={-10} max={10} step={0.5} onValueChange={v => props.handleEqChange(index, v[0])} orientation="vertical" className="h-32" /><Label className="text-[10px] font-black uppercase opacity-50 group-hover:text-primary">{band.label}</Label></div>))}</div>
+                    <div className="flex justify-around items-end pt-4 h-48">{EQ_BANDS.map((band, index) => (
+                        <div key={index} className="flex flex-col items-center justify-end space-y-2 flex-1 h-full group">
+                            <span className="text-[10px] font-mono text-muted-foreground">
+                                {props.eqSettings && props.eqSettings[index] !== undefined ? (props.eqSettings[index] > 0 ? '+' : '') + props.eqSettings[index].toFixed(1) : '0.0'}
+                            </span>
+                            <Slider value={[props.eqSettings && props.eqSettings[index] !== undefined ? props.eqSettings[index] : 0]} min={-10} max={10} step={0.5} onValueChange={v => props.handleEqChange(index, v[0])} orientation="vertical" className="h-32" />
+                            <Label className="text-[10px] font-black uppercase opacity-50 group-hover:text-primary">{band.label}</Label>
+                        </div>
+                    ))}</div>
                     <PresetManager 
                         title="EQ" 
                         presets={props.eqPresets} 
@@ -1169,3 +1178,4 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
         </div>
     );
 }
+
