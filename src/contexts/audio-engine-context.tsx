@@ -104,6 +104,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const { toast } = useToast();
 
   const [isInitialized, setIsInitialized] = useState(false);
+  const isInitializedRef = useRef(false);
   const [isInitializing, setIsInitializing] = useState(false);
   const isPlayingRef = useRef(false); 
   const [isPlaying, setIsPlayingState] = useState(false);
@@ -268,10 +269,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       
       pianoAccompanimentManagerRef.current?.setVolume(pianoBase); 
       
-      harmonyManagerRef.current?.setPreampGains(
-          defaults.orchestral * (gains.orchestral || defaults.orchestral),
-          defaults.chords * (gains.chords || defaults.chords)
-      );
+      const orchestralBase = gains.orchestral || defaults.orchestral;
+      const chordsBase = gains.chords || defaults.chords;
+      harmonyManagerRef.current?.setPreampGains(orchestralBase, chordsBase);
   }, []);
 
   const setCalibrationGain = useCallback((key: string, val: number) => {
@@ -426,7 +426,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   }, [isInitialized, setVolumeCallback, calibrationGains]);
 
   const initialize = useCallback(async () => {
-    if (isInitialized || initializationInFlightRef.current) return true;
+    if (isInitializedRef.current || initializationInFlightRef.current) return true;
     if (audioContextRef.current && audioContextRef.current.state === 'closed') audioContextRef.current = null;
 
     initializationInFlightRef.current = true; setIsInitializing(true);
@@ -508,7 +508,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         bassManagerV2Ref.current = new MelodySynthManagerV2(context, gainNodesRef.current.bass, telecasterSamplerRef.current!, blackGuitarSamplerRef.current!, darkTelecasterSamplerRef.current!, iCs80SamplerRef.current!, 'bass');
         harmonyManagerRef.current = new HarmonySynthManager(context, gainNodesRef.current.harmony);
         pianoAccompanimentManagerRef.current = new PianoAccompanimentManager(context, gainNodesRef.current.pianoAccompaniment);
-        sparklePlayerRef.current = new SparklePlayer(context, gainNodesRef.current.sparkles!, isMobile ? 8 : 16);
+        sparklePlayerRef.current = new SparklePlayer(context, gainNodesRef.current.sparkles!, isMobile ? 16 : 32);
         sfxSynthManagerRef.current = new SfxSynthManager(context, gainNodesRef.current.sfx!);
 
         blackGuitarSamplerRef.current.setOutputTrim(GUITAR_LOUDNESS_TRIM_DB.blackAcoustic);
@@ -520,29 +520,34 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             drumMachineRef.current.init(true), foundryDrumMachineRef.current.init(true), blackGuitarSamplerRef.current.init(true),
             telecasterSamplerRef.current.init(), darkTelecasterSamplerRef.current.init(), iCs80SamplerRef.current.init(),
             accompanimentManagerV2Ref.current.init(), melodyManagerV2Ref.current.init(), bassManagerV2Ref.current.init(),
-            harmonyManagerRef.current.init(true), pianoAccompanimentManagerRef.current.init(), sparklePlayerRef.current.init(isMobile ? 4 : 8),
-            sfxSynthManagerRef.current.init(5)
+            harmonyManagerRef.current.init(true), pianoAccompanimentManagerRef.current.init(), sparklePlayerRef.current.init(isMobile ? 8 : 12),
+            sfxSynthManagerRef.current.init(isMobile ? 6 : 10)
         ];
 
         await Promise.all(initPromises);
 
+        if (workerRef.current) {
+            workerRef.current.terminate();
+            workerRef.current = null;
+        }
         workerRef.current = new Worker(new URL('@/app/ambient.worker.ts', import.meta.url), { type: 'module' });
         workerRef.current.onmessage = (e) => {
             const { type, payload } = e.data;
             if (type === 'SCORE_READY' && payload) {
                 if (!isPlayingRef.current) return;
                 const ctx = audioContextRef.current!;
-                setCurrentBar(payload.barCount); setTotalBars(payload.totalBars);
-                if (payload.trackName) setCurrentTrackName(payload.trackName);
-                if (isFinite(payload.tension)) setTension(payload.tension); 
+                setCurrentBar(payload.barCount);
+                setTotalBars(prev => (prev === payload.totalBars ? prev : payload.totalBars));
+                if (payload.trackName) setCurrentTrackName(prev => (prev === payload.trackName ? prev : payload.trackName));
+                if (isFinite(payload.tension)) setTension(prev => (Math.abs(prev - payload.tension) > 0.01 ? payload.tension : prev));
                 let scheduleTime = nextBarTimeRef.current;
                 const now = ctx.currentTime;
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // #ЗАЧЕМ: ПЛАН №17.25. Бронированный Lookahead 2.0с для мобильных.
-                const lookahead = isMobile ? 2.0 : (isBackground ? 1.0 : 0.45); 
-                const minTolerance = isMobile ? 0.5 : (isBackground ? 0.25 : 0.10);
+                // Анти-пауза: достаточный запас lookahead, чтобы джиттер/GC не вызывали скачок и тишину.
+                const lookahead = isMobile ? 2.2 : (isBackground ? 1.8 : 1.1);
+                const minTolerance = isMobile ? 0.6 : (isBackground ? 0.4 : 0.25);
 
                 if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
                 collectExpiredVoices(now);
@@ -561,11 +566,16 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 sparklePlayerRef.current?.playRandomSparkle(nextBarTimeRef.current + e.data.time);
             }
         };
+
+        if (settingsRef.current) {
+            workerRef.current.postMessage({ command: 'init', data: settingsRef.current });
+        }
         
         if (dnaSourcePreference === 'network' && typeof navigator !== 'undefined' && navigator.onLine) await refreshCloudAxioms();
         else { const i = await loadDnaFromCache(); if (!i) void refreshCloudAxioms(); }
         
         applyCalibration(calibrationGainsRef.current);
+        isInitializedRef.current = true;
         setIsInitialized(true); setIsInitializing(false); initializationInFlightRef.current = false;
         
         if (applyMixTimeoutRef.current) clearTimeout(applyMixTimeoutRef.current);
@@ -580,7 +590,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   const handleTogglePlay = useCallback(async (playing: boolean) => {
       if (playing) {
-          if (!isInitialized) {
+          if (!isInitializedRef.current) {
               const success = await initialize();
               if (!success) return;
           }
@@ -607,7 +617,12 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
               } catch(e) {}
           }
 
-          stopAllSounds(); nextBarTimeRef.current = 0; workerRef.current.postMessage({ command: 'start' }); 
+          stopAllSounds(); nextBarTimeRef.current = 0;
+          if (settingsRef.current) {
+              const { bpm: _bpm, ...syncSettings } = settingsRef.current;
+              workerRef.current.postMessage({ command: 'update_settings', data: syncSettings });
+          }
+          workerRef.current.postMessage({ command: 'start' }); 
       } else { 
           setIsPlayingState(false); isPlayingRef.current = false;
           backgroundMediaService.disable(); backgroundMediaService.releaseWakeLock();
@@ -699,7 +714,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const val = parseInt(savedLimit);
         if (isFinite(val)) finalLimit = val;
     } else {
-        finalLimit = isMobile ? 64 : 256;
+        finalLimit = isMobile ? 48 : 96;
     }
     setVoiceLimitState(finalLimit);
     voiceLimitRef.current = finalLimit;
@@ -708,7 +723,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (isPlaying && isInitialized) {
-        const interval = setInterval(() => { if (audioContextRef.current) collectExpiredVoices(audioContextRef.current.currentTime); }, isMobile ? 250 : 100);
+        const interval = setInterval(() => {
+            if (isPlayingRef.current && audioContextRef.current) {
+                collectExpiredVoices(audioContextRef.current.currentTime);
+            }
+        }, isMobile ? 400 : 250);
         return () => clearInterval(interval);
     }
   }, [isPlaying, isInitialized]);
@@ -737,9 +756,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       dnaSourcePreference, setDnaSourcePreference,
       setIsPlaying: handleTogglePlay,
       updateSettings: (s: any) => { 
+        const currentSettings = settingsRef.current || {} as WorkerSettings;
+        settingsRef.current = { ...currentSettings, ...s }; 
         if (workerRef.current) { 
-          const currentSettings = settingsRef.current || {} as WorkerSettings;
-          settingsRef.current = { ...currentSettings, ...s }; 
           workerRef.current.postMessage({ command: 'update_settings', data: s }); 
         } 
       },

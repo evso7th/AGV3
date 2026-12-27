@@ -32,6 +32,24 @@ import {
     TICK_TO_BEAT
 } from './music-theory';
 import { ShadowBassist } from './shadow-bassist';
+import {
+  getClassicBluesProfile,
+  selectClassicMutation,
+  renderClassicShuffleDrums,
+  renderClassicFallbackBass,
+  articulateClassicHeritageBass,
+  renderClassicMelodyFromAxiom,
+  renderClassicGapFiller,
+  renderClassicConversationalComp,
+  renderClassicPianoAnswer,
+  renderClassicHarmony,
+  getBluesBarIn12,
+  isClassicUnisonPeakBar,
+  isClassicStopTimeBar,
+  applyStopTimeGate,
+  renderClassicUnisonLock,
+  renderLPianistTurnaround,
+} from './classic-blues-style';
 
 const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
   epic: 'light', joyful: 'light', enthusiastic: 'light',
@@ -39,7 +57,7 @@ const MOOD_TO_COMMON: Record<Mood, CommonMood> = {
   melancholic: 'dark', dark: 'dark', anxious: 'dark', gloomy: 'dark'
 };
 
-const MIDI_NOTE_NAMES = ['C', 'C#', 'Db', 'D', 'Eb', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 export interface BluesBrainConfig {
   tempo: number;
@@ -97,6 +115,7 @@ export class BluesBrain {
   private microTransposition: number = 0;
 
   private activeHarmonyInstrument: 'violin' | 'guitarChords' = 'guitarChords';
+  private lastHarmonyKey: string = '';
   private sessionAxiomHistory: string[] = [];
 
   private state: BluesCognitiveState & {
@@ -245,7 +264,7 @@ export class BluesBrain {
       if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
       const poolToUse = this.config.cloudAxioms.filter(ax => ax.ignored !== true);
-      let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
+      let effectiveAnchor = this.config.activeAnchorId ? normalizeStr(this.config.activeAnchorId) : this.sessionAnchorId;
       
       let filteredPool: any[] = [];
       if (effectiveAnchor) {
@@ -340,13 +359,19 @@ export class BluesBrain {
         this.currentTransposition = [0, 2, -2, 5, 7, -5][this.random.nextInt(6)];
     }
 
+    const classicProfile = getClassicBluesProfile(this.mood);
+
     if (epoch % 4 === 0) {
         const mutationRand = this.random.next();
-        const mutationThreshold = this.config.isImprovising ? 0.9 : 0.65;
-        if (mutationRand < mutationThreshold * 0.4) this.state.lastMutationType = 'inversion';
-        else if (mutationRand < mutationThreshold * 0.7) this.state.lastMutationType = 'retrograde';
-        else if (mutationRand < mutationThreshold) this.state.lastMutationType = 'jitter';
-        else this.state.lastMutationType = 'none';
+        if (classicProfile) {
+            this.state.lastMutationType = selectClassicMutation(mutationRand, this.config.isImprovising);
+        } else {
+            const mutationThreshold = this.config.isImprovising ? 0.9 : 0.65;
+            if (mutationRand < mutationThreshold * 0.4) this.state.lastMutationType = 'inversion';
+            else if (mutationRand < mutationThreshold * 0.7) this.state.lastMutationType = 'retrograde';
+            else if (mutationRand < mutationThreshold) this.state.lastMutationType = 'jitter';
+            else this.state.lastMutationType = 'none';
+        }
     }
 
     const isSoloistFree = epoch >= this.soloistBusyUntilBar;
@@ -370,22 +395,56 @@ export class BluesBrain {
         return { events: bridgeEvents, lickId: 'Liquid Bridge', trackName: this.currentTrackName, activeAxioms: { melody: 'Bridge Flow' } };
     }
 
-    if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension, isSoloistResting));
+    if (hints.drums) {
+        events.push(
+            ...(classicProfile
+                ? renderClassicShuffleDrums(epoch, tension, isSoloistResting, classicProfile, () => this.random.next())
+                : this.renderHybridDrums(epoch, tension, isSoloistResting))
+        );
+    }
 
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
+    // Мелодию вычисляем раньше в классическом режиме, чтобы аккомпанемент и пиано слышали солиста.
+    let classicMelodyEvents: FractalEvent[] = [];
+    if (classicProfile && hints.melody && !isSoloistResting) {
+        if (this.currentPreferredInstrument) {
+            instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'blues');
+        } else {
+            instrumentOverrides.melody = classicProfile.preferredLead;
+        }
+        if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) {
+            const activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
+            classicMelodyEvents = renderClassicMelodyFromAxiom(
+                epoch, resChord, activeAxiom, this.currentAxiomMaxTick, this.currentTimeScale, tension,
+                this.soloistBusyUntilBar, this.currentTransposition,
+                (e, s, t, tn) => this.getMosaicIndex(e, s, t, tn),
+                (n) => this.wrapMelody(n),
+                classicProfile, this.seed
+            );
+        }
+        if (classicMelodyEvents.length === 0) {
+            classicMelodyEvents = renderClassicGapFiller(
+                epoch, resChord, tension, this.currentTransposition,
+                (n) => this.wrapMelody(n), classicProfile, this.seed
+            );
+        }
+        classicMelodyEvents.forEach(e => e.pan = -0.15);
+    }
+
     let accompEvents: FractalEvent[] = [];
     if (!isSoloistResting) {
-        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
-        const shouldPlayAccomp = this.random.next() <= 0.65;
+        const playChance = classicProfile ? classicProfile.accompPlayChance : 0.65;
+        const sieveDrop = classicProfile ? classicProfile.sieveDropChance : 0.80;
+        const shouldPlayAccomp = this.random.next() <= playChance;
         if (shouldPlayAccomp) {
-            const useMono = this.random.next() < 0.8; 
+            const useMono = classicProfile ? (this.random.next() < 0.35) : (this.random.next() < 0.8); 
 
             this.currentAccompAxioms.forEach((ax, axiomIdx) => {
                 const role = String(ax.role || '').toLowerCase(); 
                 const isPiano = role.includes('piano');
-                if (isPiano && this.random.next() > 0.4) return;
+                if (isPiano && !classicProfile && this.random.next() > 0.4) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
                 if (target && hints[target] && !usedTargetLayers.has(target)) {
@@ -394,16 +453,20 @@ export class BluesBrain {
                     const rendered = p.filter(n => {
                         if (useMono && axiomIdx > 0) return false;
                         const tInBar = n.t % TICKS_PER_BAR;
-                        const isGolden = [0, 3, 6, 9].includes(tInBar);
-                        // #ЗАЧЕМ: Ultra-Sieve (0.80).
-                        if (!isGolden && this.random.next() < 0.80) return false;
+                        const isGolden = classicProfile
+                            ? [0, 2, 3, 5, 6, 8, 9, 11].includes(Math.round(tInBar))
+                            : [0, 3, 6, 9].includes(tInBar);
+                        if (!isGolden && this.random.next() < sieveDrop) return false;
                         return true;
                     }).map(n => {
                         const rawNote = resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
                         const finalNote = target === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
                         return {
-                            type: target!, note: finalNote, time: (n.t % TICKS_PER_BAR) * TICK_TO_BEAT, duration: Math.min(n.d, 6) * TICK_TO_BEAT, weight: 0.6, technique: 'hit' as Technique, 
-                            params: { attack: n.params?.attack, release: 1.5 }
+                            type: target!, note: finalNote, time: (n.t % TICKS_PER_BAR) * TICK_TO_BEAT, duration: Math.min(n.d, classicProfile ? 4 : 6) * TICK_TO_BEAT,
+                            weight: classicProfile ? 0.68 : 0.6, technique: 'hit' as Technique, 
+                            params: classicProfile
+                                ? { attack: n.params?.attack ?? 0.012, release: 0.65, drive: clamp(classicProfile.leadDrive * 0.55, 0.12, 0.36) }
+                                : { attack: n.params?.attack, release: 1.5 }
                         };
                     });
 
@@ -415,7 +478,12 @@ export class BluesBrain {
                 }
             });
             if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-                const adaptiveAcc = this.renderConversationalAccompaniment(epoch, resChord, tension, []);
+                const adaptiveAcc = classicProfile
+                    ? renderClassicConversationalComp(
+                        epoch, resChord, tension, classicMelodyEvents, this.currentTransposition,
+                        (n) => this.constrainAccompanimentOctave(n), classicProfile, this.seed
+                      )
+                    : this.renderConversationalAccompaniment(epoch, resChord, tension, []);
                 accompEvents.push(...adaptiveAcc);
                 usedTargetLayers.add('accompaniment');
             }
@@ -424,13 +492,24 @@ export class BluesBrain {
     events.push(...accompEvents);
 
     if (hints.bass) {
-        const hBass = (this.currentBassAxiom?.length > 0) ? this.renderHeritageBass(epoch, resChord, tension) : [];
-        const gBass = tension > 0.7 ? this.renderWalkingBass(resChord, epoch) : this.renderRiffBass(resChord, epoch);
-        const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues');
-        events.push(...finalBass);
+        const rawHeritageBass = (this.currentBassAxiom?.length > 0) ? this.renderHeritageBass(epoch, resChord, tension) : [];
+        if (classicProfile) {
+            const hBass = rawHeritageBass.length > 0 ? articulateClassicHeritageBass(rawHeritageBass, classicProfile) : [];
+            const gBass = renderClassicFallbackBass(resChord, epoch, this.currentTransposition, classicProfile, (n) => this.constrainBassOctave(n));
+            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues', epoch, tension);
+            events.push(...finalBass);
+        } else {
+            const gBass = tension > 0.7 ? this.renderWalkingBass(resChord, epoch) : this.renderRiffBass(resChord, epoch);
+            const finalBass = ShadowBassist.render(accompEvents, rawHeritageBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'blues');
+            events.push(...finalBass);
+        }
     }
 
-    if (hints.melody && !isSoloistResting) {
+    if (classicProfile) {
+        if (classicMelodyEvents.length > 0) {
+            events.push(...classicMelodyEvents);
+        }
+    } else if (hints.melody && !isSoloistResting) {
         let melodyEvents: FractalEvent[] = [];
         if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) {
             let activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
@@ -441,8 +520,45 @@ export class BluesBrain {
         events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     }
 
+    const barIn12 = classicProfile ? getBluesBarIn12(epoch) : -1;
+    const isUnisonPeak = classicProfile ? isClassicUnisonPeakBar(barIn12, tension, this.mood) : false;
+    const isStopTime = classicProfile ? isClassicStopTimeBar(barIn12, tension, this.mood) : false;
+    const isTurnaroundBar = classicProfile ? (barIn12 === 10 || barIn12 === 11) : false;
+
+    if (classicProfile && isUnisonPeak && hints.bass) {
+        const lock = renderClassicUnisonLock(
+            resChord, barIn12, tension, this.currentTransposition, this.mood,
+            (n) => this.constrainBassOctave(n), (n) => this.constrainAccompanimentOctave(n), classicProfile
+        );
+        // Заменяем бас и аккомпанемент плотным синхронным унисоном (аксиома солиста сохраняется!).
+        for (let i = events.length - 1; i >= 0; i--) {
+            if (events[i].type === 'bass' || events[i].type === 'accompaniment') events.splice(i, 1);
+        }
+        events.push(...lock.bass, ...lock.accomp);
+        if (classicMelodyEvents.length === 0 && hints.melody && !isSoloistResting) {
+            events.push(...lock.accomp.filter((_, idx) => idx % 3 === 0).map(e => ({ ...e, type: 'melody' as any, note: this.wrapMelody(e.note + 12) })));
+        }
+    }
+
     if (hints.pianoAccompaniment && !usedTargetLayers.has('pianoAccompaniment')) {
-        if (this.random.next() <= 0.4) {
+        if (classicProfile) {
+            if (isTurnaroundBar) {
+                const lEvents = renderLPianistTurnaround(
+                    epoch, resChord, tension, this.currentTransposition, classicMelodyEvents,
+                    (n) => this.wrapMelody(n), classicProfile, this.seed
+                );
+                if (lEvents.length > 0) {
+                    events.push(...lEvents);
+                    usedTargetLayers.add('pianoAccompaniment');
+                }
+            } else if (this.random.next() <= 0.90) {
+                const pEvents = renderClassicPianoAnswer(epoch, resChord, tension, classicMelodyEvents, (n) => this.wrapMelody(n), classicProfile);
+                if (pEvents.length > 0) {
+                    events.push(...pEvents);
+                    usedTargetLayers.add('pianoAccompaniment');
+                }
+            }
+        } else if (this.random.next() <= 0.4) {
             const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, []);
             if (pResult.events.length > 0) {
                 pResult.events.forEach(e => e.pan = 0.2);
@@ -453,21 +569,41 @@ export class BluesBrain {
     }
 
     if (hints.harmony && !usedTargetLayers.has('harmony')) {
-        instrumentOverrides.harmony = 'guitarChords';
-        if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
-            this.selectHarmonyInstrument(epoch, tension, false);
-            const harmonyEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
-            harmonyEvents.forEach(e => e.pan = 0.35);
-            events.push(...harmonyEvents);
-            usedTargetLayers.add('harmony');
+        if (classicProfile) {
+            const rootPc = (((resChord.rootNote + this.currentTransposition) % 12) + 12) % 12;
+            const harmonyKey = `${rootPc}:${resChord.chordType}`;
+            const isChordChange = harmonyKey !== this.lastHarmonyKey;
+            const isPhraseStart = epoch % 4 === 0;
+            const shouldPlay = isChordChange || isPhraseStart || ((isSoloistResting || classicMelodyEvents.length <= 2) && calculateMusiNum(epoch, 13, this.seed, 10) < 7);
+            if (shouldPlay) {
+                instrumentOverrides.harmony = 'telecasterChords';
+                const harmonyEvents = renderClassicHarmony(
+                    resChord, epoch, tension, this.currentTransposition,
+                    (n) => this.constrainAccompanimentOctave(n), classicProfile,
+                    isChordChange, isPhraseStart, isSoloistResting
+                );
+                events.push(...harmonyEvents);
+                this.lastHarmonyKey = harmonyKey;
+                usedTargetLayers.add('harmony');
+            }
+        } else {
+            instrumentOverrides.harmony = 'guitarChords';
+            if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
+                this.selectHarmonyInstrument(epoch, tension, false);
+                const harmonyEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
+                harmonyEvents.forEach(e => e.pan = 0.35);
+                events.push(...harmonyEvents);
+                usedTargetLayers.add('harmony');
+            }
         }
     }
 
-    events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
+    const finalEvents = (classicProfile && isStopTime) ? applyStopTimeGate(events, 2.85) : events;
+    finalEvents.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
     return {
-        events, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
-        activeAxioms: { melody: isSoloistResting ? 'Breath' : (this.currentAxiom.length > 0 ? this.currentTrackName : 'Algo'), ensemble: 'Shadow Link' },
-        narrative: `Blues Evolution: ${this.currentTrackName}`
+        events: finalEvents, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
+        activeAxioms: { melody: isSoloistResting ? 'Breath' : (this.currentAxiom.length > 0 ? this.currentTrackName : 'Algo'), ensemble: classicProfile ? (isUnisonPeak ? `${classicProfile.label} [Unison]` : (isTurnaroundBar ? `${classicProfile.label} [Turn]` : classicProfile.label)) : 'Shadow Link' },
+        narrative: classicProfile ? `Classic Blues (${classicProfile.label}): ${this.currentTrackName}` : `Blues Evolution: ${this.currentTrackName}`
     };
   }
 

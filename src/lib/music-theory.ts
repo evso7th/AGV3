@@ -16,6 +16,7 @@ import type {
 import { getChordNameForBar, getDynastyForMood } from './blues-theory';
 import { V2_PRESETS, V1_TO_V2_PRESET_MAP, BASS_PRESET_MAP, UNIFIED_V2_REGISTRY } from './presets-v2';
 import { BASS_PRESETS } from './bass-presets';
+import { buildArchetypeTensionMap } from './tension-archetypes';
 
 // ───── GLOBAL CHRONOS CONSTANTS ─────
 export const TICKS_PER_BAR = 12;
@@ -159,10 +160,28 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return clean;
         }
 
-        const candidates = [prefix + clean, clean, (V1_TO_V2_PRESET_MAP[clean] || clean).replace(/_/g, '')];
-        for (const cand of candidates) if (cand in UNIFIED_V2_REGISTRY || cand in BASS_PRESETS) return cand;
+        const mappedRaw = typeof targetHint === 'string' ? V1_TO_V2_PRESET_MAP[targetHint] : undefined;
+        const mappedClean = V1_TO_V2_PRESET_MAP[clean];
+        const candidates = [
+            prefix + clean,
+            ...(typeof targetHint === 'string' ? [prefix + targetHint, targetHint] : []),
+            clean,
+            ...(mappedRaw ? [mappedRaw] : []),
+            ...(mappedClean ? [mappedClean] : []),
+            (mappedClean || clean).replace(/_/g, '')
+        ];
+        for (const cand of candidates) {
+            if (cand in UNIFIED_V2_REGISTRY || cand in BASS_PRESETS) return cand;
+        }
+        // Регистронезависимый поиск без подчёркиваний (guitar_shineOn, guitar_muffLead, foguitar_muffLead)
+        const prefTargets = prefix ? [prefix + clean, clean] : [clean];
+        const regKeys = Object.keys(UNIFIED_V2_REGISTRY);
+        for (const t of prefTargets) {
+            const matched = regKeys.find(k => normalizeStr(k) === t);
+            if (matched) return matched;
+        }
 
-        return V1_TO_V2_PRESET_MAP[targetHint] || V1_TO_V2_PRESET_MAP[clean] || 'synth';
+        return mappedRaw || mappedClean || 'synth';
     } catch (e) {
         return part === 'bass' ? 'bass_blues' : 'synth'; 
     }
@@ -294,24 +313,8 @@ export function getScaleForMood(mood: Mood, key: number = 60): number[] {
     return intervals.map(i => (root + i) % 12);
 }
 
-export function generateTensionMap(seed: number, totalBars: number, mood: Mood, parts?: any[]): number[] {
-    const map: number[] = [];
-    const getJitter = (bar: number) => (calculateMusiNum(bar, 7, seed, 10) / 100) - 0.05;
-    let accumulatedBars = 0;
-    parts?.forEach(part => {
-        const partDuration = Math.round((part.duration.percent / 100) * totalBars);
-        for (let i = 0; i < partDuration; i++) {
-            const progress = i / (partDuration || 1);
-            let tension: number;
-            if (part.id === 'INTRO' || part.id === 'PROLOGUE') tension = 0.25 + (progress * 0.1);
-            else if (part.id.startsWith('MAIN')) tension = 0.35 + 0.5 * Math.sin(progress * Math.PI);
-            else if (part.id === 'OUTRO') tension = 0.3 * (1 - progress * 0.6);
-            else tension = 0.45;
-            map.push(Math.max(0.1, Math.min(0.95, tension + getJitter(accumulatedBars + i))));
-        }
-        accumulatedBars += partDuration;
-    });
-    while(map.length < totalBars) map.push(0.5);
+export function generateTensionMap(seed: number, totalBars: number, mood: Mood, parts?: any[], genre: Genre | string = 'default'): number[] {
+    const { map } = buildArchetypeTensionMap(seed, totalBars, mood, genre, parts);
     return map;
 }
 
@@ -341,7 +344,7 @@ export function generateSuiteDNA(totalBars: number, mood: Mood, initialSeed: num
     const key = 40 + calculateMidiRoot(initialSeed);
     const harmonyTrack = generateMarkovHarmony(totalBars, key, initialSeed, genre);
     const baseTempo = 72;
-    const tensionMap = generateTensionMap(initialSeed, totalBars, mood, blueprintParts);
+    const tensionMap = generateTensionMap(initialSeed, totalBars, mood, blueprintParts, genre);
     return { harmonyTrack, baseTempo, rhythmicFeel: 'shuffle', bassStyle: 'walking', drumStyle: 'shuffle_A', soloPlanMap: new Map(), tensionMap };
 }
 

@@ -55,7 +55,7 @@ export class TelecasterChordsSampler {
         if (minimal && this.isInitialized) return;
         this.isLoading = true;
 
-        const coreChords = ['C', 'Cm', 'G', 'D', 'Dm', 'A', 'Am', 'E', 'Em', 'F', 'Bm'];
+        const coreChords = ['C', 'Cm', 'G', 'Gm', 'D', 'Dm', 'A', 'Am', 'E', 'Em', 'F', 'Fm', 'Bb', 'Bm'];
         const samplePromises: Promise<void>[] = [];
 
         for (const chordName in TELECASTER_CHORD_SAMPLES) {
@@ -95,10 +95,10 @@ export class TelecasterChordsSampler {
         if (!this.isInitialized || notes.length === 0) return;
 
         notes.forEach(note => {
-            const matchedName = this.findBestChordMatch(note.chordName || '');
-            if (!matchedName) return;
+            const match = this.findBestChordMatch(note.chordName || '');
+            if (!match) return;
 
-            const buffers = this.samples.get(matchedName);
+            const buffers = this.samples.get(match.key);
             if (buffers && buffers.length > 0) {
                 const buffer = buffers[Math.floor(Math.random() * buffers.length)];
                 
@@ -110,6 +110,9 @@ export class TelecasterChordsSampler {
 
                 const source = this.audioContext.createBufferSource();
                 source.buffer = buffer;
+                if (match.semitones !== 0) {
+                    source.playbackRate.value = Math.pow(2, match.semitones / 12);
+                }
                 
                 const noteGain = this.audioContext.createGain();
                 const velocity = note.velocity ?? 0.7;
@@ -143,17 +146,71 @@ export class TelecasterChordsSampler {
         });
     }
 
-    private findBestChordMatch(requestedChord: string): string | null {
+    private findBestChordMatch(requestedChord: string): { key: string; semitones: number } | null {
         if (!requestedChord) return null;
         const target = requestedChord.trim();
-        if (this.samples.has(target)) return target;
+        const rootMatch = target.match(/^([A-G][#b]?)(.*)$/);
+        if (!rootMatch) return null;
 
-        let simplified = target.replace(/(m?)(maj|dim|aug|sus|add|dim)?\d+$/, '$1');
-        if (this.samples.has(simplified)) return simplified;
+        const NOTE_TO_PC: Record<string, number> = {
+            C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5,
+            'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11
+        };
+        const ENHARMONIC_ALIAS: Record<string, string> = {
+            'C#': 'Db', Db: 'C#', 'D#': 'Eb', Eb: 'D#', 'F#': 'Gb', Gb: 'F#',
+            'G#': 'Ab', Ab: 'G#', 'A#': 'Bb', Bb: 'A#'
+        };
 
-        const root = target.match(/^[A-G][#b]?/)?.[0];
-        if (root && this.samples.has(root)) return root;
+        const rawRoot = rootMatch[1];
+        const rawSuffix = rootMatch[2];
+        const isMinor = /^m(?!aj)/i.test(rawSuffix);
+        const quality = isMinor ? 'm' : '';
+        const aliasRoot = ENHARMONIC_ALIAS[rawRoot];
 
+        const candidates: string[] = [
+            target,
+            ...(aliasRoot ? [aliasRoot + rawSuffix] : []),
+            rawRoot + quality,
+            ...(aliasRoot ? [aliasRoot + quality] : [])
+        ];
+
+        for (const cand of candidates) {
+            const list = this.samples.get(cand);
+            if (list && list.length > 0) return { key: cand, semitones: 0 };
+        }
+
+        const targetPc = NOTE_TO_PC[rawRoot];
+        if (targetPc === undefined) return null;
+
+        // Подбираем ближайший загруженный аккорд того же наклонения (мажор/минор) в пределах ±2 полутонов.
+        let bestKey: string | null = null;
+        let bestShift = 99;
+        this.samples.forEach((buffers, key) => {
+            if (!buffers || buffers.length === 0) return;
+            const m = key.match(/^([A-G][#b]?)(m?)$/);
+            if (!m) return;
+            if ((m[2] === 'm') !== isMinor) return;
+            const keyPc = NOTE_TO_PC[m[1]];
+            if (keyPc === undefined) return;
+            let diff = targetPc - keyPc;
+            while (diff > 6) diff -= 12;
+            while (diff < -6) diff += 12;
+            if (Math.abs(diff) < Math.abs(bestShift)) {
+                bestShift = diff;
+                bestKey = key;
+            }
+        });
+
+        if (bestKey && Math.abs(bestShift) <= 2) {
+            return { key: bestKey, semitones: bestShift };
+        }
+
+        // Последний резерв: мажорная тоника или её энгармоник без сдвига.
+        for (const fallback of [rawRoot, aliasRoot]) {
+            if (fallback && (this.samples.get(fallback)?.length || 0) > 0) {
+                return { key: fallback, semitones: 0 };
+            }
+        }
         return null;
     }
 

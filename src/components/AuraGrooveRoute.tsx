@@ -7,7 +7,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
     Plus, X, Shuffle, Play, Pause, Settings2,
-    Timer, ThumbsUp, Radio, TowerControl,
+    Timer, ThumbsUp, Radio,
     Home, RefreshCw, SlidersHorizontal, ArrowUp, ArrowDown, Mic2,
     Save, FolderOpen, Trash2, Check, Navigation, Sliders, Cog,
     GripVertical, Zap, Dna, SaveAll, RotateCcw, Layers, Repeat, Moon, Sun, Sparkles, DownloadCloud, Info, CircleHelp,
@@ -482,16 +482,22 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                             onClick={(e) => { e.stopPropagation(); props.handleRegenerate(); showFeedback(t('toast_next_desc')); }}
                             className="h-10 w-10 pointer-events-auto transition-all active:scale-95 flex items-center justify-center"
                             style={{ color: hudColor }}
+                            aria-label={t('toast_next_desc')}
                         >
                             <RefreshCw className={cn("h-5 w-5", props.isRegenerating && "animate-spin")} />
                         </button>
 
                         <button 
-                            onClick={(e) => { e.stopPropagation(); props.handleToggleBroadcast(); }}
-                            className="h-10 w-10 pointer-events-auto transition-all active:scale-95 flex items-center justify-center"
+                            onClick={(e) => { e.stopPropagation(); setIsCapacityDialogOpen(true); }}
+                            className="h-10 w-10 pointer-events-auto transition-all active:scale-95 flex flex-col items-center justify-center gap-0.5"
                             style={{ color: hudColor }}
+                            title={t('dialog_capacity_title')}
+                            aria-label={t('dialog_capacity_title')}
                         >
-                            <TowerControl className={cn("h-5 w-5", props.isBroadcastActive && "animate-pulse")} />
+                            <Layers className="h-4 w-4" />
+                            <span className="text-[9px] font-mono font-black leading-none tracking-tighter opacity-90">
+                                {props.voiceLimit}
+                            </span>
                         </button>
                     </div>
 
@@ -688,9 +694,6 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                     <div className="flex items-center justify-between gap-0.5 overflow-x-auto no-scrollbar">
                         <div className="flex items-center gap-0.5">
                             <Button variant="ghost" size="icon" onClick={props.handleGoHome} className="h-8 w-8 shrink-0"><Home className="h-4 w-4" /></Button>
-                            <Button variant="outline" onClick={props.handleToggleBroadcast} style={outlineStyle} className="h-8 w-8 p-0 shrink-0">
-                                <TowerControl className={cn("h-4 w-4", props.isBroadcastActive && "animate-pulse text-primary")} />
-                            </Button>
                             <Button 
                                 variant="outline" 
                                 onMouseDown={handleRecordDown}

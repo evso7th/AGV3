@@ -14,6 +14,7 @@ import type {
   Genre
 } from '@/types/music';
 import type { Technique, Dynamics, Phrasing } from '@/types/fractal';
+import { generateLeftHandLayer } from './two-hand-accompaniment';
 import {
   DEGREE_TO_SEMITONE,
   decompressCompactPhrase,
@@ -233,18 +234,37 @@ export class TranceBrain {
     }
     events.push(...accompEvents);
 
+    let finalBass: FractalEvent[] = [];
     if (hints.bass) {
       const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceBass(resChord, epoch);
-      const finalBass = ShadowBassist.render(accompEvents, b, [], (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'trance');
+      finalBass = ShadowBassist.render(accompEvents, b, [], (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'trance');
       events.push(...finalBass);
     }
 
+    let melodyEvents: FractalEvent[] = [];
     if (hints.melody) {
       if (this.currentPreferredInstrument) {
           instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'trance');
       }
-      const m = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceLead(resChord, epoch);
-      events.push(...m);
+      melodyEvents = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceLead(resChord, epoch);
+      events.push(...melodyEvents);
+    }
+
+    if (this.mood === 'dark' && hints.accompaniment) {
+      const leftHandEvents = generateLeftHandLayer({
+        genre: 'trance',
+        mood: this.mood,
+        epoch,
+        seed: this.seed,
+        tension,
+        chord: resChord,
+        bassEvents: finalBass,
+        rightHandEvents: accompEvents,
+        melodyNoteCount: melodyEvents.length,
+        target: 'accompaniment',
+        maxNotes: 4
+      });
+      events.push(...leftHandEvents);
     }
 
     events.push(...this.renderAtmosphericEvents(epoch, tension));
@@ -311,8 +331,14 @@ export class TranceBrain {
       const events: FractalEvent[] = [];
       if (this.rng.chance(40)) {
           events.push({
-              type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
-              params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
+              type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+              params: { rules: { categories: [
+                  { name: 'laser', weight: 0.36 },
+                  { name: 'texture', weight: 0.26 },
+                  { name: 'glass', weight: 0.18 },
+                  { name: 'metal', weight: 0.17 },
+                  { name: 'voice', weight: 0.03 }
+              ] } }
           });
       }
       if (epoch % 2 === 0 && this.rng.chance(85)) {
@@ -321,12 +347,14 @@ export class TranceBrain {
           });
       }
       
-      const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
+      const subdivisions = [1.5, 4.5, 7.5, 10.5];
+      const percPool = ['drum_perc-001', 'drum_perc-002', 'drum_perc-005', 'drum_perc-006', 'drum_perc-009', 'drum_perc-012'];
+      const tubePool = ['drum_tube-001', 'drum_tube-003', 'drum_tube-004', 'drum_tube-009', 'drum_tube-011', 'drum_tube-014', 'drum_tube-015', 'drum_tube-016', 'drum_tube-019', 'drum_tube-020'];
       subdivisions.forEach(t => {
           if (this.rng.chance(30 + (tension * 30))) {
-              const isTube = this.rng.next() > 0.65; 
-              const idNum = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
-              const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
+              const isTube = this.rng.next() > 0.60;
+              const pool = isTube ? tubePool : percPool;
+              const type = pool[calculateMusiNum(epoch + Math.floor(t), 17, this.seed, pool.length)];
 
               events.push({
                   type: type as any,

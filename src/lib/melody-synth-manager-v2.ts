@@ -122,7 +122,7 @@ export class MelodySynthManagerV2 {
 
     public schedule(events: FractalEvent[], barStartTime: number, tempo: number, instrumentHint?: string, barCount: number = 0) {
         if (!isFinite(barStartTime) || !isFinite(tempo) || tempo <= 0) return;
-        if (barStartTime < this.audioContext.currentTime) return;
+        if (barStartTime + 0.15 < this.audioContext.currentTime) return;
 
         const boundedTempo = Math.max(20, Math.min(300, tempo));
         const beatDuration = 60 / boundedTempo;
@@ -185,8 +185,10 @@ export class MelodySynthManagerV2 {
         }
         
         notesToPlay.forEach(note => {
-            const noteOnTime = barStartTime + note.time;
-            if (noteOnTime < this.audioContext.currentTime) return;
+            const rawNoteOnTime = barStartTime + note.time;
+            const now = this.audioContext.currentTime;
+            if (rawNoteOnTime + 0.05 < now) return;
+            const noteOnTime = Math.max(rawNoteOnTime, now + 0.005);
             if (this.synth.setPan && note.pan !== undefined) this.synth.setPan(note.pan);
             if (isFinite(note.duration) && note.duration > 0) {
                  this.synth.noteOn(note.midi, noteOnTime, note.velocity, note.duration, note.params);

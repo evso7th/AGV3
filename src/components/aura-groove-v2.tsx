@@ -190,7 +190,7 @@ function getPartIcon(part: string) {
 
 export function AuraGrooveV2(props: AuraGrooveProps) {
   const {
-    isPlaying, isInitializing, isRecording, isBroadcastActive, handlePlayPause, handleRegenerate, handleToggleRecording, handleToggleBroadcast, handleSaveMasterpiece, drumSettings, setDrumSettings, instrumentSettings,
+    isPlaying, isInitializing, isRecording, handlePlayPause, handleRegenerate, handleToggleRecording, handleSaveMasterpiece, drumSettings, setDrumSettings, instrumentSettings,
     setInstrumentSettings, handleVolumeChange, textureSettings, handleTextureEnabledChange,
     bpm, handleBpmChange, score, handleScoreChange, density, setDensity, handleGoHome,
     isEqModalOpen, setIsEqModalOpen, eqSettings, handleEqChange,
@@ -414,7 +414,6 @@ export function AuraGrooveV2(props: AuraGrooveProps) {
                 {isPlaying ? <Pause className="mr-1.5 h-4 w-4" /> : <Play className="mr-1.5 h-4 w-4 fill-current" />}
                 {isPlaying ? "Pause" : "Play"}
            </Button>
-           <Button type="button" onClick={handleToggleBroadcast} variant={isBroadcastActive ? "destructive" : "outline"} className="h-10 w-10 p-0"><TowerControl className={cn("h-5 w-5", isBroadcastActive && "animate-pulse text-primary")} /></Button>
            <Button type="button" onClick={handleToggleRecording} variant={isRecording ? "destructive" : "outline"} className="h-10 w-10 p-0"><Radio className={cn("h-5 w-5", isRecording && "animate-pulse")} /></Button>
            <Button type="button" onClick={handleSaveMasterpiece} disabled={!props.isPlaying} variant="outline" className="h-10 w-10 p-0"><ThumbsUp className="h-5 w-5 text-primary" /></Button>
            <Button type="button" onClick={handleRegenerate} variant="outline" className="h-10 w-10 p-0"><RefreshCw className={cn("h-5 w-5", isRegenerating && "animate-spin")} /></Button>

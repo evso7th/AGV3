@@ -74,6 +74,16 @@ const DRUM_SAMPLES: Record<string, string> = {
     'tube-008': '/assets/music/tube/426432__dersinnsspace__tube-hit-03-mid.ogg',
     'tube-009': '/assets/music/tube/528157__gecop__irontube.ogg',
     'tube-010': '/assets/music/tube/707925__nikasound__glass-tube-popping.ogg',
+    'tube-011': '/assets/music/tube/278173__adharca__metal-tube-4_(1).ogg',
+    'tube-012': '/assets/music/tube/321808__lloydevans09__pvc_pipe_hit_3.ogg',
+    'tube-013': '/assets/music/tube/321802__lloydevans09__pvc_pipe_hit_4.ogg',
+    'tube-014': '/assets/music/tube/426431__dersinnsspace__tube-hit-04-high.ogg',
+    'tube-015': '/assets/music/tube/341499__the_yura__kick-plastic-tube.ogg',
+    'tube-016': '/assets/music/tube/426436__dersinnsspace__tube-hit-05-midringing.ogg',
+    'tube-017': '/assets/music/tube/486220__salvadormiranda__pvc-tubehit-1.ogg',
+    'tube-018': '/assets/music/tube/486221__salvadormiranda__pvc-tube-hit-2.ogg',
+    'tube-019': '/assets/music/tube/612585__diogorusso__metalic-tube-finger-slap-48000-hz-24-bit-stereo.ogg',
+    'tube-020': '/assets/music/tube/682838__iainmccurdy__cardboard-tube-pop.ogg',
     
     'ride': '/assets/drums/ride.ogg',
     'ride_wetter': '/assets/drums/ride_wetter.ogg',
@@ -102,12 +112,17 @@ const DRUM_SAMPLES: Record<string, string> = {
 };
 
 const BLUES_KIT_CORE = [
-    'drum_kick_reso', 'kick_drum6', 'snare', 'snare_ghost_note', 
+    'drum_kick_reso', 'kick_drum6', 'snare', 'snare_ghost_note', 'snare_off',
+    'Sonor_Classix_High_Tom', 'Sonor_Classix_Mid_Tom', 'Sonor_Classix_Low_Tom',
     '25693__walter_odington__hackney-hat-1', 'closed_hi_hat_ghost', 
     'open_hh_bottom2', 'ride_wetter', 'ride', 'crash2',
-    'perc-001', 'perc-005', 'tube-001', 'tube-004',
+    'perc-001', 'perc-002', 'perc-005', 'perc-006', 'perc-009', 'perc-012',
+    'tube-001', 'tube-003', 'tube-004', 'tube-009', 'tube-011', 'tube-014', 'tube-015', 'tube-016', 'tube-019', 'tube-020',
+    'cymbal_bell1', 'cymbal_bell2', 'cowbell',
     'drum_foundry_pd_27', 'drum_foundry_standard', 'drum_foundry_quality',
-    'drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'
+    'drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality',
+    'kick_soft', 'open_hh_top2', '25687__walter_odington__blip-hat', '25688__walter_odington__brushed-bell-hat',
+    'brush1', 'brush2', 'lowtom_soft', 'midtom_soft', 'hightom_soft'
 ];
 
 type Sampler = {
@@ -250,7 +265,13 @@ export class DrumMachine {
             const isFill = event.params?.isFill === true;
             
             if (sampleName.startsWith('perc-') || sampleName.startsWith('tube-')) {
-                velocity *= isFill ? 0.4 : 0.3; 
+                velocity *= isFill ? 0.78 : 0.62;
+            } else if (sampleName.includes('cymbal_bell') || sampleName.includes('cowbell')) {
+                velocity *= isFill ? 0.72 : 0.58;
+            } else if (sampleName.includes('open_hh')) {
+                velocity *= 0.34;
+            } else if (sampleName.includes('hat') || sampleName.includes('hh') || sampleName.includes('fastlinger')) {
+                velocity *= 0.38;
             } else if (sampleName.includes('ride') || sampleName.includes('crash')) {
                 velocity *= isFill ? 1.2 : 1.0;
             }

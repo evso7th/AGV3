@@ -43,6 +43,7 @@ const Scheduler = {
     awaitingDirective: false,
     awaitingSince: 0,
     bpmLocked: false,
+    nextTickAtMs: 0,
 
     settings: {
         bpm: 75,
@@ -175,10 +176,17 @@ const Scheduler = {
         this.bpmLocked = true; 
     },
 
+    nowMs(): number {
+        return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+            ? performance.now()
+            : Date.now();
+    },
+
     nextLoop() {
         if (!this.isRunning) return;
         if (this.loopId) clearTimeout(this.loopId);
-        
+        this.nextTickAtMs = this.nowMs();
+
         const run = () => {
             if (!this.isRunning) return;
             const nextDelay = this.tick();
@@ -190,7 +198,8 @@ const Scheduler = {
     start() {
         if (this.isRunning) return;
         this.isRunning = true;
-        
+        this.nextTickAtMs = 0;
+
         if (!fractalMusicEngine) {
             this.initializeEngine(this.settings);
         }
@@ -354,7 +363,15 @@ const Scheduler = {
             }
 
             this.barCount++;
-            return this.barDuration * 1000;
+            const stepMs = this.barDuration * 1000;
+            const now = this.nowMs();
+            if (this.nextTickAtMs === 0 || now - this.nextTickAtMs > stepMs * 2) {
+                // Re-anchor cleanly if tab slept or we just started
+                this.nextTickAtMs = now + stepMs;
+            } else {
+                this.nextTickAtMs += stepMs;
+            }
+            return Math.max(25, Math.round(this.nextTickAtMs - now));
 
         } catch (e) {
             console.error('[Worker Critical] tick failure:', e);

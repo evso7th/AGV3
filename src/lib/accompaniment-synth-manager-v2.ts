@@ -104,7 +104,7 @@ export class AccompanimentSynthManagerV2 {
 
     public schedule(events: FractalEvent[], barStartTime: number, tempo: number, barCount: number, instrumentHint?: string) {
         if (!isFinite(barStartTime) || !isFinite(tempo) || tempo <= 0) return;
-        if (barStartTime < this.audioContext.currentTime) {
+        if (barStartTime + 0.15 < this.audioContext.currentTime) {
             return;
         }
         const boundedTempo = Math.max(20, Math.min(300, tempo));
@@ -148,10 +148,12 @@ export class AccompanimentSynthManagerV2 {
         if (!this.instrument) return;
 
         notesToPlay.forEach(note => {
-            const noteOnTime = barStartTime + note.time;
-            if (noteOnTime < this.audioContext.currentTime) {
+            const rawNoteOnTime = barStartTime + note.time;
+            const now = this.audioContext.currentTime;
+            if (rawNoteOnTime + 0.05 < now) {
                 return;
             }
+            const noteOnTime = Math.max(rawNoteOnTime, now + 0.005);
             if (this.instrument.setPan && note.pan !== undefined) {
                 this.instrument.setPan(note.pan);
             }

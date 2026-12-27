@@ -15,6 +15,8 @@ import {
   Technique,
   Genre
 } from '@/types/music';
+import { generateLeftHandLayer } from './two-hand-accompaniment';
+import { applyStopTimeGate, getBluesBarIn12 } from './classic-blues-style';
 import {
   DEGREE_TO_SEMITONE,
   decompressCompactPhrase,
@@ -98,6 +100,7 @@ export class CyberBluesBrain {
   private currentTransposition: number = 0;
   private microTransposition: number = 0;
   private activeHarmonyInstrument: 'violin' | 'guitarChords' = 'guitarChords';
+  private lastHarmonyKey: string = '';
   private lickHistory: string[] = [];
   private state: BluesCognitiveState & {
     lastMutationType: string,
@@ -450,24 +453,127 @@ export class CyberBluesBrain {
     }
 
     if (hints.harmony && !usedTargetLayers.has('harmony')) {
-      if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
+      const resRootPc = (((resChord.rootNote + this.currentTransposition + this.microTransposition) % 12) + 12) % 12;
+      const harmonyKey = `${resRootPc}:${resChord.chordType}`;
+      const isChordChange = harmonyKey !== this.lastHarmonyKey;
+      const isPhraseStart = epoch % 4 === 0;
+      const isSparseAccent = isSoloistResting || melodyEvents.length <= 2 || tension > 0.72;
+      const shouldPlayHarmony = isChordChange || isPhraseStart || (isSparseAccent && calculateMusiNum(epoch, 13, this.seed, 10) < 7);
+
+      if (shouldPlayHarmony) {
         this.selectHarmonyInstrument(epoch, tension, false);
-        const harmonyEvents = this.renderDerivativeHarmony(resChord, epoch, this.activeHarmonyInstrument);
-        harmonyEvents.forEach(e => e.pan = 0.35);
-        events.push(...harmonyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
+        const harmonyEvents = this.renderDerivativeHarmony(
+          resChord,
+          epoch,
+          this.activeHarmonyInstrument,
+          tension,
+          isChordChange,
+          isPhraseStart,
+          isSoloistResting
+        );
+        harmonyEvents.forEach(e => e.pan = 0.28);
+        // Не пропускаем гитарные аккорды через rippleLongNote, чтобы сэмплы звучали целиком.
+        events.push(...harmonyEvents);
+        // Для Cyber Blues всегда используем электрический Telecaster без чередования с акустической Yamaha.
+        instrumentOverrides.harmony = 'telecasterChords';
+        this.lastHarmonyKey = harmonyKey;
         usedTargetLayers.add('harmony');
+      }
+    }
+
+    if (hints.accompaniment) {
+      const rightHandEvents = events.filter(e => e.type === 'accompaniment' || e.type === 'pianoAccompaniment');
+      const leftHandEvents = generateLeftHandLayer({
+        genre: this.config.genre,
+        epoch,
+        seed: this.seed,
+        tension,
+        chord: resChord,
+        bassEvents,
+        rightHandEvents,
+        isSoloistResting,
+        melodyNoteCount: melodyEvents.length,
+        target: 'accompaniment',
+        maxNotes: 4,
+        constrainNote: (n) => this.constrainAccompanimentOctave(n)
+      });
+      events.push(...leftHandEvents);
+    }
+
+    const barIn12 = getBluesBarIn12(epoch);
+    const isPeakUnison = (barIn12 === 8 || barIn12 === 9) && tension >= 0.62;
+    const isStopTime = (barIn12 === 9 && tension >= 0.62) || (barIn12 === 7 && tension > 0.78);
+
+    if (isPeakUnison && hints.bass && hints.accompaniment) {
+      const bassRoot = resChord.rootNote - 12 + this.currentTransposition + this.microTransposition;
+      const accRoot = resChord.rootNote + this.currentTransposition + this.microTransposition;
+      const useTritone = tension >= 0.72 && barIn12 === 9;
+      const riffHits = useTritone
+        ? [{ t: 0, iv: 0, d: 2.0 }, { t: 3, iv: 0, d: 1.8 }, { t: 6, iv: 6, d: 1.9 }] // кульминационный тритон b5
+        : [{ t: 0, iv: 0, d: 2.1 }, { t: 3, iv: 0, d: 1.8 }, { t: 6, iv: 7, d: 2.1 }];
+
+      // Снимаем старые bass/accompaniment и ставим монолитный унисон.
+      for (let i = events.length - 1; i >= 0; i--) {
+        if (events[i].type === 'bass' || events[i].type === 'accompaniment') events.splice(i, 1);
+      }
+
+      riffHits.forEach(h => {
+        events.push({
+          type: 'bass',
+          note: this.constrainBassOctave(bassRoot + h.iv),
+          time: h.t * TICK_TO_BEAT,
+          duration: h.d * TICK_TO_BEAT,
+          weight: clamp(0.98 + tension * 0.08, 0.96, 1.1),
+          technique: 'pick',
+          dynamics: 'ff',
+          phrasing: 'staccato',
+          params: { attack: 0.005, release: 0.22, drive: 0.68, unisonLock: true, tritone: h.iv === 6 }
+        });
+
+        const stack = h.iv === 6 ? [0, 6, 12] : [0, 7, 12];
+        stack.forEach(iv => {
+          events.push({
+            type: 'accompaniment',
+            note: this.constrainAccompanimentOctave(accRoot + h.iv + iv),
+            time: h.t * TICK_TO_BEAT,
+            duration: h.d * TICK_TO_BEAT,
+            weight: clamp(0.84 + tension * 0.12, 0.80, 0.98),
+            technique: 'hit',
+            dynamics: 'ff',
+            phrasing: 'staccato',
+            params: { attack: 0.005, release: 0.22, drive: clamp(0.76 + tension * 0.12, 0.75, 0.90), unisonLock: true, tritone: h.iv === 6 }
+          });
+        });
+      });
+
+      // На пустых тактах дублируем рифф и в мелодию.
+      if (melodyEvents.length === 0 && hints.melody && !isSoloistResting) {
+        riffHits.forEach(h => {
+          events.push({
+            type: 'melody',
+            note: this.wrapMelody(accRoot + 12 + h.iv),
+            time: h.t * TICK_TO_BEAT,
+            duration: h.d * TICK_TO_BEAT,
+            weight: 0.92,
+            technique: 'pick',
+            dynamics: 'ff',
+            phrasing: 'staccato',
+            params: { attack: 0.005, release: 0.2, drive: 0.82, unisonLock: true, tritone: h.iv === 6 }
+          });
+        });
       }
     }
 
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-    events.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
+    const finalEvents = isStopTime ? applyStopTimeGate(events, 2.85) : events;
+    finalEvents.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
     return {
-      events, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
+      events: finalEvents, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
       activeAxioms: {
         melody: isSoloistResting ? 'Breath' : this.currentLickId,
-        ensemble: `${this.ensembleStatus}`,
-        bass: this.currentBassAxiom.length > 0 ? 'Sibling DNA' : 'Heavy Riff'
+        ensemble: isPeakUnison ? `${this.ensembleStatus} [Unison${tension >= 0.72 && barIn12 === 9 ? ' b5' : ''}]` : `${this.ensembleStatus}`,
+        bass: isPeakUnison ? 'Unison Lock' : (this.currentBassAxiom.length > 0 ? 'Sibling DNA' : 'Heavy Riff')
       },
       narrative: `Heavy Rock-Blues: ${this.currentTrackName} [Mut: ${this.state.lastMutationType.toUpperCase()}]`
     };
@@ -481,36 +587,38 @@ export class CyberBluesBrain {
     const isSoloistBusy = melodyEvents.length > 3;
 
     if (isSoloistBusy) {
-      // #ЗАЧЕМ: В активном груве — прямые удары на каждую сильную долю.
+      // #ЗАЧЕМ: В активном груве — плотные прямые удары на сильные доли с ощутимым перегрузом.
       [0, 3, 6, 9].forEach(t => {
         intervals.forEach(interval => {
           events.push({
             type: 'accompaniment',
             note: this.constrainAccompanimentOctave(root + interval),
             time: t * TICK_TO_BEAT,
-            duration: 2.6 * TICK_TO_BEAT,
-            weight: 0.75 + (tension * 0.15),
+            duration: 2.8 * TICK_TO_BEAT,
+            weight: clamp(0.80 + (tension * 0.14), 0.75, 0.96),
             technique: 'hit',
             dynamics: 'f',
             phrasing: 'staccato',
-            params: { attack: 0.005, release: 0.35, drive: 0.7 }
+            params: { attack: 0.005, release: 0.4, drive: clamp(0.74 + tension * 0.12, 0.72, 0.88) }
           });
         });
       });
     } else {
-      // #ЗАЧЕМ: В спокойных секциях — длинные "нависающие" пауэр-аккорды.
-      [0, 6].forEach(t => {
+      // #ЗАЧЕМ: В разреженных секциях — тяжелые "нависающие" пауэр-аккорды с четкой атакой (без мягкого свелла).
+      const hitTicks = tension > 0.6 ? [0, 4.5, 6] : [0, 6];
+      hitTicks.forEach((t, idx) => {
+        const isPickup = t === 4.5;
         intervals.forEach(interval => {
           events.push({
             type: 'accompaniment',
             note: this.constrainAccompanimentOctave(root + interval),
             time: t * TICK_TO_BEAT,
-            duration: 5.5 * TICK_TO_BEAT,
-            weight: 0.6 + (tension * 0.2),
-            technique: 'swell',
-            dynamics: 'mf',
-            phrasing: 'legato',
-            params: { attack: 0.8, release: 2.0, drive: 0.55 }
+            duration: (isPickup ? 1.4 : (idx === hitTicks.length - 1 ? 5.6 : 4.2)) * TICK_TO_BEAT,
+            weight: clamp((isPickup ? 0.68 : 0.76) + (tension * 0.14), 0.66, 0.92),
+            technique: 'hit',
+            dynamics: isPickup ? 'mf' : 'f',
+            phrasing: isPickup ? 'staccato' : 'legato',
+            params: { attack: 0.015, release: isPickup ? 0.45 : 1.35, drive: clamp(0.72 + tension * 0.12, 0.7, 0.86) }
           });
         });
       });
@@ -678,9 +786,9 @@ export class CyberBluesBrain {
         note: finalNote,
         time: (n.t - barOffset) * TICK_TO_BEAT,
         duration: Math.min(n.d, 6) * TICK_TO_BEAT,
-        weight: 0.7,
+        weight: 0.78,
         technique: 'hit',
-        params: { attack: n.params?.attack, release: n.params?.release, drive: 0.5 }
+        params: { attack: n.params?.attack ?? 0.012, release: n.params?.release, drive: 0.65 }
       };
     });
   }
@@ -728,18 +836,45 @@ export class CyberBluesBrain {
     return events;
   }
 
-  private renderDerivativeHarmony(currentChord: GhostChord, epoch: number, timbre: 'violin' | 'guitarChords'): FractalEvent[] {
+  private renderDerivativeHarmony(
+    currentChord: GhostChord,
+    epoch: number,
+    timbre: 'violin' | 'guitarChords',
+    tension: number = 0.5,
+    isChordChange: boolean = false,
+    isPhraseStart: boolean = false,
+    isSoloistResting: boolean = false
+  ): FractalEvent[] {
     const rootMidi = currentChord.rootNote + this.currentTransposition + this.microTransposition;
+    const normalizedPc = ((rootMidi % 12) + 12) % 12;
     const note = this.constrainAccompanimentOctave(rootMidi + 12);
-    return [{
+    const chordName = MIDI_NOTE_NAMES[normalizedPc] + (currentChord.chordType === 'minor' ? 'm' : '');
+    const events: FractalEvent[] = [{
       type: 'harmony',
-      note: note,
+      note,
       time: 0,
-      duration: 4.0,
-      weight: 0.35,
+      duration: 3.6,
+      weight: clamp((isChordChange || isPhraseStart ? 0.68 : 0.60) + tension * 0.12, 0.58, 0.80),
       technique: 'hit',
-      chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '')
+      chordName,
+      params: { attack: 0.008 }
     }];
+
+    // На паузах солиста или на кульминациях добавляем ответный электрический аккорд на 3-ю долю.
+    if ((isSoloistResting || tension > 0.78) && epoch % 2 === 1) {
+      events.push({
+        type: 'harmony',
+        note,
+        time: 2.0,
+        duration: 1.8,
+        weight: clamp(0.56 + tension * 0.1, 0.55, 0.68),
+        technique: 'hit',
+        chordName,
+        params: { attack: 0.008 }
+      });
+    }
+
+    return events;
   }
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
@@ -758,9 +893,12 @@ export class CyberBluesBrain {
             params: { 
                 rules: { 
                     categories: [
-                        { name: 'laser', weight: 0.4 }, 
-                        { name: 'voice', weight: 0.1 },
-                        { name: 'bongo', weight: 0.5 }
+                        { name: 'bongo', weight: 0.36 },
+                        { name: 'laser', weight: 0.26 },
+                        { name: 'metal', weight: 0.16 },
+                        { name: 'glass', weight: 0.12 },
+                        { name: 'wood', weight: 0.08 },
+                        { name: 'voice', weight: 0.02 }
                     ] 
                 } 
             }

@@ -11,58 +11,75 @@ const DB_VERSION = 1;
 
 class AudioVault {
   private db: IDBPDatabase | null = null;
+  private initPromise: Promise<void> | null = null;
+  private inFlight: Map<string, Promise<ArrayBuffer | null>> = new Map();
   private isBlocked = false;
 
   public async init() {
     if (this.db || this.isBlocked) return;
-    try {
-      this.db = await openDB(DB_NAME, DB_VERSION, {
-        upgrade(db) {
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME);
-          }
-        },
-      });
-    } catch (e) {
-      this.isBlocked = true;
-      console.warn('[Vault] Storage restricted. Caching disabled.');
-    }
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = (async () => {
+      try {
+        this.db = await openDB(DB_NAME, DB_VERSION, {
+          upgrade(db) {
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              db.createObjectStore(STORE_NAME);
+            }
+          },
+        });
+      } catch (e) {
+        this.isBlocked = true;
+        console.warn('[Vault] Storage restricted. Caching disabled.');
+      } finally {
+        this.initPromise = null;
+      }
+    })();
+    return this.initPromise;
   }
 
   /**
-   * Умный прокси. НИКОГДА не выбрасывает исключение. 
+   * Умный прокси. НИКОГДА не выбрасывает исключение.
    * Если файла нет в кэше и нет сети — возвращает null.
    */
   public async fetch(url: string): Promise<ArrayBuffer | null> {
-    await this.init();
-    
-    // 1. Поиск в Vault (IndexedDB)
-    if (this.db && !this.isBlocked) {
-      try {
-        const cached = await this.db.get(STORE_NAME, url);
-        if (cached) return cached;
-      } catch (e) {}
-    }
+    const pending = this.inFlight.get(url);
+    if (pending) return pending;
 
-    // 2. Попытка сетевого запроса
-    try {
+    const task = (async () => {
+      await this.init();
+
+      // 1. Поиск в Vault (IndexedDB)
+      if (this.db && !this.isBlocked) {
+        try {
+          const cached = await this.db.get(STORE_NAME, url);
+          if (cached) return cached;
+        } catch (e) {}
+      }
+
+      // 2. Попытка сетевого запроса
+      try {
         const response = await fetch(url);
         if (!response.ok) return null;
-        
+
         const buffer = await response.arrayBuffer();
-        
-        // 3. Асинхронное сохранение
+
+        // 3. Фоновое сохранение без блокировки аудио-потока
         if (this.db && !this.isBlocked) {
-            try {
-                await this.db.put(STORE_NAME, buffer.slice(0), url);
-            } catch (e) {}
+          const copy = buffer.slice(0);
+          this.db.put(STORE_NAME, copy, url).catch(() => {});
         }
         return buffer;
-    } catch (networkError) {
+      } catch (networkError) {
         // Ошибка сети — возвращаем null, чтобы позволить системе работать без этого файла
         console.warn(`[Vault] Resource unavailable (Offline?): ${url}`);
         return null;
-    }
+      } finally {
+        this.inFlight.delete(url);
+      }
+    })();
+
+    this.inFlight.set(url, task);
+    return task;
   }
 
   public async getCachedCount(): Promise<number> {

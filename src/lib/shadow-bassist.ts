@@ -17,9 +17,12 @@ export class ShadowBassist {
         constrainFn: (note: number) => number,
         navInfo?: NavigationInfo,
         rootNote: number = 60,
-        genre: string = 'ambient'
+        genre: string = 'ambient',
+        epoch?: number,
+        tension: number = 0.5
     ): FractalEvent[] {
         const isTransition = navInfo?.isPartTransition === true;
+        const isBluesTurnaround = typeof epoch === 'number' && String(genre).toLowerCase().includes('blues') && (epoch % 4 === 3);
 
         // --- 1. ПОДГОТОВКА УНИСОНА ---
         const unisonEvents: FractalEvent[] = [];
@@ -60,10 +63,10 @@ export class ShadowBassist {
             });
         }
 
-        // --- 4. ПРИМЕНЕНИЕ ФИЛЛОВ НА ГРАНИЦАХ ---
-        if (isTransition) {
-            const fill = this.generateFill(genre, rootNote, constrainFn);
-            // Заменяем вторую половину такта филлом
+        // --- 4. ПРИМЕНЕНИЕ ФИЛЛОВ НА ГРАНИЦАХ И РАЗВОРОТАХ КВАДРАТА ---
+        if (isTransition || isBluesTurnaround) {
+            const fill = this.generateFill(genre, rootNote, constrainFn, epoch ?? 0, tension);
+            // Заменяем вторую половину такта филлом, сохраняя грув на 1–2 долях
             finalMix = [...finalMix.filter(e => e.time < 2.0), ...fill];
         }
 
@@ -73,7 +76,13 @@ export class ShadowBassist {
     /**
      * Генерация жанровых басовых филлов.
      */
-    private static generateFill(genre: string, root: number, constrain: (n: number) => number): FractalEvent[] {
+    private static generateFill(
+        genre: string,
+        root: number,
+        constrain: (n: number) => number,
+        epoch: number = 0,
+        tension: number = 0.5
+    ): FractalEvent[] {
         const fill: FractalEvent[] = [];
         const g = String(genre).toLowerCase();
 
@@ -84,10 +93,24 @@ export class ShadowBassist {
                 technique: 'pick', dynamics: 'f', phrasing: 'staccato'
             }));
         } else if (g.includes('blues')) {
-            [6, 7.5, 9, 10.5].forEach((t, i) => fill.push({
-                type: 'bass', note: constrain(root - 12 + [0, -2, -3, -4][i]),
-                time: t * TICK_TO_BEAT, duration: 0.25, weight: 1.0,
-                technique: 'pick', dynamics: 'mf', phrasing: 'legato'
+            // Чередуем восходящий буги-проход, хроматический разворот и нисходящий блюзовый спуск.
+            const patterns = [
+                { ticks: [6, 7.5, 9, 10.5], offsets: [0, 4, 5, 7], dur: 0.32 },
+                { ticks: [6, 8, 9, 10.5], offsets: [0, -2, -3, -5], dur: 0.34 },
+                { ticks: [6, 7.5, 9, 10, 11], offsets: [7, 6, 5, 3, 0], dur: 0.24 },
+            ];
+            const picked = patterns[Math.abs(Math.floor(epoch / 4)) % patterns.length];
+            const drive = Math.min(0.42, 0.24 + tension * 0.16);
+            picked.ticks.forEach((t, i) => fill.push({
+                type: 'bass',
+                note: constrain(root - 12 + picked.offsets[i]),
+                time: t * TICK_TO_BEAT,
+                duration: picked.dur,
+                weight: 0.96 + (i === picked.ticks.length - 1 ? 0.12 : 0),
+                technique: 'pick',
+                dynamics: 'f',
+                phrasing: 'staccato',
+                params: { isFill: true, attack: 0.008, drive }
             }));
         } else if (g === 'psybient' || g === 'trance' || g === 'foundry') {
             [6, 7, 9, 10.5].forEach((t, i) => fill.push({

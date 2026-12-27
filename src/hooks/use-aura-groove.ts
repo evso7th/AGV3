@@ -476,7 +476,15 @@ export const useAuraGroove = (): AuraGrooveProps => {
         try { 
             const parsed = JSON.parse(lR);
             setRoute(parsed); 
-            if (parsed.length > 0) setActiveRouteItemId(parsed[0].id);
+            if (parsed.length > 0) {
+                setActiveRouteItemId(parsed[0].id);
+                if (parsed[0].genre && parsed[0].genre !== 'random') {
+                    setGenreState(parsed[0].genre as Genre);
+                }
+                if (parsed[0].mood && parsed[0].mood !== 'random') {
+                    setMoodState(parsed[0].mood as Mood);
+                }
+            }
         } catch (e) {} 
     }
 
@@ -505,19 +513,29 @@ export const useAuraGroove = (): AuraGrooveProps => {
 
   useEffect(() => {
     if (isInitialized) {
+        let effectiveGenre = genre;
+        let effectiveMood = mood;
+        let effectiveRouteIndex = activeRouteIndex;
+        if (route.length > 0) {
+            const foundIdx = route.findIndex(it => it.id === activeRouteItemId);
+            const active = foundIdx >= 0 ? route[foundIdx] : route[0];
+            effectiveRouteIndex = foundIdx >= 0 ? foundIdx : 0;
+            if (active.genre && active.genre !== 'random') effectiveGenre = active.genre as Genre;
+            if (active.mood && active.mood !== 'random') effectiveMood = active.mood as Mood;
+        }
         updateSettings({
-          bpm, score, genre, instrumentSettings,
+          bpm, score, genre: effectiveGenre, instrumentSettings,
           drumSettings: { ...drumSettings, enabled: drumSettings.pattern !== 'none' && drumSettings.enabled },
           textureSettings: {
               sparkles: { enabled: textureSettings.sparkles.enabled, volume: textureSettings.sparkles.volume },
               sfx: { enabled: textureSettings.sfx.enabled, volume: textureSettings.sfx.volume },
           },
-          density, composerControlsInstruments, useHeritage, mood, introBars, 
+          density, composerControlsInstruments, useHeritage, mood: effectiveMood, introBars, 
           selectedCompositionIds, seed: currentSeed,
-          route, activeRouteIndex
+          route, activeRouteIndex: effectiveRouteIndex
         });
     }
-  }, [isInitialized, bpm, score, genre, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, mood, introBars, selectedCompositionIds, currentSeed, updateSettings, route, activeRouteIndex]);
+  }, [isInitialized, bpm, score, genre, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, mood, introBars, selectedCompositionIds, currentSeed, updateSettings, route, activeRouteIndex, activeRouteItemId]);
 
   useEffect(() => {
     if (isInitialized) {
@@ -598,14 +616,18 @@ export const useAuraGroove = (): AuraGrooveProps => {
   useEffect(() => {
     if (activeRouteItemId) {
         const activeItem = route.find(it => it.id === activeRouteItemId);
-        if (activeItem && activeItem.genre !== 'random' && activeItem.mood !== 'random') {
-            const g = activeItem.genre as Genre;
-            setGenreState(g);
-            setMoodState(activeItem.mood as Mood);
-            if (g !== prevAppliedGenreRef.current) {
-                prevAppliedGenreRef.current = g;
-                applyGenreMix(g);
-                applyGenreEq(g);
+        if (activeItem) {
+            if (activeItem.genre && activeItem.genre !== 'random') {
+                const g = activeItem.genre as Genre;
+                setGenreState(g);
+                if (g !== prevAppliedGenreRef.current) {
+                    prevAppliedGenreRef.current = g;
+                    applyGenreMix(g);
+                    applyGenreEq(g);
+                }
+            }
+            if (activeItem.mood && activeItem.mood !== 'random') {
+                setMoodState(activeItem.mood as Mood);
             }
         }
     }
@@ -640,18 +662,37 @@ export const useAuraGroove = (): AuraGrooveProps => {
 
   const handlePlayPause = useCallback(async () => { 
     if (!isInitialized) {
+        let targetG = genre;
+        let targetM = mood;
+        let targetIdx = activeRouteIndex >= 0 ? activeRouteIndex : 0;
+        if (route.length > 0) {
+            const foundIdx = route.findIndex(it => it.id === activeRouteItemId);
+            const active = foundIdx >= 0 ? route[foundIdx] : route[0];
+            targetIdx = foundIdx >= 0 ? foundIdx : 0;
+            if (active.genre && active.genre !== 'random') targetG = active.genre as Genre;
+            if (active.mood && active.mood !== 'random') targetM = active.mood as Mood;
+            if (!activeRouteItemId) {
+                setActiveRouteItemId(active.id);
+            }
+            if (targetG !== genre) setGenreState(targetG);
+            if (targetM !== mood) setMoodState(targetM);
+        }
+
+        // Cache initial settings before initialize() creates the worker and loads DNA
+        updateSettings({
+            bpm, score, genre: targetG, mood: targetM, instrumentSettings,
+            drumSettings: { ...drumSettings, enabled: drumSettings.pattern !== 'none' && drumSettings.enabled },
+            textureSettings: {
+                sparkles: { enabled: textureSettings.sparkles.enabled, volume: textureSettings.sparkles.volume },
+                sfx: { enabled: textureSettings.sfx.enabled, volume: textureSettings.sfx.volume },
+            },
+            density, composerControlsInstruments, useHeritage, introBars,
+            selectedCompositionIds, seed: currentSeed || Date.now(),
+            route, activeRouteIndex: targetIdx
+        });
+
         const success = await initialize();
         if (success) {
-            let targetG = genre;
-            if (route.length > 0) {
-                const active = route.find(it => it.id === activeRouteItemId) || route[0];
-                if (active.genre !== 'random') targetG = active.genre as Genre;
-                if (!activeRouteItemId) {
-                    setActiveRouteItemId(active.id);
-                    setMoodState(active.mood as Mood);
-                }
-            }
-            
             applyGenreMix(targetG);
             applyGenreEq(targetG);
             
@@ -679,7 +720,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
         }
         setIsPlaying(!isPlaying); 
     }
-  }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, eqSettings, setEQGain, genre, mood, updateSettings, applyGenreMix, applyGenreEq]);
+  }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, activeRouteIndex, eqSettings, setEQGain, genre, mood, bpm, score, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, introBars, selectedCompositionIds, currentSeed, updateSettings, applyGenreMix, applyGenreEq]);
 
   const handleStartAlbumMode = useCallback(async () => {
     if (!isInitialized) {

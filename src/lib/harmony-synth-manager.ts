@@ -124,13 +124,18 @@ export class HarmonySynthManager {
         let effectiveInstrument = targetInstrument;
         if (targetInstrument === 'guitarChords') {
             effectiveInstrument = (barCount % 2 === 0) ? 'yamahaChords' : 'guitarChords';
+        } else if (targetInstrument === 'telecasterChords') {
+            effectiveInstrument = 'guitarChords';
         }
 
-        const isSampler = ['guitarChords', 'yamahaChords', 'violin'].includes(effectiveInstrument);
+        const isSampler = ['guitarChords', 'telecasterChords', 'yamahaChords', 'violin'].includes(effectiveInstrument);
 
         if (isSampler) {
             switch (effectiveInstrument) {
-                case 'guitarChords': this.guitarChords.schedule(notes, barStartTime); break;
+                case 'guitarChords':
+                case 'telecasterChords':
+                    this.guitarChords.schedule(notes, barStartTime);
+                    break;
                 case 'yamahaChords': this.yamahaChords.schedule(notes, barStartTime); break;
                 case 'violin': this.violin.schedule(notes, barStartTime); break;
             }
@@ -150,7 +155,7 @@ export class HarmonySynthManager {
         if (!this.isInitialized) return;
         this.activeInstrumentName = instrumentName;
         
-        const isSampler = ['guitarChords', 'yamahaChords', 'violin'].includes(instrumentName);
+        const isSampler = ['guitarChords', 'telecasterChords', 'yamahaChords', 'violin'].includes(instrumentName);
         if (!isSampler && instrumentName !== 'none' && instrumentName !== 'flute' && instrumentName !== 'piano') {
             await this.loadSynth(instrumentName);
         }

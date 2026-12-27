@@ -349,10 +349,13 @@ export class FractalMusicEngine {
 
     this.lastEvents = result ? [...result.events] : [];
     
-    if (this.lastEvents.length > 25) {
-        const priorityOrder = ['bass', 'drums', 'melody'];
+    const isClassicBlues = this.config.genre === 'blues' && ['calm', 'joyful', 'epic', 'enthusiastic'].includes(this.config.mood);
+    const maxEventsCap = (this.config.genre === 'ambient' || this.config.genre === 'psybient' || this.config.genre === 'foundry' || this.config.genre === 'reggae' || this.config.genre === 'cyber_blues' || isClassicBlues) ? 52 : 25;
+    if (this.lastEvents.length > maxEventsCap) {
+        const priorityOrder = ['bass', 'drums', 'melody', 'harmony'];
         this.lastEvents = this.lastEvents.filter(e => {
-            if (priorityOrder.includes(e.type as string)) return true;
+            const t = String(e.type);
+            if (priorityOrder.includes(t) || t.startsWith('drum')) return true;
             return this.random.next() > 0.6; 
         });
     }

@@ -94,17 +94,29 @@ export class ShadowDrummer {
     ): FractalEvent[] {
         if (FILL_CONFIG.excludedGenres.includes(genre)) return events;
 
+        // Сохраняем стоп-тайм (паузу на 4-й доле), чтобы барабаны не размазывали тишину.
+        const stopTimeGate = events.find(e => typeof e.params?.stopTimeGate === 'number')?.params?.stopTimeGate;
+        if (typeof stopTimeGate === 'number') {
+            return events.filter(e => e.time < stopTimeGate - 0.01);
+        }
+
         const isTrance = genre === 'psybient' || genre === 'foundry';
         const isAmbient = genre === 'ambient';
+        const isBluesLike = genre === 'blues' || genre === 'cyber_blues';
 
-        const melodyInFillZone = !isTrance && !isAmbient && events.some(e => {
-            const types = Array.isArray(e.type) ? e.type : [e.type];
-            return types.includes('melody') && e.time >= (FILL_CONFIG.melodyGuardThreshold * TICK_TO_BEAT);
-        });
+        const melodyNotesInFillZone = (!isTrance && !isAmbient)
+            ? events.filter(e => {
+                const types = Array.isArray(e.type) ? e.type : [e.type];
+                return types.includes('melody') && e.time >= (FILL_CONFIG.melodyGuardThreshold * TICK_TO_BEAT);
+              }).length
+            : 0;
 
-        if (melodyInFillZone) return events;
+        // В блюзе одиночная тянущаяся нота/бенд не должна глушить барабанный брейк.
+        if (isBluesLike ? melodyNotesInFillZone >= 3 : melodyNotesInFillZone > 0) return events;
 
-        const interval = isTrance ? FILL_CONFIG.tranceTriggerEveryNBars : FILL_CONFIG.triggerEveryNBars;
+        const interval = (isTrance || (isBluesLike && (feel === 'shuffle' || tension >= 0.45)))
+            ? FILL_CONFIG.tranceTriggerEveryNBars
+            : FILL_CONFIG.triggerEveryNBars;
         const isTimeForFill = (barCount + 1) % interval === 0;
         const isExtremeTension = tension >= FILL_CONFIG.tensionThreshold;
         

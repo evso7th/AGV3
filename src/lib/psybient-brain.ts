@@ -29,8 +29,17 @@ import {
     applyRhythmicJitter
 } from './music-theory';
 import { ShadowBassist } from './shadow-bassist';
-
-const VARIETY_KICKS = ['drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality'];
+import {
+    getPsybientStyleProfile,
+    wrapPsybientNote,
+    renderPsybientDrums,
+    renderPsybientBass,
+    renderDubChordStabs,
+    renderPsybientArpeggio,
+    renderPsybientFallbackMelody,
+    renderPsybientHarmony,
+    type PsybientStyleProfile,
+} from './psybient-styles';
 
 class SeededRNG {
   private state: number;
@@ -100,12 +109,8 @@ export class PsybientBrain {
         return { next, nextInt };
     }
 
-    private wrapMelody(midi: number): number {
-        let v = midi;
-        if (!isFinite(v) || isNaN(v)) return 60;
-        while (v > this.MELODY_CEILING) v -= 12;
-        while (v < 48) v += 12;
-        return v;
+    private wrapMelody(midi: number, profile?: PsybientStyleProfile): number {
+        return wrapPsybientNote(midi, profile || getPsybientStyleProfile(this.mood));
     }
 
     public updateCloudAxioms(
@@ -208,157 +213,170 @@ export class PsybientBrain {
 
     public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
         const tension = dna.tensionMap?.[epoch] ?? 0.5;
-        if (epoch >= this.soloistBusyUntilBar) this.selectNextAxiom(navInfo, dna, epoch);
+        const profile = getPsybientStyleProfile(this.mood);
+        if (epoch >= this.soloistBusyUntilBar) {
+            this.selectNextAxiom(navInfo, dna, epoch);
+            // Мягкая ротация мутаций из пула стиля вместо вечного 'none'
+            const mutIdx = calculateMusiNum(Math.floor(epoch / 8), 23, this.seed, profile.mutationPool.length);
+            this.currentMutationType = profile.mutationPool[mutIdx];
+        }
 
-        const resRoot = (this.currentNativeRoot !== null) ? this.currentNativeRoot : currentChord.rootNote;
-        const resChord = { ...currentChord, rootNote: resRoot };
+        // Следуем за реальной аккордовой сеткой (не замораживаем на одном currentNativeRoot).
+        const resChord = { ...currentChord };
         const events: FractalEvent[] = [];
         const instrumentOverrides: Partial<InstrumentHints> = {};
 
-        if (hints.drums) events.push(...this.renderVariedTranceBeat(epoch, tension));
+        if (hints.drums) events.push(...renderPsybientDrums(epoch, tension, profile, this.seed));
 
         const totalTrackBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
         const mosaicBar = this.getMosaicIndex(epoch, totalTrackBars);
 
         let accompEvents: FractalEvent[] = [];
-        // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
-        if (this.random.next() <= 0.65) {
-            const useMono = this.random.next() < 0.85; 
+        let pianoHeritageCount = 0;
+
+        if (this.random.next() <= profile.accompBarChance) {
+            const useMono = this.random.next() < profile.monoCollapseChance;
 
             this.currentAccompAxioms.forEach(ax => {
                 const role = String(ax.role || '').toLowerCase();
                 const isPiano = role.includes('piano');
-                if (isPiano && this.random.next() > 0.6) return;
+                if (isPiano && this.random.next() > 0.85) return;
 
                 let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
                 if (target && (hints as any)[target]) {
-                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar);
-                    
+                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar, profile);
+
                     if (useMono && layer.length > 1) {
-                        const rootOnly = layer.sort((a,b) => a.note - b.note).slice(0, 1);
+                        const rootOnly = layer.sort((a, b) => a.note - b.note).slice(0, 1);
                         accompEvents.push(...rootOnly);
                     } else {
                         accompEvents.push(...layer);
                     }
+                    if (isPiano) pianoHeritageCount += layer.length;
                 }
             });
         }
+
+        // Дабовые аккорд-стэбы с псевдо-дилеем (сердце Deepchord / Fluxion / Claro / Zero Cult)
+        if (hints.accompaniment) {
+            const existingAccomp = accompEvents.filter(e => e.type === 'accompaniment').length;
+            if (existingAccomp < 3 || profile.dubStabChance >= 0.7) {
+                accompEvents.push(...renderDubChordStabs(epoch, resChord, tension, profile, this.seed));
+            }
+        }
+
+        // Пространственное арпеджио в pianoAccompaniment, если аксиома не перегружает слой
+        if (hints.pianoAccompaniment && pianoHeritageCount < 3) {
+            accompEvents.push(...renderPsybientArpeggio(epoch, resChord, tension, profile, this.seed));
+        }
+
         events.push(...accompEvents);
 
         if (hints.bass) {
-            const hBass = this.currentBassAxiom?.length > 0 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar) : [];
-            const gBass = this.renderGenerativeBass(resChord);
+            const hBass = this.currentBassAxiom?.length > 0
+                ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar, profile)
+                : [];
+            const gBass = renderPsybientBass(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n));
             const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'psybient');
             events.push(...finalBass);
         }
 
         if (hints.melody) {
-            if (this.currentPreferredInstrument) {
-                instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'psybient');
-            }
-            if (this.currentAxiom?.length > 0) {
-                events.push(...this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar));
+            const rawMelodyTimbre = this.currentPreferredInstrument
+                || (tension > 0.68 ? profile.melodyPeakTimbre : profile.melodyDefaultTimbre);
+            instrumentOverrides.melody = resolveSemanticTimbre(rawMelodyTimbre, tension, 'melody', 'psybient');
+
+            const melodyEvents = this.currentAxiom?.length > 0
+                ? this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar, profile)
+                : [];
+
+            if (melodyEvents.length > 0) {
+                events.push(...melodyEvents);
+            } else {
+                events.push(...renderPsybientFallbackMelody(epoch, resChord, tension, profile, this.seed));
             }
         }
 
         if (hints.harmony) {
-            if (calculateMusiNum(epoch, 13, this.seed, 10) < 3) {
-                const hTimbre = this.random.next() < 0.5 ? 'guitarChords' : 'violin';
-                instrumentOverrides.harmony = hTimbre;
-                const harmonyEvents = this.renderDerivativeHarmony(resChord, hTimbre);
-                events.push(...harmonyEvents);
+            const harmonyRes = renderPsybientHarmony(epoch, resChord, tension, profile, this.seed);
+            if (harmonyRes) {
+                instrumentOverrides.harmony = harmonyRes.timbre;
+                events.push(...harmonyRes.events);
             }
         }
 
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-        return { events, tension, trackName: this.currentTrackName, activeAxioms: { ensemble: 'Shadow Psychill' }, instrumentOverrides };
+        return {
+            events,
+            tension,
+            trackName: this.currentTrackName,
+            activeAxioms: { ensemble: profile.label },
+            instrumentOverrides
+        };
     }
 
-    private renderDerivativeHarmony(chord: GhostChord, timbre: string): FractalEvent[] {
-        const note = this.wrapMelody(chord.rootNote + 12);
-        return [{
-            type: 'harmony',
-            note: note,
-            time: 0,
-            duration: 4.0,
-            weight: 0.35,
-            technique: 'hit' as Technique,
-            dynamics: 'p' as Dynamics,
-            phrasing: 'legato' as Phrasing
-        }];
-    }
-
-    private renderVariedTranceBeat(epoch: number, tension: number): FractalEvent[] {
-        const events: FractalEvent[] = [];
-        let kickType = 'drum_kick_reso';
-        if ((epoch % 16) >= 14) kickType = VARIETY_KICKS[calculateMusiNum(this.seed, 11, epoch, VARIETY_KICKS.length)];
-        [0, 3, 6, 9].forEach(t => events.push({ type: kickType as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing }));
-        [3, 9].forEach(t => events.push({ type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.2, weight: 1.0, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'staccato' as Phrasing }));
-        
-        const subdivisions = [1.5, 4.5, 7.5, 10.5]; 
-        subdivisions.forEach(t => {
-            if (this.random.next() < 0.3 + (tension * 0.4)) {
-                const isTube = this.random.next() > 0.6; 
-                const idNum = (calculateMusiNum(epoch + Math.floor(t), 17, this.seed, isTube ? 10 : 15) + 1).toString().padStart(3, '0');
-                const type = isTube ? `drum_tube-${idNum}` : `drum_perc-${idNum}`;
-
-                events.push({
-                    type: type as any,
-                    note: 60,
-                    time: t * TICK_TO_BEAT,
-                    duration: 0.1,
-                    weight: 0.35 + (this.random.next() * 0.25),
-                    technique: 'hit' as Technique,
-                    dynamics: 'mf' as Dynamics,
-                    phrasing: 'staccato' as Phrasing,
-                    pan: (this.random.next() * 0.6 - 0.3)
-                });
-            }
-        });
-
-        return events;
-    }
-
-    private renderHeritageLayer(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, tension: number, mosaicBar: number): FractalEvent[] {
+    private renderHeritageLayer(
+        chord: GhostChord,
+        epoch: number,
+        phrase: any[],
+        type: InstrumentPart,
+        tension: number,
+        mosaicBar: number,
+        profile?: PsybientStyleProfile
+    ): FractalEvent[] {
         if (!phrase || phrase.length === 0) return [];
+        const p = profile || getPsybientStyleProfile(this.mood);
         let mutated = this.applyMutationLogic(phrase, tension, this.seed + epoch);
         const localBarCount = this.phraseBarCount(mutated);
         const offset = (Math.abs(mosaicBar) % localBarCount) * TICKS_PER_BAR;
-        
+
         const isAccomp = type === 'accompaniment' || type === 'harmony' || type === 'pianoAccompaniment';
+        const isMelody = type === 'melody';
 
         return mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR).map(n => {
             const tickInBar = n.t - offset;
             const isGolden = [0, 3, 6, 9].includes(tickInBar);
 
-            // #ЗАЧЕМ: Ultra-Sieve (0.80).
-            if (isAccomp && !isGolden && this.random.next() < 0.80) return null;
+            // Бережно сохраняем синкопы аксиом (вместо старого отсева 80% нот).
+            if (isAccomp && !isGolden && this.random.next() > p.accompKeepProb) return null;
+
+            const semitone = DEGREE_TO_SEMITONE[n.deg] || 0;
+            const note = type === 'bass'
+                ? this.constrainBassOctave(chord.rootNote - 12 + semitone)
+                : this.wrapMelody(chord.rootNote + 12 + semitone, p);
 
             return {
-                type, note: type === 'bass' ? this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)) : this.wrapMelody(chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)),
-                time: (n.t - offset) * TICK_TO_BEAT, duration: n.d * TICK_TO_BEAT, weight: type === 'bass' ? 0.9 : (type === 'melody' ? 1.1 : 0.45),
-                technique: (type === 'melody' ? 'swell' : 'hit') as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing,
-                params: { attack: (type === 'melody' ? 0.01 : 0.5), release: 1.5 }
+                type,
+                note,
+                time: tickInBar * TICK_TO_BEAT,
+                duration: Math.max(0.18, n.d * TICK_TO_BEAT),
+                weight: type === 'bass' ? 0.94 : (isMelody ? (0.86 + tension * 0.14) : 0.56),
+                technique: (n.tech || (isMelody ? 'swell' : 'hit')) as Technique,
+                dynamics: (isMelody && tension > 0.6 ? 'f' : 'mf') as Dynamics,
+                phrasing: (n.phrasing || 'legato') as Phrasing,
+                params: {
+                    attack: isMelody ? p.melodyAttack : 0.03,
+                    release: isMelody ? p.melodyRelease : 1.1,
+                }
             };
         }).filter(Boolean) as FractalEvent[];
-    }
-
-    private renderGenerativeBass(chord: GhostChord): FractalEvent[] {
-        const root = this.constrainBassOctave(chord.rootNote - 12);
-        return [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].map(t => ({
-            type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.25, weight: 0.9,
-            technique: 'pulse' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
-        }));
     }
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         
-        if (this.random.next() < 0.40) {
+        if (this.random.next() < 0.42) {
             events.push({
-                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 1.0, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
-                params: { rules: { categories: [{ name: 'laser', weight: 0.9 }, { name: 'voice', weight: 0.1 }] } }
+                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                params: { rules: { categories: [
+                    { name: 'texture', weight: 0.34 },
+                    { name: 'glass', weight: 0.26 },
+                    { name: 'laser', weight: 0.22 },
+                    { name: 'bongo', weight: 0.10 },
+                    { name: 'wood', weight: 0.05 },
+                    { name: 'voice', weight: 0.03 }
+                ] } }
             });
         }
 

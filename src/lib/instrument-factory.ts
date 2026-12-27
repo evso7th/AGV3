@@ -6,6 +6,7 @@
 import { dbToGain } from './guitar-loudness';
 import { MIXER_SETTINGS } from './mixer-settings';
 import { buildMobileInstrument } from './mobile-instrument-factory';
+import { ensureGuitarPickTransients, getLoadedPickTransient } from './guitar-pick-transients';
 
 // ───── TYPES ─────
 
@@ -296,7 +297,7 @@ export const enforceVoiceLimit = (ctx: AudioContext) => {
 
 const resolveBaseCutoff = (p: any): number => {
     if (typeof p?.lpf === 'number') return p.lpf;
-    const v = p?.lpf?.cutoff ?? p?.filter?.cutoff ?? 2000;
+    const v = p?.lpf?.cutoff ?? p?.filter?.cutoff ?? p?.post?.lpf ?? 2000;
     return isFinite(v) ? v : 2000;
 };
 
@@ -341,7 +342,8 @@ const createIndependentVoice = (
       releaseTau = 0.4; 
   }
 
-  const attackTime = clamp(Math.min(adsr.a, activeDur * 0.4), type === 'bass' ? 0.005 : 0.001, 8);
+  const rawAttack = (type === 'guitar' && adsr.a <= 0.025) ? Math.min(adsr.a, 0.006) : adsr.a;
+  const attackTime = clamp(Math.min(rawAttack, activeDur * 0.4), type === 'bass' ? 0.005 : (type === 'guitar' ? 0.002 : 0.001), 8);
   const decayTau = Math.max(adsr.d / 3, 0.001);
   const noteOffTime = now + Math.max(activeDur, attackTime + 0.002);
   const releaseStart = Math.max(noteOffTime, now + attackTime + 0.002);
@@ -364,7 +366,11 @@ const createIndependentVoice = (
     const osc = ctx.createOscillator();
     osc.setPeriodicWave(getGuitarWave(ctx, p.osc?.width || 0.45));
     osc.frequency.setValueAtTime(f0, now);
-    osc.detune.setValueAtTime(randomDetune, now);
+    // String pick pitch pluck: sharp deflection settles back to nominal pitch over ~25-32 ms
+    const pluckCents = clamp(10 + velocity * 14, 8, 28);
+    const pluckDur = 0.022 + clamp(velocity, 0, 1) * 0.012;
+    osc.detune.setValueAtTime(randomDetune + pluckCents, now);
+    osc.detune.linearRampToValueAtTime(randomDetune, now + pluckDur);
     osc.connect(voiceGain); osc.start(now); osc.stop(expirationTime);
     nodes.push(osc); oscs.push(osc);
   } else if (type === 'organ') {
@@ -396,7 +402,10 @@ const createIndependentVoice = (
   }
 
   let chainHead: AudioNode = voiceGain;
-  const driveAmount = type === 'bass' ? 0.2 : (eventParams?.drive ?? p.drive?.amount ?? 0);
+  let preDriveTarget: AudioNode | null = null;
+  const driveAmount = type === 'bass'
+    ? clamp(eventParams?.drive != null ? eventParams.drive * 0.62 : 0.2, 0.2, 0.45)
+    : (eventParams?.drive ?? p.drive?.amount ?? 0);
   
   if (p.drive?.boost && !isLowCapacity) {
       const booster = ctx.createBiquadFilter();
@@ -406,29 +415,75 @@ const createIndependentVoice = (
       booster.gain.value = 8;
       chainHead.connect(booster);
       chainHead = booster;
+      preDriveTarget = booster;
       nodes.push(booster);
   }
 
   if (driveAmount > 0.01) {
     const shaper = ctx.createWaveShaper();
     shaper.curve = getDriveCurve(p.drive?.type || 'soft', driveAmount);
-    shaper.oversample = isMobileDevice ? 'none' : ((p.drive?.type === 'fuzz' || p.drive?.type === 'muff') ? '4x' : '2x');
+    const isLeadFuzz = !isMobileDevice && role === 'melody' && (p.drive?.type === 'fuzz' || p.drive?.type === 'muff');
+    shaper.oversample = isLeadFuzz ? '2x' : 'none';
     chainHead.connect(shaper);
     chainHead = shaper;
+    if (!preDriveTarget) preDriveTarget = shaper;
     nodes.push(shaper);
   }
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
   const baseCutoff = resolveBaseCutoff(p);
-  filter.Q.value = resolveQ(p);
+  const presetQ = p?.lpf?.q ?? p?.filter?.q;
+  filter.Q.value = (type === 'guitar' && !isFinite(presetQ)) ? 1.1 : resolveQ(p);
   let finalCutoff = baseCutoff * Math.pow(2, (midi - 60) * 0.5 / 12);
   
   if (p.drive?.cabCap) {
       finalCutoff = Math.min(finalCutoff, p.drive.cabCap);
   }
-  
-  filter.frequency.value = clamp(finalCutoff, 60, 16000);
+
+  if (type === 'guitar') {
+      // Guitar filter envelope: bright pick strike decays quickly into warm body resonance
+      const brightness = clamp(isFinite(p.pluckBrightness) ? p.pluckBrightness : 0.65, 0.2, 1.0);
+      const sustainCutoff = clamp(finalCutoff * (0.48 + brightness * 0.22), 900, 4200);
+      const maxPeak = p.drive?.cabCap ? Math.min(p.drive.cabCap * 1.35, 9500) : 9500;
+      const peakCutoff = clamp(Math.max(finalCutoff * (1.25 + brightness * 0.65), sustainCutoff * 1.9), sustainCutoff + 100, maxPeak);
+      const envDecay = 0.055 + brightness * 0.065;
+      filter.frequency.setValueAtTime(peakCutoff, now);
+      filter.frequency.exponentialRampToValueAtTime(sustainCutoff, now + envDecay);
+
+      // Layer real 22 ms Telecaster pick transient directly before drive/filter
+      const pick = getLoadedPickTransient(ctx, midi);
+      if (pick && typeof ctx.createBufferSource === 'function') {
+          const transientTarget = preDriveTarget ?? filter;
+          const tSrc = ctx.createBufferSource();
+          tSrc.buffer = pick.buffer;
+          tSrc.playbackRate.value = pick.playbackRate;
+
+          const tHpf = ctx.createBiquadFilter();
+          tHpf.type = 'highpass';
+          tHpf.frequency.value = 500;
+          tHpf.Q.value = 0.707;
+
+          const tGain = ctx.createGain();
+          const presetTransient = isFinite(p.attackTransient)
+              ? clamp(0.45 + p.attackTransient * 3.0, 0.35, 1.25)
+              : clamp(0.50 + brightness * 0.45, 0.45, 0.95);
+          const driveBoost = driveAmount > 0.4 ? 1.15 : 1.0;
+          tGain.gain.setValueAtTime(clamp(level * presetTransient * driveBoost, 0.02, 1.5), now);
+
+          tSrc.connect(tHpf);
+          tHpf.connect(tGain);
+          tGain.connect(transientTarget);
+          tSrc.onended = () => {
+              tSrc.onended = null;
+              try { tSrc.disconnect(); tHpf.disconnect(); tGain.disconnect(); } catch (e) {}
+          };
+          tSrc.start(now);
+          nodes.push(tSrc, tHpf, tGain);
+      }
+  } else {
+      filter.frequency.value = clamp(finalCutoff, 60, 16000);
+  }
   if (extras?.lfoBus) { 
       extras.lfoBus.connect(filter.frequency); 
       paramLinks.push({ src: extras.lfoBus, param: filter.frequency }); 
@@ -491,6 +546,9 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
   }
 
   const { type = 'synth', preset = {} as any, output = ctx.destination, role = null, seed } = config;
+  if (type === 'guitar') {
+    void ensureGuitarPickTransients(ctx);
+  }
   
   const instSeed = isFinite(seed as number) ? hash32(seed as number, instrumentCounter++) : (Math.random() * 4294967296) >>> 0;
   const instrumentId = `inst_${instSeed.toString(36)}`;
@@ -505,16 +563,49 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
   const panner = ctx.createStereoPanner();
   const hpf = ctx.createBiquadFilter(); hpf.type = 'highpass';
   const mudCut = ctx.createBiquadFilter(); mudCut.type = 'peaking';
+  const cabBody = type === 'guitar' ? ctx.createBiquadFilter() : null;
+  const cabPresence = type === 'guitar' ? ctx.createBiquadFilter() : null;
+  const cabRollOff = type === 'guitar' ? ctx.createBiquadFilter() : null;
+
+  if (cabBody) { cabBody.type = 'peaking'; cabBody.frequency.value = 190; cabBody.Q.value = 1.0; }
+  if (cabPresence) { cabPresence.type = 'peaking'; cabPresence.frequency.value = 2650; cabPresence.Q.value = 1.2; }
+  if (cabRollOff) { cabRollOff.type = 'lowpass'; cabRollOff.Q.value = 0.85; }
 
   const applyTone = (p: any) => {
     if (destroyed) return;
     const now = ctx.currentTime;
-    mudCut.frequency.setTargetAtTime(type === 'bass' ? 220 : 280, now, 0.03);
-    mudCut.gain.setTargetAtTime(type === 'bass' ? -2.5 : -4.5, now, 0.03);
+    const mudFreq = isFinite(p?.mud?.freq) ? p.mud.freq : (type === 'bass' ? 220 : (type === 'guitar' ? 380 : 280));
+    const mudGain = isFinite(p?.mud?.gainDb) ? p.mud.gainDb : (type === 'bass' ? -2.5 : (type === 'guitar' ? -3.5 : -4.5));
+    const mudQ = isFinite(p?.mud?.q) ? p.mud.q : 1.0;
+    mudCut.frequency.setTargetAtTime(mudFreq, now, 0.03);
+    mudCut.gain.setTargetAtTime(mudGain, now, 0.03);
+    mudCut.Q.setTargetAtTime(mudQ, now, 0.03);
     hpf.frequency.setTargetAtTime(p?.hpf ?? HPF_BY_TYPE[type] ?? 80, now, 0.03);
+
+    if (cabBody) {
+      cabBody.gain.setTargetAtTime(isFinite(p?.cab?.bodyDb) ? clamp(p.cab.bodyDb, -6, 6) : 2.5, now, 0.03);
+    }
+    if (cabPresence) {
+      const bright = isFinite(p?.pluckBrightness) ? clamp(p.pluckBrightness, 0.2, 1.0) : 0.65;
+      cabPresence.gain.setTargetAtTime(1.5 + bright * 2.5, now, 0.03);
+    }
+    if (cabRollOff) {
+      const rollFreq = clamp(p?.drive?.cabCap ?? p?.post?.lpf ?? 4200, 1800, 7500);
+      cabRollOff.frequency.setTargetAtTime(rollFreq, now, 0.03);
+    }
   };
 
-  instrumentGain.connect(hpf); hpf.connect(mudCut); mudCut.connect(panner); panner.connect(currentOut);
+  instrumentGain.connect(hpf);
+  hpf.connect(mudCut);
+  if (cabBody && cabPresence && cabRollOff) {
+    mudCut.connect(cabBody);
+    cabBody.connect(cabPresence);
+    cabPresence.connect(cabRollOff);
+    cabRollOff.connect(panner);
+  } else {
+    mudCut.connect(panner);
+  }
+  panner.connect(currentOut);
   applyTone(currentPreset);
 
   const killOwn = (immediate: boolean) => {
@@ -548,6 +639,9 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
             if (instrumentGain) instrumentGain.disconnect();
             if (hpf) hpf.disconnect();
             if (mudCut) mudCut.disconnect();
+            if (cabBody) cabBody.disconnect();
+            if (cabPresence) cabPresence.disconnect();
+            if (cabRollOff) cabRollOff.disconnect();
             if (panner) panner.disconnect();
         } catch (e) {} 
         currentOut = null as any; 
@@ -557,6 +651,9 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
             if (instrumentGain) instrumentGain.disconnect();
             if (hpf) hpf.disconnect();
             if (mudCut) mudCut.disconnect();
+            if (cabBody) cabBody.disconnect();
+            if (cabPresence) cabPresence.disconnect();
+            if (cabRollOff) cabRollOff.disconnect();
             if (panner) panner.disconnect();
         } catch (e) {} 
     },
