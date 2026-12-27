@@ -1,6 +1,6 @@
 /**
-@fileOverview Cyber Blues Presets Library V1.9 — "Unity Gain Standard".
-#ЗАЧЕМ: Унификация громкости всех пресетов Cyber Blues.
+@fileOverview Cyber Blues Presets Library V2.0 — "Garage Giant Heavy".
+#ЗАЧЕМ: Усиление тяжести через Pre-Gain и Асимметрию (V5.1).
 */
 export const SB_PRESETS = {
 // ───── PADS & SYNTHS (Dynamic Group: dynamicPad) ─────
@@ -17,7 +17,7 @@ noise: { on: true, gain: 0.04 },
 adsr: { a: 0.005, d: 0.4, s: 0.8, r: 0.4 },
 lpf: { cutoff: 4200, q: 4.5 },
 lfo: { rate: 2.5, amount: 1200, target: 'filter' },
-drive: { type: 'fuzz', amount: 0.85, boost: true, cabCap: 3500 }, 
+drive: { type: 'fuzz', amount: 0.85, preGain: 2.2, asym: 0.08, boost: true, cabCap: 3500 }, 
 reverbMix: 0.08
 },
 sb_synth_ambient_pad_lush: {
@@ -32,7 +32,7 @@ osc: [
 adsr: { a: 0.8, d: 1.5, s: 0.85, r: 2.0 },
 lpf: { cutoff: 1200, q: 2.5 },
 lfo: { rate: 0.3, amount: 600, target: 'filter' },
-drive: { type: 'fuzz', amount: 0.75, boost: false, cabCap: 2500 }, 
+drive: { type: 'fuzz', amount: 0.75, preGain: 1.8, asym: 0.06, boost: false, cabCap: 2500 }, 
 reverbMix: 0.15
 },
 sb_synth_cave_pad: {
@@ -46,7 +46,7 @@ osc: [
 ],
 adsr: { a: 1.5, d: 2.5, s: 0.9, r: 3.5 },
 lpf: { cutoff: 600, q: 3.0 },
-drive: { type: 'fuzz', amount: 0.85, boost: true, cabCap: 1500 }, 
+drive: { type: 'fuzz', amount: 0.85, preGain: 2.0, asym: 0.1, boost: true, cabCap: 1500 }, 
 reverbMix: 0.25
 },
 // ───── ORGANS (Dynamic Group: dynamicOrgan) ─────
@@ -62,7 +62,7 @@ osc: [
 ],
 adsr: { a: 0.005, d: 0.08, s: 0.95, r: 0.4 },
 lpf: { cutoff: 4500, q: 3.2 },
-drive: { type: 'muff', amount: 0.92, boost: true, cabCap: 4000 },
+drive: { type: 'muff', amount: 0.92, preGain: 1.6, asym: 0.12, boost: true, cabCap: 4000 },
 reverbMix: 0.12
 },
 sb_organ_soft_jazz: {
@@ -76,7 +76,7 @@ osc: [
 ],
 adsr: { a: 0.01, d: 0.12, s: 0.88, r: 0.35 },
 lpf: { cutoff: 2800, q: 2.2 },
-drive: { type: 'fuzz', amount: 0.78, boost: false, cabCap: 3000 },
+drive: { type: 'fuzz', amount: 0.78, preGain: 1.4, asym: 0.05, boost: false, cabCap: 3000 },
 reverbMix: 0.08
 },
 // ───── GUITARS ─────
@@ -89,14 +89,14 @@ adsr: { a: 0.003, d: 0.35, s: 0.38, r: 1.4 },
 lpf: 3200,
 pluckBrightness: 0.45,
 reverbMix: 0.03,
-drive: { type: 'fuzz', amount: 0.65, boost: true, cabCap: 3200 }
+drive: { type: 'fuzz', amount: 0.65, preGain: 1.5, boost: true, cabCap: 3200 }
 },
 sb_guitar_shineOn: {
 type: 'guitar',
 name: 'Cyber Doom Shine',
 volume: 0.5,
 osc: { width: 0.5 },
-drive: { type: 'muff', amount: 0.85, boost: true, cabCap: 3500 }, 
+drive: { type: 'muff', amount: 0.85, preGain: 2.2, asym: 0.12, boost: true, cabCap: 3500 }, 
 post: { lpf: 3800 },
 adsr: { a: 0.004, d: 0.45, s: 0.52, r: 2.0 },
 delay: { time: 0.35, fb: 0.25, mix: 0.25 }, 
@@ -111,7 +111,7 @@ type: 'guitar',
 name: 'Cyber Doom Muff',
 volume: 0.5,
 osc: { width: 0.6 },
-drive: { type: 'muff', amount: 0.95, boost: true, cabCap: 3500 }, 
+drive: { type: 'muff', amount: 0.95, preGain: 2.6, asym: 0.14, boost: true, cabCap: 3500 }, 
 post: { lpf: 3000 },
 adsr: { a: 0.005, d: 0.50, s: 0.50, r: 2.4 },
 delay: { time: 0.28, fb: 0.2, mix: 0.15 },
@@ -132,6 +132,6 @@ osc: [
 adsr: { a: 0.008, d: 0.35, s: 0.65, r: 0.5 },
 lpf: { cutoff: 2000, q: 1.2 },
 reverbMix: 0.05,
-drive: { type: 'soft', amount: 0.55, boost: false, cabCap: 2000 } 
+drive: { type: 'soft', amount: 0.55, preGain: 1.2, boost: false, cabCap: 2000 } 
 }
 };

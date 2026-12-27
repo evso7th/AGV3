@@ -37,6 +37,7 @@ import type { AuraGrooveProps, PresetItem } from "@/hooks/use-aura-groove";
 import type { RouteItem, TextureSettings, InstrumentSettings, Genre } from "@/types/music";
 import { cn, formatTime } from "@/lib/utils";
 import { GUIDE_RU, GUIDE_EN, DISCLAIMER_RU, DISCLAIMER_EN, CREDITS_HTML, LICENSE_HTML, LICENSE_SUMMARY_RU, LICENSE_SUMMARY_EN } from '@/lib/info-docs';
+// #ЗАЧЕМ: Фикс регистра в пути импорта (CamelCase -> lowercase).
 import { AuraVisualizer } from "./aura-visualizer";
 import { OfflineSyncCenter } from "./OfflineSyncCenter";
 import { useIsMobile } from '@/hooks/use-mobile';

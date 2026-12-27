@@ -1,7 +1,6 @@
 /**
- * @fileOverview Единый пульт управления громкостью AuraGroove (V6.1).
- * #ЗАЧЕМ: Централизованное управление тремя уровнями усиления: Hardware, Role и Genre.
- * #ОБНОВЛЕНО (ПЛАН №4551): Глобальное выравнивание всех тональных инструментов.
+ * @fileOverview Единый пульт управления громкостью AuraGroove (V6.2).
+ * #ЗАЧЕМ: ПЛАН №5.1. Усиление ритм-секции Cyber Blues для тяжелого звука.
  */
 
 import type { Genre, SoundMix } from '@/types/music';
@@ -83,10 +82,10 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.42,
     },
     cyber_blues: {
-      bass: 0.45,
-      melody: 0.5,
-      accompaniment: 0.55,
-      drums: 0.65,
+      bass: 0.58,        // Усилено
+      melody: 0.52,      // Сбалансировано
+      accompaniment: 0.50, // Немного притоплено
+      drums: 0.72,       // Усилено для стомп-эффекта
       sparkles: 0.4,
       sfx: 0.4,
       harmony: 0.6,
@@ -103,14 +102,14 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 0.50,
     },
     psybient: {
-      bass: 0.62,
-      melody: 0.68,
-      accompaniment: 0.58,
-      drums: 0.62,
-      sparkles: 0.38,
-      sfx: 0.22,
-      harmony: 0.52,
-      pianoAccompaniment: 0.55,
+      bass: 0.60,
+      melody: 0.65,
+      accompaniment: 0.60,
+      drums: 0.65,
+      sparkles: 0.45,
+      sfx: 0.40,
+      harmony: 0.50,
+      pianoAccompaniment: 0.50,
     }
   } as Record<string, SoundMix>
 };

@@ -1,6 +1,6 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.9 — "Direct Sampler Routing".
- * #ЗАЧЕМ: ПЛАН №4521. Гарантированное распознавание имен сэмплеров в хинтах.
+ * @fileOverview Universal Music Theory Utilities V9.0 — "Heritage Prefix Fix".
+ * #ЗАЧЕМ: ПЛАН №5.1. Исправление префикса для Cyber Blues (sb_ вместо fo_).
  */
 
 import type { 
@@ -85,7 +85,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
     const isMelody = part === 'melody';
     const isAccomp = part === 'accompaniment' || part === 'pianoAccompaniment' || part === 'harmony';
     const getMelodyFallback = () => tension < 0.7 ? 'guitar_shineOn' : 'guitar_muffLead';
-    const getAccompFallback = () => (genre === 'foundry' || genre === 'cyber_blues') ? 'foorgansoftjazz' : 'organ_soft_jazz';
+    const getAccompFallback = () => (genre === 'foundry' || genre === 'cyber_blues') ? (genre === 'cyber_blues' ? 'sb_organ_soft_jazz' : 'foorgansoftjazz') : 'organ_soft_jazz';
 
     try {
         if (!hint || hint === 'none' || hint === 'melody' || hint === 'accomp') {
@@ -124,16 +124,18 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return 'bass_blues';
         }
 
-        const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
+        // #ЗАЧЕМ: ПЛАН №5.1. Корректный префикс для Cyber Blues.
+        const prefix = (genre === 'foundry') ? 'fo' : (genre === 'cyber_blues' ? 'sb_' : '');
+        
         if (clean === 'dynamicorgan') {
-            if (tension < 0.4) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
-            if (tension < 0.75) return prefix ? 'foorgan' : 'organ';
-            return prefix ? 'foorgan' : 'sb_organ_prog'; 
+            if (tension < 0.4) return prefix ? (prefix + 'organsoftjazz').replace('__', '_') : 'organ_soft_jazz';
+            if (tension < 0.75) return prefix ? (prefix + 'organ').replace('__', '_') : 'organ';
+            return prefix ? (prefix + 'organ').replace('__', '_') : 'organ_prog'; 
         }
         if (clean === 'dynamicpad') {
-            if (tension < 0.4) return prefix ? 'fosynth' : 'synth'; 
-            if (tension < 0.75) return prefix ? 'fosynthambientpadlush' : 'synth_ambient_pad_lush';
-            return prefix ? 'fosynthcavepad' : 'synth_cave_pad';
+            if (tension < 0.4) return prefix ? (prefix + 'synth').replace('__', '_') : 'synth'; 
+            if (tension < 0.75) return prefix ? (prefix + 'synthambientpadlush').replace('__', '_') : 'synth_ambient_pad_lush';
+            return prefix ? (prefix + 'synthcavepad').replace('__', '_') : 'synth_cave_pad';
         }
         if (clean === 'dynamiclead') return tension < 0.6 ? 'guitar_shineOn' : 'guitar_muffLead';
         if (clean === 'dynamichybrid1') {
@@ -173,7 +175,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         for (const cand of candidates) {
             if (cand in UNIFIED_V2_REGISTRY || cand in BASS_PRESETS) return cand;
         }
-        // Регистронезависимый поиск без подчёркиваний (guitar_shineOn, guitar_muffLead, foguitar_muffLead)
+        
         const prefTargets = prefix ? [prefix + clean, clean] : [clean];
         const regKeys = Object.keys(UNIFIED_V2_REGISTRY);
         for (const t of prefTargets) {

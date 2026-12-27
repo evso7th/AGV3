@@ -1,7 +1,6 @@
 /**
-@fileOverview Cyber Blues Brain V1.3 — "Garage Giant Final".
-#ЗАЧЕМ: Финальная трансформация Cyber Blues в тяжелый рок-блюз (Black Sabbath style).
-#ЧТО: Исправление опечаток, внедрение монолитного унисона и принудительное использование Foundry пресетов.
+@fileOverview Cyber Blues Brain V1.5 — "Industrial Monolith".
+#ЗАЧЕМ: Усиление тяжести и исправление ошибок рендеринга (V5.1).
 */
 import {
   FractalEvent,
@@ -41,7 +40,6 @@ const MOOD_TO_COMMON: Record<Mood, string> = {
 
 const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-// #ЗАЧЕМ: Расширенный список жанров для тяжелого рок-блюза.
 const HEAVY_BLUES_GENRES = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
 
 export interface BluesBrainConfig {
@@ -63,7 +61,6 @@ export interface BluesBrainConfig {
 }
 
 export const DEFAULT_CONFIG: BluesBrainConfig = {
-  // #ЗАЧЕМ: Темп 82 — "стомп" темп тяжелого рок-блюза.
   tempo: 82,
   rootNote: 55,
   genre: 'cyber_blues',
@@ -72,7 +69,7 @@ export const DEFAULT_CONFIG: BluesBrainConfig = {
   emotion: {
     melancholy: 0.35,
     darkness: 0.85,
-    aggression: 0.75
+    aggression: 0.80
   }
 };
 
@@ -134,9 +131,9 @@ export class CyberBluesBrain {
       useHeritage: useHeritage,
       isImprovising: (selectedCompositionIds || []).length === 0,
       emotion: {
-        melancholy: ['melancholic', 'dark', 'anxious'].includes(mood) ? 0.55 : 0.25,
-        darkness: ['dark', 'gloomy'].includes(mood) ? 0.9 : 0.65,
-        aggression: ['epic', 'enthusiastic', 'dark'].includes(mood) ? 0.85 : 0.55
+        melancholy: 0.35,
+        darkness: 0.85,
+        aggression: 0.80
       }
     };
     this.state = {
@@ -263,8 +260,7 @@ export class CyberBluesBrain {
       filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
     } else {
       filteredPool = poolToUse.filter(ax => {
-        const axGenres = Array.isArray(ax.genre) ? ax.genre : [ax.genre];
-        // #ЗАЧЕМ: Heavy Rock-Blues — принудительно берем только тяжелое блюзовое наследие.
+        const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
         return axGenres.some((g: string) => HEAVY_BLUES_GENRES.includes(g));
       });
     }
@@ -307,7 +303,6 @@ export class CyberBluesBrain {
             let rawPhrase = decompressCompactPhrase(selected.phrase);
             if (selected.role === 'melody') rawPhrase = mergeIdenticalNotes(rawPhrase);
             const cid = normalizeStr(selected.compositionId);
-            // #ЗАЧЕМ: Sibling Sovereignty — бас и аккомпанемент только из того же трека-донора.
             const bassSibling = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
             if (bassSibling) this.currentBassAxiom = decompressCompactPhrase(bassSibling.phrase);
             const accompSiblings = poolToUse.filter(ax => (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
@@ -403,7 +398,6 @@ export class CyberBluesBrain {
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    // #ЗАЧЕМ: Instrument Veto — принудительно используем инструменты Наследия.
     if (this.currentPreferredInstrument && hints.melody && !isSoloistResting) {
       instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', this.config.genre);
     }
@@ -435,7 +429,6 @@ export class CyberBluesBrain {
       });
 
       if (hints.accompaniment && !usedTargetLayers.has('accompaniment')) {
-        // #ЗАЧЕМ: Heavy Rock-Blues — пауэр-аккорды вместо джазовых синкоп.
         const adaptiveAcc = this.renderPowerChordAccompaniment(epoch, resChord, tension, melodyEvents);
         adaptiveAcc.forEach(e => e.pan = 0.1);
         events.push(...adaptiveAcc.flatMap(e => this.rippleLongNote(e, resChord)));
@@ -472,9 +465,7 @@ export class CyberBluesBrain {
           isSoloistResting
         );
         harmonyEvents.forEach(e => e.pan = 0.28);
-        // Не пропускаем гитарные аккорды через rippleLongNote, чтобы сэмплы звучали целиком.
         events.push(...harmonyEvents);
-        // Для Cyber Blues всегда используем электрический Telecaster без чередования с акустической Yamaha.
         instrumentOverrides.harmony = 'telecasterChords';
         this.lastHarmonyKey = harmonyKey;
         usedTargetLayers.add('harmony');
@@ -509,10 +500,9 @@ export class CyberBluesBrain {
       const accRoot = resChord.rootNote + this.currentTransposition + this.microTransposition;
       const useTritone = tension >= 0.72 && barIn12 === 9;
       const riffHits = useTritone
-        ? [{ t: 0, iv: 0, d: 2.0 }, { t: 3, iv: 0, d: 1.8 }, { t: 6, iv: 6, d: 1.9 }] // кульминационный тритон b5
+        ? [{ t: 0, iv: 0, d: 2.0 }, { t: 3, iv: 0, d: 1.8 }, { t: 6, iv: 6, d: 1.9 }] 
         : [{ t: 0, iv: 0, d: 2.1 }, { t: 3, iv: 0, d: 1.8 }, { t: 6, iv: 7, d: 2.1 }];
 
-      // Снимаем старые bass/accompaniment и ставим монолитный унисон.
       for (let i = events.length - 1; i >= 0; i--) {
         if (events[i].type === 'bass' || events[i].type === 'accompaniment') events.splice(i, 1);
       }
@@ -546,7 +536,6 @@ export class CyberBluesBrain {
         });
       });
 
-      // На пустых тактах дублируем рифф и в мелодию.
       if (melodyEvents.length === 0 && hints.melody && !isSoloistResting) {
         riffHits.forEach(h => {
           events.push({
@@ -582,12 +571,10 @@ export class CyberBluesBrain {
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): FractalEvent[] {
     const events: FractalEvent[] = [];
     const root = chord.rootNote + this.currentTransposition + this.microTransposition;
-    // Пауэр-аккорд: тоника + квинта + дубль в октаве
     const intervals = [0, 7, 12];
     const isSoloistBusy = melodyEvents.length > 3;
 
     if (isSoloistBusy) {
-      // #ЗАЧЕМ: В активном груве — плотные прямые удары на сильные доли с ощутимым перегрузом.
       [0, 3, 6, 9].forEach(t => {
         intervals.forEach(interval => {
           events.push({
@@ -604,7 +591,6 @@ export class CyberBluesBrain {
         });
       });
     } else {
-      // #ЗАЧЕМ: В разреженных секциях — тяжелые "нависающие" пауэр-аккорды с четкой атакой (без мягкого свелла).
       const hitTicks = tension > 0.6 ? [0, 4.5, 6] : [0, 6];
       hitTicks.forEach((t, idx) => {
         const isPickup = t === 4.5;
@@ -629,14 +615,12 @@ export class CyberBluesBrain {
   private renderGapFiller(epoch: number, chord: GhostChord, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
     const root = chord.rootNote + 12;
-    // #ЗАЧЕМ: Блюзовая пентатоника с малой септимой и "блюзовой" терцией.
     const scale = [0, 3, 5, 6, 7, 10];
     const noteCount = calculateMusiNum(epoch, 3, this.seed, 3) + 1;
     const ticks = [0, 3, 6, 9].sort(() => this.random.next() - 0.5).slice(0, noteCount);
     ticks.forEach(t => {
       const degIdx = calculateMusiNum(epoch + t, 11, this.seed, scale.length);
       const rawNote = root + scale[degIdx] + this.currentTransposition + this.microTransposition;
-      // #ЗАЧЕМ: Приоритет бендам на "золотых" долях — фазз должен "выть".
       const tech: Technique = tension > 0.4 ? 'bn' : 'pick';
       events.push({
         type: 'melody',
@@ -654,21 +638,14 @@ export class CyberBluesBrain {
 
   private renderHybridDrums(epoch: number, tension: number, isSoloistResting: boolean): FractalEvent[] {
     const events: FractalEvent[] = [];
-
-    // Тяжелая бочка: прямая на 1, синкопа на "и" 4-й доли
     events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.2, technique: 'hit', dynamics: 'ff', phrasing: 'staccato' });
     events.push({ type: 'drum_kick_reso', note: 36, time: 4.5 * TICK_TO_BEAT, duration: 0.1, weight: 1.0, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
     events.push({ type: 'drum_kick_reso', note: 36, time: 9 * TICK_TO_BEAT, duration: 0.1, weight: 1.1, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
-
-    // Жесткий малый на 2 и 4 (классический рок-бит)
     [3, 9].forEach(t => events.push({
       type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
       weight: 1.1, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
     }));
-
-    // Прямые восьмые по хэтам
     [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
-      // #ЗАЧЕМ: Крэш на первой доле каждого 4-го такта или при высоком напряжении.
       const isCrash = (t === 0 && (epoch % 4 === 0 || tension > 0.7));
       events.push({
         type: isCrash ? 'drum_crash2' : 'drum_25693__walter_odington__hackney-hat-1',
@@ -679,8 +656,6 @@ export class CyberBluesBrain {
         technique: 'hit'
       });
     });
-
-    // Филл на 4-м такте — тяжелые томы
     const isFourthBar = epoch % 4 === 3;
     if (isFourthBar || isSoloistResting) {
       const tomSequence = ['drum_Sonor_Classix_High_Tom', 'drum_Sonor_Classix_Mid_Tom', 'drum_Sonor_Classix_Low_Tom'];
@@ -689,7 +664,6 @@ export class CyberBluesBrain {
         weight: (0.8 + i * 0.1), technique: 'hit', pan: -0.8 + (i * 0.8)
       }));
     }
-
     return events;
   }
 
@@ -707,12 +681,10 @@ export class CyberBluesBrain {
       const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
       let weight = useNarrativeFilter ? (isGolden ? 0.95 : 0.3) : (isGolden ? 0.95 : 0.75);
       let durationScale = useNarrativeFilter ? (isGolden ? 2.0 : 0.4) : (isGolden ? 1.5 : 1.0);
-      // #ЗАЧЕМ: Приоритет бендам и дабл-стопам — визитная карточка рок-блюза.
       let tech: Technique = 'pick';
       if (n.tech === 'bn' || n.tech === 'vb') tech = 'bn';
       else if (n.tech === 'ds') tech = 'ds';
       else if (n.tech === 'sl') tech = 'sl';
-
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
       return {
         type: type as any,
@@ -745,17 +717,12 @@ export class CyberBluesBrain {
         params: { drive: 0.6 }
       }));
     }
-    // #ЗАЧЕМ: УБИРАЕМ walking bass — только тяжелый рифф.
     return this.renderHeavyRiffBass(chord, epoch, tension);
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // #ЗАЧЕМ: Тяжелый рифф-бас с блюзовыми ходами (тоника → квинта → блюзовая терция).
-  // ─────────────────────────────────────────────────────────────────────────────
   private renderHeavyRiffBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
     const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
     const barInRiff = epoch % 4;
-    // #ЗАЧЕМ: Риффы построены на тонике, квинте и блюзовой терции/сексте.
     const riff = [
       [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root }],
       [{ t: 0, n: root }, { t: 4.5, n: root + 7 }, { t: 6, n: root }, { t: 9, n: root + 3 }],
@@ -860,7 +827,6 @@ export class CyberBluesBrain {
       params: { attack: 0.008 }
     }];
 
-    // На паузах солиста или на кульминациях добавляем ответный электрический аккорд на 3-ю долю.
     if ((isSoloistResting || tension > 0.78) && epoch % 2 === 1) {
       events.push({
         type: 'harmony',
@@ -879,8 +845,7 @@ export class CyberBluesBrain {
 
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
-    // #ЗАЧЕМ: ПЛАН №4401. Добавление атмосферных слоев в рок-блюз.
-    if (this.random.next() < 0.25) { // 25% шанс на SFX
+    if (this.random.next() < 0.25) {
         events.push({
             type: 'sfx' as any,
             note: 60,
@@ -904,7 +869,7 @@ export class CyberBluesBrain {
             }
         });
     }
-    if (this.random.next() < 0.35) { // 35% шанс на Sparkles
+    if (this.random.next() < 0.35) {
         events.push({
             type: 'sparkles' as any,
             note: 60,

@@ -19,6 +19,16 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  webpack: (config, { isServer }) => {
+    // #ЗАЧЕМ: ПЛАН №3505. Заглушка для fs, необходимая для некоторых аудио-библиотек.
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+      };
+    }
+    return config;
+  },
 };
 
 module.exports = withPWA(nextConfig);
