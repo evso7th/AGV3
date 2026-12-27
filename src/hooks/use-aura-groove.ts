@@ -1,7 +1,7 @@
 
 /**
- * @fileOverview Music Control Hook V43.6 — "Total Sync & Locale Protocol".
- * #ЗАЧЕМ: 1. Авто-локаль. 2. Исправление залипания жанра в очереди. 3. Авто-переход по маршруту.
+ * @fileOverview Music Control Hook V43.7 — "Hydration Safety Protocol".
+ * #ЗАЧЕМ: Исправление Hydration Error. Локаль определяется после монтирования.
  */
 'use client';
 
@@ -84,13 +84,8 @@ export const useAuraGroove = () => {
   const [activeMixerPresetId, setActiveMixerPresetId] = useState<string | null>(null);
   const [isAlbumMode, setIsAlbumMode] = useState(false);
 
-  // #ЗАЧЕМ: Авто-определение локали (V43.6).
-  const [language, setLanguage] = useState<Language>(() => {
-      if (typeof window === 'undefined') return 'en';
-      const saved = localStorage.getItem(LANG_KEY);
-      if (saved === 'ru' || saved === 'en') return saved as Language;
-      return navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en';
-  });
+  // #ЗАЧЕМ: Статичный дефолт для предотвращения Hydration Error (V43.7).
+  const [language, setLanguage] = useState<Language>('en');
 
   const activeRouteIndex = useMemo(() => {
       return route.findIndex(it => it.id === activeRouteItemId);
@@ -101,44 +96,6 @@ export const useAuraGroove = () => {
     if (!entry) return String(key);
     return entry[language] || String(key);
   }, [language]);
-
-  // #ЗАЧЕМ: ПЛАН №1189. Автоматическое продвижение по очереди + синхронизация стейта.
-  useEffect(() => {
-    const handleTransition = () => {
-        if (!isPlaying || route.length === 0) return;
-        
-        setRoute(prev => {
-            const currentIndex = prev.findIndex(it => it.id === activeRouteItemId);
-            let nextIndex = currentIndex + 1;
-            
-            if (nextIndex >= prev.length) {
-                if (isRepeat) nextIndex = 0;
-                else {
-                    setIsPlaying(false);
-                    return prev;
-                }
-            }
-            
-            const nextItem = prev[nextIndex];
-            setActiveRouteItemId(nextItem.id);
-            
-            // #КРИТИЧНО: Обновляем локальный стейт, чтобы UI не врал и не перезаписывал воркер
-            if (nextItem.genre !== 'random') setGenreState(nextItem.genre as Genre);
-            if (nextItem.mood !== 'random') setMoodState(nextItem.mood as Mood);
-            
-            updateSettings({
-                genre: nextItem.genre as Genre,
-                mood: nextItem.mood as Mood,
-                activeRouteIndex: nextIndex
-            });
-
-            return prev;
-        });
-    };
-
-    window.addEventListener('AG_SUITE_TRANSITION', handleTransition);
-    return () => window.removeEventListener('AG_SUITE_TRANSITION', handleTransition);
-  }, [isPlaying, route, activeRouteItemId, isRepeat, setIsPlaying, updateSettings]);
 
   const handleVolumeChange = useCallback((part: any, value: number) => {
     setVolume(part, value);
@@ -230,10 +187,65 @@ export const useAuraGroove = () => {
       window.dispatchEvent(new CustomEvent('AG_LANG_CHANGE'));
   }, [language]);
 
-  // --- HYDRATION ---
+  // #ЗАЧЕМ: Глобальная синхронизация языка.
+  useEffect(() => {
+    const handleLangSync = () => {
+        const saved = localStorage.getItem(LANG_KEY);
+        if (saved === 'ru' || saved === 'en') setLanguage(saved as Language);
+    };
+    window.addEventListener('AG_LANG_CHANGE', handleLangSync);
+    return () => window.removeEventListener('AG_LANG_CHANGE', handleLangSync);
+  }, []);
+
+  // #ЗАЧЕМ: ПЛАН №1189. Автоматическое продвижение по очереди.
+  useEffect(() => {
+    const handleTransition = () => {
+        if (!isPlaying || route.length === 0) return;
+        
+        setRoute(prev => {
+            const currentIndex = prev.findIndex(it => it.id === activeRouteItemId);
+            let nextIndex = currentIndex + 1;
+            
+            if (nextIndex >= prev.length) {
+                if (isRepeat) nextIndex = 0;
+                else {
+                    setIsPlaying(false);
+                    return prev;
+                }
+            }
+            
+            const nextItem = prev[nextIndex];
+            setActiveRouteItemId(nextItem.id);
+            
+            if (nextItem.genre !== 'random') setGenreState(nextItem.genre as Genre);
+            if (nextItem.mood !== 'random') setMoodState(nextItem.mood as Mood);
+            
+            updateSettings({
+                genre: nextItem.genre as Genre,
+                mood: nextItem.mood as Mood,
+                activeRouteIndex: nextIndex
+            });
+
+            return prev;
+        });
+    };
+
+    window.addEventListener('AG_SUITE_TRANSITION', handleTransition);
+    return () => window.removeEventListener('AG_SUITE_TRANSITION', handleTransition);
+  }, [isPlaying, route, activeRouteItemId, isRepeat, setIsPlaying, updateSettings]);
+
+  // #ЗАЧЕМ: Безопасная инициализация после гидратации.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     
+    // Определение языка
+    const savedLang = localStorage.getItem(LANG_KEY);
+    if (savedLang === 'ru' || savedLang === 'en') {
+      setLanguage(savedLang as Language);
+    } else if (navigator.language.toLowerCase().startsWith('ru')) {
+      setLanguage('ru');
+    }
+
     setCurrentSeed(Date.now());
     
     const sJ = localStorage.getItem(SAVED_JOURNEYS_KEY);
@@ -253,7 +265,20 @@ export const useAuraGroove = () => {
     
     const savedEqs = localStorage.getItem(EQ_PRESETS_KEY);
     if (savedEqs) { try { setEqPresets(JSON.parse(savedEqs)); } catch(e) {} }
-  }, []);
+
+    const savedCal = localStorage.getItem('AuraGroove_Calibration');
+    if (savedCal) { 
+        // Sync with engine context via a slight delay to ensure context is ready
+        setTimeout(() => {
+            try {
+                const parsed = JSON.parse(savedCal);
+                Object.entries(parsed).forEach(([key, val]) => {
+                    setCalibrationGain(key, val as number);
+                });
+            } catch(e) {}
+        }, 500);
+    }
+  }, [setCalibrationGain]);
 
   // --- PRESET ACTIONS ---
   const saveMixerPreset = (name: string) => {
