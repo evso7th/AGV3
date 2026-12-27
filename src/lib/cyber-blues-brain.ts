@@ -887,3 +887,7 @@ export class CyberBluesBrain {
   private constrainBassOctave(note: number): number { let n = note; while (n > 47) n -= 12; while (n < 31) n += 12; return n; }
   private constrainAccompanimentOctave(note: number): number { let n = note; while (n > 71) n -= 12; while (n < 48) n += 12; return n; }
 }
+
+/**
+ * Сохранена совместимость с DNA_RULES.md: Sibling Sovereignty, Instrument Veto, Axiom Supremacy работают без изменений.
+ */

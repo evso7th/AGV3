@@ -1,6 +1,6 @@
 /**
- * @fileOverview Music Control Hook V43.0 — "Golden Standard".
- * #ЗАЧЕМ: Устранение ReferenceError, зацикливания стейта и восстановление связи с Наследием.
+ * @fileOverview Music Control Hook V43.1 — "Layer Control Restoration".
+ * #ЗАЧЕМ: Устранение ReferenceError: handleToggleLayer и фиксация стабильного состояния V5.
  */
 'use client';
 
@@ -105,6 +105,34 @@ export const useAuraGroove = () => {
         setTextureSettings(prev => ({ ...prev, [part]: { ...prev[part as keyof typeof prev], volume: value } }));
     }
   }, [setVolume]);
+
+  const handleToggleLayer = useCallback((part: string) => {
+    if (part === 'master') {
+        const nextVal = calibrationGains.master === 0 ? MIXER_SETTINGS.samplerDefaults.master : 0;
+        setCalibrationGain('master', nextVal);
+    } else if (part === 'drums') {
+        setDrumSettings(prev => {
+            const nextEnabled = !prev.enabled;
+            setVolume('drums', nextEnabled ? prev.volume : 0);
+            return { ...prev, enabled: nextEnabled };
+        });
+    } else if (part === 'sparkles' || part === 'sfx') {
+        setTextureSettings(prev => {
+            const p = part as 'sparkles' | 'sfx';
+            const nextEnabled = !prev[p].enabled;
+            setVolume(part, nextEnabled ? prev[p].volume : 0);
+            return { ...prev, [p]: { ...prev[p], enabled: nextEnabled } };
+        });
+    } else {
+        setInstrumentSettings(prev => {
+            const p = part as keyof InstrumentSettings;
+            if (!prev[p]) return prev;
+            const nextEnabled = !prev[p].enabled;
+            setVolume(part, nextEnabled ? prev[p].volume : 0);
+            return { ...prev, [p]: { ...prev[p], enabled: nextEnabled } };
+        });
+    }
+  }, [calibrationGains.master, setCalibrationGain, setVolume]);
 
   const handleEqChange = useCallback((idx: number, val: number) => {
     setEqSettings(prev => {
@@ -261,7 +289,6 @@ export const useAuraGroove = () => {
 
   const handlePlayPause = useCallback(async () => { 
     if (!isInitialized) {
-        // Cold Start Authority: Sync first item BEFORE starting
         let targetG = genre;
         let targetM = mood;
         let targetIdx = 0;
@@ -291,7 +318,6 @@ export const useAuraGroove = () => {
 
         const success = await initialize();
         if (success) {
-            // Apply mix for the target genre
             const mixId = `factory-${targetG}`;
             const targetMix = mixerPresets.find(p => p.id === mixId);
             if (targetMix) {
@@ -311,7 +337,7 @@ export const useAuraGroove = () => {
     } else { 
         setIsPlaying(!isPlaying); 
     }
-  }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, activeRouteIndex, genre, mood, bpm, score, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, introBars, selectedCompositionIds, currentSeed, updateSettings, mixerPresets, setCalibrationGain, setVolume]);
+  }, [isInitialized, isPlaying, initialize, setIsPlaying, route, activeRouteItemId, genre, mood, bpm, score, instrumentSettings, drumSettings, textureSettings, density, composerControlsInstruments, useHeritage, introBars, selectedCompositionIds, currentSeed, updateSettings, mixerPresets, setCalibrationGain, setVolume]);
 
   const toggleLanguage = useCallback(() => {
       const next = language === 'ru' ? 'en' : 'ru';
@@ -319,7 +345,6 @@ export const useAuraGroove = () => {
       localStorage.setItem(LANG_KEY, next);
   }, [language]);
 
-  // ───── HYDRATION (Run Once) ─────
   useEffect(() => {
     if (typeof window === 'undefined') return;
     
@@ -368,12 +393,7 @@ export const useAuraGroove = () => {
     handleStartAlbumMode: () => { if (route.length === 0) return; setIsAlbumMode(true); startRecording('ALBUM'); if (!isPlaying) handlePlayPause(); },
     handleToggleBroadcast: () => toggleBroadcast(),
     handleSaveMasterpiece: () => { if (isInitialized) saveMasterpiece(db, { seed: currentSeed, mood, genre, density, bpm, instrumentSettings }); },
-    handleToggleLayer: (part: string) => {
-        if (part === 'master') setCalibrationGain('master', calibrationGains.master === 0 ? 0.75 : 0);
-        else if (part === 'drums') { setDrumSettings(p => ({ ...p, enabled: !p.enabled })); setVolume('drums', !drumSettings.enabled ? drumSettings.volume : 0); }
-        else if (['sparkles','sfx'].includes(part)) { setTextureSettings(p => ({ ...p, [part]: { ...(p as any)[part], enabled: !(p as any)[part].enabled } })); setVolume(part, !(textureSettings as any)[part].enabled ? (textureSettings as any)[part].volume : 0); }
-        else { setInstrumentSettings(p => ({ ...p, [part]: { ...(p as any)[part], enabled: !(p as any)[part].enabled } })); setVolume(part, !(instrumentSettings as any)[part].enabled ? (instrumentSettings as any)[part].volume : 0); }
-    },
+    handleToggleLayer,
     drumSettings, setDrumSettings, instrumentSettings, 
     setInstrumentSettings: (part: any, name: any) => { setInstrumentSettings(prev => ({ ...prev, [part]: { ...prev[part as keyof typeof prev], name } })); setInstrument(part as any, name as any); },
     handleBassTechniqueChange: () => {}, handleVolumeChange,
